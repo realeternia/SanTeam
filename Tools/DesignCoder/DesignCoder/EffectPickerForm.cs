@@ -22,7 +22,7 @@ namespace DesignCoder
     /// <summary>
     /// 特效截图选择面板：分“导弹 / 自身 / 目标型 / 范围型 / 光环 / Buff”六个页签，按行列显示 EffectScreenshots 目录下的特效截图。
     /// 导弹看截图文件名 _Missile 后缀，其余按 EffectConfig.Area（自身/目标/范围/光环/Buff）分页签。
-    /// 负面特效红框、正面（增益）特效绿框，伤害类灰框；缩略图左上显示资源路径，右下显示 EffectConfig 的 Area，
+    /// 负面特效红框、正面特效绿框，伤害类黄框，选中项紫色呼吸边框；缩略图左上显示资源路径，右下显示 EffectConfig 的 Area，
     /// 右上显示引用计数（导弹取 SkillConfig.HitEffect，Buff 取 BuffConfig.BuffEffect，其余取技能特效字段），
     /// 左下黄色标签显示 JobConfig/SoldierConfig.HitEffect 的额外命中数；导弹与目标型页签中带黄标的条目排在最前。
     /// 双击缩略图或点“确定”返回选中的特效名（EffectConfig.Name，即技能配置里存的值）。
@@ -60,8 +60,8 @@ namespace DesignCoder
         private static readonly Color ItemBg = Color.FromArgb(45, 45, 48);
         private static readonly Color NegativeColor = Color.FromArgb(225, 70, 70);   // 负面：红框
         private static readonly Color PositiveColor = Color.FromArgb(70, 200, 100);  // 正面：绿框
-        private static readonly Color DamageColor = Color.FromArgb(150, 155, 165);   // 伤害：灰框
-        private static readonly Color SelectedColor = Color.FromArgb(255, 215, 64);
+        private static readonly Color DamageColor = Color.FromArgb(235, 200, 40);    // 伤害：黄框
+        private static readonly Color SelectedColor = Color.FromArgb(178, 102, 255); // 选中：紫框（带呼吸）
 
         private readonly string effectConfigPath;
         private readonly string screenshotDir;
@@ -75,6 +75,9 @@ namespace DesignCoder
         private readonly List<EffectItemControl> itemControls = new List<EffectItemControl>();
         // 帧动画定时器：统一驱动所有缩略图切帧，循环播放
         private readonly Timer frameTimer = new Timer();
+        // 选中项呼吸定时器：让紫色边框明暗脉冲，更容易找到当前选中
+        private readonly Timer pulseTimer = new Timer();
+        private float pulsePhase;
         private EffectItemControl selected;
         // 打开时默认选中的缩略图（等窗体显示后再切页签并滚动到可视区域）
         private EffectItemControl pendingDefault;
@@ -171,6 +174,22 @@ namespace DesignCoder
             frameTimer.Interval = FrameInterval;
             frameTimer.Tick += FrameTimer_Tick;
             frameTimer.Start();
+
+            // 选中项紫色边框呼吸
+            pulseTimer.Interval = 40;
+            pulseTimer.Tick += PulseTimer_Tick;
+            pulseTimer.Start();
+        }
+
+        // 呼吸：正弦推进相位并只重绘选中项
+        private void PulseTimer_Tick(object sender, EventArgs e)
+        {
+            pulsePhase += 0.15f;
+            if (pulsePhase > (float)(Math.PI * 2))
+                pulsePhase -= (float)(Math.PI * 2);
+            if (selected == null) return;
+            selected.Pulse = (float)((Math.Sin(pulsePhase) + 1) * 0.5);
+            selected.Invalidate();
         }
 
         // 定时切帧并重绘（单帧截图不重绘）
@@ -309,6 +328,8 @@ namespace DesignCoder
                 item.PathName = resPath;
                 item.Area = area;
                 item.BorderColor = GetBorderColor(type);
+                item.TypeOrder = GetTypeOrder(type);
+                item.Seq = itemControls.Count;
                 item.TabIndex = isMissile ? TabMissile : GetAreaTab(area);
                 item.Usage = GetUsageCount(isMissile, area, item.Value);
                 item.ExtraUsage = GetCount(usageStats != null ? usageStats.ExtraCounts : null, item.Value);
@@ -324,19 +345,19 @@ namespace DesignCoder
             for (int i = 0; i < tabPages.Length; i++)
             {
                 List<EffectItemControl> list = tabItems[i];
-                if (i == TabMissile || i == TabTarget)
+                // 导弹/目标型页签：带黄标（JobConfig/SoldierConfig.HitEffect 引用）的条目优先；
+                // 所有页签统一按 伤害 → 正面 → 负面 排序，同类型保持原名称顺序
+                bool badgeFirst = (i == TabMissile || i == TabTarget);
+                list.Sort((a, b) =>
                 {
-                    // 黄标（JobConfig/SoldierConfig.HitEffect 引用）优先，组内保持原名称顺序
-                    foreach (EffectItemControl ctl in list)
-                        if (ctl.Item.ExtraUsage > 0) tabPanels[i].Controls.Add(ctl);
-                    foreach (EffectItemControl ctl in list)
-                        if (ctl.Item.ExtraUsage <= 0) tabPanels[i].Controls.Add(ctl);
-                }
-                else
-                {
-                    foreach (EffectItemControl ctl in list)
-                        tabPanels[i].Controls.Add(ctl);
-                }
+                    int pa = badgeFirst && a.Item.ExtraUsage > 0 ? 0 : 1;
+                    int pb = badgeFirst && b.Item.ExtraUsage > 0 ? 0 : 1;
+                    if (pa != pb) return pa.CompareTo(pb);
+                    if (a.Item.TypeOrder != b.Item.TypeOrder) return a.Item.TypeOrder.CompareTo(b.Item.TypeOrder);
+                    return a.Item.Seq.CompareTo(b.Item.Seq);
+                });
+                foreach (EffectItemControl ctl in list)
+                    tabPanels[i].Controls.Add(ctl);
                 tabPages[i].Text = string.Format("{0} ({1})", TabTitles[i], tabPanels[i].Controls.Count);
             }
             tabControl.Invalidate();
@@ -347,7 +368,7 @@ namespace DesignCoder
                 return;
             }
 
-            tipLabel.Text = string.Format("共 {0} 个特效（循环播放帧动画；红框=负面，绿框=正面，灰框=伤害；“用N”=导弹取技能HitEffect、Buff取Buff表、其余取技能特效；黄标=职业/小兵HitEffect）　　当前值：{1}",
+            tipLabel.Text = string.Format("共 {0} 个特效（循环播放帧动画；红框=负面，绿框=正面，黄框=伤害；选中为紫色呼吸边框；“用N”=导弹取技能HitEffect、Buff取Buff表、其余取技能特效；黄标=职业/小兵HitEffect）　　当前值：{1}",
                 itemControls.Count, string.IsNullOrEmpty(currentValue) ? "（空）" : currentValue);
 
             SelectDefault();
@@ -511,8 +532,17 @@ namespace DesignCoder
         private static Color GetBorderColor(string type)
         {
             if (type == "负面") return NegativeColor;
-            if (type == "增益") return PositiveColor;
+            if (type == "正面" || type == "增益") return PositiveColor;
             return DamageColor;
+        }
+
+        // 页签内排序权重：伤害 → 正面 → 负面
+        private static int GetTypeOrder(string type)
+        {
+            if (type == "伤害") return 0;
+            if (type == "正面" || type == "增益") return 1;
+            if (type == "负面") return 2;
+            return 1;
         }
 
         private static Bitmap LoadThumbnail(string file)
@@ -566,10 +596,12 @@ namespace DesignCoder
             if (selected != null && selected != ctl)
             {
                 selected.IsSelected = false;
+                selected.Pulse = 0f;
                 selected.Invalidate();
             }
             selected = ctl;
             ctl.IsSelected = true;
+            ctl.Pulse = 1f;
             ctl.Invalidate();
         }
 
@@ -579,6 +611,8 @@ namespace DesignCoder
             {
                 frameTimer.Stop();
                 frameTimer.Dispose();
+                pulseTimer.Stop();
+                pulseTimer.Dispose();
                 foreach (var ctl in itemControls)
                 {
                     if (ctl.Item == null || ctl.Item.Frames == null)
@@ -597,6 +631,8 @@ namespace DesignCoder
             public string PathName;     // 左上显示的资源路径
             public string Area;         // 右下显示的 Area
             public Color BorderColor;
+            public int TypeOrder;       // 排序权重：伤害 0 / 正面 1 / 负面 2
+            public int Seq;             // 原名称顺序，用于同类型内保持稳定排序
             public List<Bitmap> Frames; // 帧动画（单张截图只有 1 帧）
             public int FrameIndex;      // 当前播放到的帧
             public int TabIndex;        // 所属页签（导弹/目标型/范围型）
@@ -608,6 +644,8 @@ namespace DesignCoder
         {
             public readonly EffectItem Item;
             public bool IsSelected;
+            // 呼吸相位（0~1），由外层定时器驱动
+            public float Pulse;
 
             private readonly Font nameFont = new Font("微软雅黑", 8F);
             private readonly Font overlayFont = new Font("微软雅黑", 7F);
@@ -652,7 +690,14 @@ namespace DesignCoder
             protected override void OnPaint(PaintEventArgs e)
             {
                 Graphics g = e.Graphics;
-                g.Clear(IsSelected ? Color.FromArgb(60, 60, 68) : ItemBg);
+                g.Clear(ItemBg);
+
+                // 选中：紫色底 + 高亮呼吸边框
+                if (IsSelected)
+                {
+                    using (var brush = new SolidBrush(Color.FromArgb(36 + (int)(54 * Pulse), SelectedColor)))
+                        g.FillRectangle(brush, ClientRectangle);
+                }
 
                 var imgRect = new Rectangle(ItemPad + 3, ItemPad, ThumbSize, ThumbSize);
                 Bitmap frame = GetCurrentFrame();
@@ -666,9 +711,12 @@ namespace DesignCoder
 
                 if (IsSelected)
                 {
-                    using (var pen = new Pen(SelectedColor, 2f))
+                    int alpha = 150 + (int)(105 * Pulse);
+                    float width = 2f + 2f * Pulse;
+                    using (var pen = new Pen(Color.FromArgb(alpha, SelectedColor), width))
                     {
-                        g.DrawRectangle(pen, 1, 1, Width - 3, Height - 3);
+                        int inset = (int)Math.Ceiling(width * 0.5f);
+                        g.DrawRectangle(pen, inset, inset, Width - inset * 2 - 1, Height - inset * 2 - 1);
                     }
                 }
 

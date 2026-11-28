@@ -1216,7 +1216,7 @@ namespace DesignCoder
         {
             string skillType = GetRowCellText(rowIdx, "Type");
             return "技能类型「" + skillType + "」必须有命中特效，但 HitEffect 为空："
-                + "请按脚本行为补「目标」类特效（伤害类型补伤害/目标、控制补负面/目标、增益/治疗补增益/目标）";
+                + "请按脚本行为补「目标」类特效（伤害类型补伤害/目标、控制补负面/目标、增益/治疗补正面/目标）";
         }
 
         // 特效 Area 校验：SelfEffect 需为自身（光环技能为光环），HitEffect 需为目标，AreaEffect 需为范围
