@@ -55,7 +55,7 @@
     <UnityVersion>2022.3.62f3</UnityVersion>
   </PropertyGroup>
   <ItemGroup>
-    <Analyzer Include="d:\Program Files\Microsoft Visual Studio\2022\Community\Common7\IDE\Extensions\Microsoft\Visual Studio Tools for Unity\Analyzers\Microsoft.Unity.Analyzers.dll" />
+    <Analyzer Include="D:\Program Files\Microsoft Visual Studio\18\Community\Common7\IDE\Extensions\Microsoft\Visual Studio Tools for Unity\Analyzers\Microsoft.Unity.Analyzers.dll" />
     <Analyzer Include="D:\Unity\2022.3.62f3\Editor\Data\Tools\Unity.SourceGenerators\Unity.SourceGenerators.dll" />
     <Analyzer Include="D:\Unity\2022.3.62f3\Editor\Data\Tools\Unity.SourceGenerators\Unity.Properties.SourceGenerator.dll" />
   </ItemGroup>
@@ -312,7 +312,7 @@
     <Compile Include="Assets\Resources\Scripts\UIs\TooltipHeroAttr.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondDefReduceDamageRate.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillComDefendBefore.cs" />
-    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillComDefendCheatDeath.cs" />
+
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillComInitAttr.cs" />
   </ItemGroup>
   <ItemGroup>

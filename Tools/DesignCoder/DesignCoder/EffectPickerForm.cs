@@ -82,6 +82,11 @@ namespace DesignCoder
         // 打开时默认选中的缩略图（等窗体显示后再切页签并滚动到可视区域）
         private EffectItemControl pendingDefault;
 
+        // 缩略图后台加载：打开面板不再一次性解码全部截图，先当前页、先第一帧，其余逐步补齐
+        private volatile int currentTabIndex;
+        private volatile bool loadCancelled;
+        private bool deferredLoadStarted;
+
         /// <summary>选中返回的特效名（EffectConfig.Name），未选择时为 null</summary>
         public string SelectedEffect { get; private set; }
 
@@ -163,6 +168,8 @@ namespace DesignCoder
             }
             Controls.Add(tabControl);
             tabControl.BringToFront();
+            tabControl.SelectedIndexChanged += TabControl_SelectedIndexChanged;
+            currentTabIndex = tabControl.SelectedIndex;
 
             CancelButton = btnCancel;
             KeyPreview = true;
@@ -333,11 +340,13 @@ namespace DesignCoder
                 item.TabIndex = isMissile ? TabMissile : GetAreaTab(area);
                 item.Usage = GetUsageCount(isMissile, area, item.Value);
                 item.ExtraUsage = GetCount(usageStats != null ? usageStats.ExtraCounts : null, item.Value);
-                item.Frames = LoadFrames(GetFramePaths(baseName, frameFiles, singleFiles));
+                // 只记录帧文件路径，缩略图在面板显示后由后台线程逐张解码，避免打开瞬间卡顿
+                item.FramePaths = GetFramePaths(baseName, frameFiles, singleFiles);
 
                 var ctl = new EffectItemControl(item);
                 ctl.Click += ItemControl_Click;
                 ctl.DoubleClick += ItemControl_DoubleClick;
+                item.OwnerControl = ctl;
                 itemControls.Add(ctl);
                 tabItems[item.TabIndex].Add(ctl);
             }
@@ -414,15 +423,6 @@ namespace DesignCoder
             return new List<string>();
         }
 
-        // 把帧文件缩放成缩略图，供定时器循环播放
-        private static List<Bitmap> LoadFrames(List<string> files)
-        {
-            var frames = new List<Bitmap>(files.Count);
-            foreach (string file in files)
-                frames.Add(LoadThumbnail(file));
-            return frames;
-        }
-
         private int GetUsageCount(bool isMissile, string area, string effectName)
         {
             if (usageStats == null || string.IsNullOrEmpty(effectName)) return 0;
@@ -470,6 +470,123 @@ namespace DesignCoder
             {
                 tabControl.SelectedIndex = pendingDefault.Item.TabIndex;
                 tabPanels[pendingDefault.Item.TabIndex].ScrollControlIntoView(pendingDefault);
+            }
+            // 先把面板显示出来，再在后台逐张解码缩略图，避免打开瞬间卡住
+            StartDeferredLoad();
+        }
+
+        private void TabControl_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            currentTabIndex = tabControl.SelectedIndex;
+        }
+
+        // 启动后台加载线程：优先默认选中项 → 当前页第一帧 → 其它页第一帧 → 其余帧
+        private void StartDeferredLoad()
+        {
+            if (deferredLoadStarted || itemControls.Count == 0) return;
+            deferredLoadStarted = true;
+
+            var thread = new System.Threading.Thread(DeferredLoadLoop);
+            thread.IsBackground = true;
+            thread.Priority = System.Threading.ThreadPriority.BelowNormal;
+            thread.Name = "EffectThumbLoader";
+            thread.Start();
+        }
+
+        private void DeferredLoadLoop()
+        {
+            while (!loadCancelled)
+            {
+                EffectItem item = PickNextFrameItem();
+                if (item == null) break;
+
+                int frameIndex = item.NextFrameToLoad;
+                Bitmap bmp;
+                try
+                {
+                    bmp = LoadThumbnail(item.FramePaths[frameIndex]);
+                }
+                catch
+                {
+                    // 单张图损坏时用透明占位，保证后续帧序号不错位
+                    bmp = new Bitmap(ThumbSize, ThumbSize);
+                }
+
+                item.NextFrameToLoad = frameIndex + 1;
+
+                if (loadCancelled)
+                {
+                    bmp.Dispose();
+                    break;
+                }
+                PostFrame(item, bmp);
+            }
+        }
+
+        // 选下一个要加载的帧：默认选中项最优先，其次当前页第一帧，再次其它页第一帧，最后是剩余帧
+        private EffectItem PickNextFrameItem()
+        {
+            if (pendingDefault != null && HasPendingFrame(pendingDefault.Item))
+                return pendingDefault.Item;
+
+            int tab = currentTabIndex;
+            EffectItem best = null;
+            int bestPriority = int.MaxValue;
+
+            foreach (var ctl in itemControls)
+            {
+                EffectItem item = ctl.Item;
+                if (!HasPendingFrame(item)) continue;
+
+                bool firstFrame = item.NextFrameToLoad == 0;
+                int priority;
+                if (item.TabIndex == tab)
+                    priority = firstFrame ? 0 : 2;
+                else
+                    priority = firstFrame ? 1 : 3;
+
+                if (priority < bestPriority || (priority == bestPriority && item.Seq < best.Seq))
+                {
+                    bestPriority = priority;
+                    best = item;
+                }
+            }
+            return best;
+        }
+
+        private static bool HasPendingFrame(EffectItem item)
+        {
+            return item.FramePaths != null && item.NextFrameToLoad < item.FramePaths.Count;
+        }
+
+        // 解码好的缩略图交回 UI 线程追加到该特效的帧列表
+        private void PostFrame(EffectItem item, Bitmap bmp)
+        {
+            try
+            {
+                if (IsDisposed || Disposing || !IsHandleCreated)
+                {
+                    bmp.Dispose();
+                    return;
+                }
+                BeginInvoke(new Action(() =>
+                {
+                    if (IsDisposed)
+                    {
+                        bmp.Dispose();
+                        return;
+                    }
+                    if (item.Frames == null)
+                        item.Frames = new List<Bitmap>(item.FramePaths.Count);
+                    item.Frames.Add(bmp);
+                    if (item.OwnerControl != null)
+                        item.OwnerControl.Invalidate();
+                }));
+            }
+            catch (InvalidOperationException)
+            {
+                // 句柄已销毁/窗体正在关闭：丢弃已解码的图
+                bmp.Dispose();
             }
         }
 
@@ -609,6 +726,7 @@ namespace DesignCoder
         {
             if (disposing)
             {
+                loadCancelled = true;
                 frameTimer.Stop();
                 frameTimer.Dispose();
                 pulseTimer.Stop();
@@ -633,9 +751,12 @@ namespace DesignCoder
             public Color BorderColor;
             public int TypeOrder;       // 排序权重：伤害 0 / 正面 1 / 负面 2
             public int Seq;             // 原名称顺序，用于同类型内保持稳定排序
-            public List<Bitmap> Frames; // 帧动画（单张截图只有 1 帧）
+            public List<string> FramePaths; // 待解码的帧文件（后台加载用）
+            public int NextFrameToLoad;     // 后台线程已解码到的帧位置
+            public List<Bitmap> Frames; // 已解码的帧动画（单张截图只有 1 帧），后台逐帧补齐
             public int FrameIndex;      // 当前播放到的帧
             public int TabIndex;        // 所属页签（导弹/目标型/范围型）
+            public EffectItemControl OwnerControl; // 对应的缩略图控件
             public int Usage = 0;       // 主引用计数（导弹/Buff/技能按类型取不同表）
             public int ExtraUsage = 0;  // JobConfig/SoldierConfig 额外命中数（黄色标签）
         }
@@ -702,7 +823,17 @@ namespace DesignCoder
                 var imgRect = new Rectangle(ItemPad + 3, ItemPad, ThumbSize, ThumbSize);
                 Bitmap frame = GetCurrentFrame();
                 if (frame != null)
+                {
                     g.DrawImage(frame, imgRect);
+                }
+                else
+                {
+                    // 缩略图还没解码出来：先画占位，后台加载完成会自动重绘
+                    using (var brush = new SolidBrush(Color.FromArgb(58, 58, 62)))
+                        g.FillRectangle(brush, imgRect);
+                    TextRenderer.DrawText(g, "…", overlayFont, imgRect, Color.FromArgb(120, 120, 120),
+                        TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                }
 
                 using (var pen = new Pen(Item.BorderColor, 3f))
                 {

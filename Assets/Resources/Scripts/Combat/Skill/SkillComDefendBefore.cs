@@ -23,7 +23,7 @@ public class SkillComDefendBefore : Skill
 
     /// <summary>
     /// 受击防御通用闸门：派生伤害 / 受击类型 / 伤害源 / 伤害量筛选，全部通过返回 true。
-    /// 供 SkillComDefendBefore 与 SkillComDefendCheatDeath 共用。
+    /// 供 SkillComDefendBefore 及其派生类共用。
     /// </summary>
     protected bool MeetDefendGate(Chess caster, SkillConfig castSkillCfg, int damageBase, float damageMulti, string hurtTag, out int damageType, bool ignoreDamageThreshold = false)
     {
