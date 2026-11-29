@@ -175,6 +175,7 @@ namespace CommonConfig
             config[1100] = new SkillTemplateComponentConfig(1100, "中毒", "状态效果", new string[]{"Damage","Buff"}, "Buff:毒:dot=22;BuffTime=4", 2, 2.4f, "每秒造成固定跳伤（毒），不随属性成长", "跳伤按持续时间折算总量估值", false);
             config[1101] = new SkillTemplateComponentConfig(1101, "持续伤害", "状态效果", new string[]{"Damage","Buff"}, "Buff:败:dot=15;BuffTime=5", 2, 2f, "每秒造成固定跳伤（败）", "跳伤不随属性成长，按持续时间折算总量估值", false);
             config[1120] = new SkillTemplateComponentConfig(1120, "连锁扩散", "状态效果", new string[]{"单体减益","群体减益"}, "Buff:锁:chain=0.4;BuffTime=5", 3, 3f, "命中后向邻近单位扩散效果（锁）", "按传递伤害的比例与覆盖人数估值", true);
+            config[1130] = new SkillTemplateComponentConfig(1130, "嘲讽", "状态效果", new string[]{"Damage","Buff"}, "Buff:嘲;BuffTime=4", 2, 3f, "命中后强制目标攻击施法者（嘲），持续 BuffTime 秒", "控制按覆盖量计价：时长、命中数、施放频率", true);
             config[2012] = new SkillTemplateComponentConfig(2012, "加攻", "状态效果", null, "Buff:攻:atk=15;BuffTime=5", 1, 1.5f, "提升攻击力", "按属性类型、强度、持续时间、覆盖人数综合估值", false);
             config[2022] = new SkillTemplateComponentConfig(2022, "加护甲", "状态效果", null, "Buff:甲:armor=25;BuffTime=5", 1, 1.5f, "提升护甲", "按属性类型、强度、持续时间、覆盖人数综合估值", false);
             config[2032] = new SkillTemplateComponentConfig(2032, "加法强", "状态效果", null, "Buff:术:ap=15;BuffTime=5", 1, 1.2f, "提升法术强度", "按属性类型、强度、持续时间、覆盖人数综合估值", false);
@@ -189,7 +190,7 @@ namespace CommonConfig
             config[2132] = new SkillTemplateComponentConfig(2132, "法术暴击", "状态效果", null, "Buff:法暴:magicCritChance=0.3;Buff:法暴:magicCritRate=2;BuffTime=5", 2, 2f, "获得法术暴击：法术技能伤害 30% 概率翻倍（法暴，Buff 300020）", "按法术伤害占比×暴击概率×(倍率-1)折算期望增伤", false);
             config[2142] = new SkillTemplateComponentConfig(2142, "吸血", "状态效果", null, "Buff:吸:suck=0.3;BuffTime=5", 3, 2.2f, "按造成伤害比例回复自身生命（吸）", "按持续时间内实际输出量与吸血比例折算", false);
             config[2152] = new SkillTemplateComponentConfig(2152, "闪避", "状态效果", null, "Buff:闪:evade=0.2;BuffTime=5", 3, 2.2f, "按概率完全闪避伤害（闪）", "按期望免伤折算等效治疗量", false);
-            config[2170] = new SkillTemplateComponentConfig(2170, "伤害反射", "状态效果", new string[]{"Buff","Defend"}, "Buff:反:reflect=0.25;BuffTime=5", 3, 2.5f, "给自己挂反伤 buff（reflect）", "按承受伤害与反弹比例折算", false);
+            config[2170] = new SkillTemplateComponentConfig(2170, "伤害反射", "状态效果", new string[]{"Damage","Buff","Defend"}, "Buff:反:reflect=0.25;BuffTime=5", 3, 2.5f, "给自己挂反伤 buff（reflect）", "按承受伤害与反弹比例折算", false);
             config[2180] = new SkillTemplateComponentConfig(2180, "生命链接", "状态效果", null, "Buff:链:damageShare=0.5;BuffTime=5", 3, 3f, "把目标受到的伤害按比例分摊给链接单位（链）", "按链接单位数与分摊比例折算等效减伤", true);
             config[2190] = new SkillTemplateComponentConfig(2190, "受击叠防", "状态效果", new string[]{"Buff","Defend"}, "Buff:守:armor=20;Buff:守:perStack=0.2;Strength2:maxStack=5;BuffTime=5", 3, 2.5f, "状态期间每次受击叠加双防（armor 初始双防、perStack 每层比例、maxStack 上限）", "按承受伤害次数与叠层上限折算等效减伤", true);
             config[2200] = new SkillTemplateComponentConfig(2200, "焰衣", "状态效果", new string[]{"Buff","Defend"}, "Buff:焰:damageShare=0.25;BuffTime=4;TargetCount=3;DamageStrength=120,180,280,440,640", 4, 6f, "获得焰衣：每秒对自身周围 Area 内至多 TargetCount 名敌人造成技能伤害×damageShare（伤害分摊，默认 0.25=4 秒总伤害的 1/4，焰）", "按技能每秒伤害×伤害分摊×持续时间×覆盖人数估值", true);
@@ -249,7 +250,7 @@ namespace CommonConfig
             config[8000] = new SkillTemplateComponentConfig(8000, "士兵士气", "士兵", null, "TargetType:morale;BuffTime=999", 2, 1.5f, "施放后为我方全体小兵各叠一层士兵士气（每层+5攻击、+5护甲，战斗内近似永久）", "按覆盖士兵数与每层攻击/护甲折算", false);
             config[8010] = new SkillTemplateComponentConfig(8010, "士兵增伤", "士兵", null, "Strength2:soldierDamage=0.02,0.025,0.03,0.035,0.04", 2, 2f, "伤害随我方存活士兵数提升：伤害 × (1 + 士兵数 × soldierDamage)", "按平均存活士兵数与每兵增伤折算期望收益", false);
             config[8020] = new SkillTemplateComponentConfig(8020, "士兵回蓝", "士兵", null, "Strength2:soldierMpRestore=0.1,0.15,0.2,0.25,0.3", 2, 1.5f, "施放成功后按我方存活士兵数直接回复 MP：每名士兵 0.1~0.3 点，单次最多回复 3 点", "按平均存活士兵数与每兵回蓝折算 MP 收益", false);
-            config[8030] = new SkillTemplateComponentConfig(8030, "周围友军加盾", "士兵", new string[]{"群体嘲讽"}, "TargetType:allyShield", 2, 2f, "施放时把本技能的护盾等 Buff 同时挂给自身 Area 内其他友军（施法者已单独获得，含小兵）", "按覆盖友军数与护盾量估值", false);
+            config[8030] = new SkillTemplateComponentConfig(8030, "周围友军加盾", "士兵", new string[]{"Damage"}, "Buff:盾;Strength2:shield=100;BuffTime=4;TargetType:allyShield", 2, 2f, "施放时为自身与 Area 内其他友军套护盾（盾，含小兵），持续 BuffTime 秒", "按覆盖友军数与护盾量估值", false);
             config[9010] = new SkillTemplateComponentConfig(9010, "驱散", "特殊机制", new string[]{"Damage","Heal"}, "TargetType:dispel", 2, 2.5f, "移除目标增益/减益", "特殊机制，人工评审", true);
             config[9020] = new SkillTemplateComponentConfig(9020, "破盾", "特殊机制", null, "TargetType:antiShield;TargetType:armorIgnore;Strength2:antiShieldRate=0.9", 2, 2.5f, "绕过或击破护盾", "特殊机制，人工评审", true);
             config[9030] = new SkillTemplateComponentConfig(9030, "位移", "特殊机制", null, "Strength2:pushMin=15;Strength2:pushMax=25", 2, 1.5f, "击退/拉近/换位", "特殊机制，人工评审", true);
@@ -266,6 +267,12 @@ namespace CommonConfig
             config[9082] = new SkillTemplateComponentConfig(9082, "燃烧法力", "特殊机制", null, "TargetType:mpBurn;Strength2:mpBurn=20", 2, 2f, "燃烧目标法力（mpBurn），压制技能循环", "按削弱的法力与技能频率估值", false);
             config[9083] = new SkillTemplateComponentConfig(9083, "法力转移", "特殊机制", new string[]{"Damage"}, "TargetType:mpTransfer;Strength2:mpTransferRange=40", 3, 4f, "命中后按 mpBurn 燃烧目标法力，实燃量×mpShareRate（默认1）转给 mpTransferRange 内法力最低、最近的1名友军；无友军只燃不转", "按燃蓝量与转移收益估值，人工评审", false);
             config[9084] = new SkillTemplateComponentConfig(9084, "近远分档", "特殊机制", new string[]{"Buff"}, "TargetType:rangeSplit", 1, .5f, "按目标攻击距离分流：近战取 BuffId 第1段，远程取第2段（BuffId/StrengthBuff1 逗号分列）", "结构性开关，本身不增值", false);
+            config[9090] = new SkillTemplateComponentConfig(9090, "加速中", "特殊机制", new string[]{"冲击波伤害大","冲击波伤害中","冲击波伤害小"}, "SummonSpeed=30", 1, 0.5f, "冲击波飞行速度 20→30（射程 60 的到达时间 3→2 秒），更快命中沿途目标", "形态组件，不计分", false);
+            config[9091] = new SkillTemplateComponentConfig(9091, "加速大", "特殊机制", new string[]{"冲击波伤害大","冲击波伤害中","冲击波伤害小"}, "SummonSpeed=40", 1, 0.5f, "冲击波飞行速度 20→40（射程 60 的到达时间 3→1.5 秒），命中速度翻倍", "形态组件，不计分", false);
+            config[9092] = new SkillTemplateComponentConfig(9092, "冲击波两段·0.5秒", "施放节奏", new string[]{"冲击波伤害大","冲击波伤害中","冲击波伤害小"}, "Strength2:hitCount=2;Strength2:hitInterval=0.5", 2, 2f, "冲击波连发 2 波，每 0.5 秒追加一波，每波按完整伤害结算（目标死亡则截断）", "按总波数与单波数值折算总输出，注意目标死亡会截断剩余波数", false);
+            config[9093] = new SkillTemplateComponentConfig(9093, "冲击波两段·1秒", "施放节奏", new string[]{"冲击波伤害大","冲击波伤害中","冲击波伤害小"}, "Strength2:hitCount=2;Strength2:hitInterval=1", 2, 2f, "冲击波连发 2 波，每 1 秒追加一波，每波按完整伤害结算（目标死亡则截断）", "按总波数与单波数值折算总输出，注意目标死亡会截断剩余波数", false);
+            config[9094] = new SkillTemplateComponentConfig(9094, "冲击波三段", "施放节奏", new string[]{"冲击波伤害大","冲击波伤害中","冲击波伤害小"}, "Strength2:hitCount=3;Strength2:hitInterval=0.5", 3, 3f, "冲击波连发 3 波，每 0.5 秒追加一波，每波按完整伤害结算（目标死亡则截断）", "按总波数与单波数值折算总输出，注意目标死亡会截断剩余波数", false);
+            config[9095] = new SkillTemplateComponentConfig(9095, "伤害累计治疗", "特殊机制", new string[]{"持续伤害大","持续伤害中","持续伤害小"}, "Strength2:healAccum=1", 2, 2f, "持续伤害场每秒把该秒对敌人造成的实际伤害累计起来，治疗范围内生命最低的友军（治疗量=累计伤害，跨秒清零）", "特殊机制，人工评审", true);
             config[9190] = new SkillTemplateComponentConfig(9190, "持续场移动", "特殊机制", new string[]{"持续伤害大","持续伤害中","持续伤害小"}, "Strength2:moveDist=40", 2, 1.5f, "持续伤害场沿方向移动（moveDist）", "特殊机制，人工评审", true);
 
             RebuildIndex();

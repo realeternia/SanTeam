@@ -40,6 +40,7 @@ public class Chess : MonoBehaviour
     /// <summary>木桩标记：调试阵容用的固定靶，不移动、不攻击、不被强制位移</summary>
     public bool isDummy;
     public float dodgeRate; //闪避
+    public float missRate; //命中率下降（普攻落空概率，0.75=75%落空）
     public float critRate; //暴击
     public float critDamageMulti = 0.8f; //暴击伤害倍率
     public float healRate; //治疗强化系数（0.1=治疗效果+10%）
@@ -518,7 +519,7 @@ public class Chess : MonoBehaviour
         }
 
         // 嘲讽：身上挂着嘲讽 Buff(BuffTaunt) 时强制把嘲讽者(BuffTaunt.caster)作为目标；
-        // 嘲讽者已阵亡/已离场则忽略该嘲讽，回落到常规索敌（Buff 由 Skill.TauntEnemies 施加）；
+        // 嘲讽者已阵亡/已离场则忽略该嘲讽，回落到常规索敌（Buff 由技能 BuffId="嘲" 命中时施加）；
         // 嘲讽者带隐匿(BuffStealth)时同样忽略（隐匿是嘲讽的反效果，无法被锁定）
         var tauntBuff = GetBuff(CombatConst.TauntBuffId);
         if (tauntBuff != null && tauntBuff.caster != null && tauntBuff.caster.hp > 0
@@ -945,7 +946,13 @@ public class Chess : MonoBehaviour
             WorldManager.Instance.AddBattleText("暴!", transform.position, new UnityEngine.Vector2(0, 40), Color.red, 3);
         }
 
-       if (victim.dodgeRate > 0 && SysRandom.Value < victim.dodgeRate)
+        // 失准：攻击方命中率下降，按 missRate 概率直接落空（不结算伤害，也不触发目标闪避）
+        if (missRate > 0f && SysRandom.Value < missRate)
+        {
+            damage = 0;
+            WorldManager.Instance.AddBattleText("落空", transform.position, new UnityEngine.Vector2(0, 40), Color.gray, 3);
+        }
+        else if (victim.dodgeRate > 0 && SysRandom.Value < victim.dodgeRate)
         {
             damage = 0;
             WorldManager.Instance.AddBattleText("闪!", victim.transform.position, new UnityEngine.Vector2(0, 40), Color.red, 3);

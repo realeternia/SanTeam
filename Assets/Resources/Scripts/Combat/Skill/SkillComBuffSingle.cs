@@ -22,7 +22,7 @@ using UnityEngine;
 /// · rangeSplit         = 近远分档：近战取 BuffId 第1段、远程取第2段（BuffId/StrengthBuff1 逗号分列，不足两段不生效）
 /// 护盾类 Buff 统一按护盾公式写入护盾值。
 ///
-/// 增益体系派生：SkillComBuffArea（群体增益）、SkillComBuffAura（光环）、SkillComDamageTaunt（嘲讽）。
+/// 增益体系派生：SkillComBuffArea（群体增益）、SkillComBuffAura（光环）。
 /// </summary>
 public class SkillComBuffSingle : Skill
 {
@@ -39,7 +39,7 @@ public class SkillComBuffSingle : Skill
         get { return false; }
     }
 
-    /// <summary>是否必须配置 BuffId：纯伤害/纯机制类派生（如嘲讽）可覆写为 false。</summary>
+    /// <summary>是否必须配置 BuffId：纯加成/纯机制类派生可覆写为 false。</summary>
     protected virtual bool RequireBuffId
     {
         get { return true; }

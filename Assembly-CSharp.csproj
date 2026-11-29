@@ -128,7 +128,6 @@
     <Compile Include="Assets\Resources\Scripts\Configs\ConfigManager.cs" />
     <Compile Include="Assets\MasterMagicFX\Scripts\Miscs\CameraShifter.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondHitRepeat.cs" />
-    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillComDamageTaunt.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffVengefulStance.cs" />
     <Compile Include="Assets\Resources\Scripts\Configs\MapConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondFactionShield.cs" />

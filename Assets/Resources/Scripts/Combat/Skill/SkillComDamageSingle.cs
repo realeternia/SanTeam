@@ -55,6 +55,12 @@ public class SkillComDamageSingle : Skill
         get { return HasSkillFlag("selfBuff"); }
     }
 
+    /// <summary>Buff 是否同时挂给 Area 内其他友军（allyShield 组件，李严·护军）；嘲讽 Buff 始终挂给敌方命中目标，不受此影响</summary>
+    protected bool BuffsToAllies
+    {
+        get { return HasSkillFlag("allyShield"); }
+    }
+
     public SkillComDamageSingle(int id, Chess unit) : base(id, unit)
     {
     }

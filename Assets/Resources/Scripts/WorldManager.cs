@@ -1327,6 +1327,17 @@ public class WorldManager : MonoBehaviour
         missile.MoveToDirection(targetPos, time, speed);
     }
 
+    /// <summary>治疗飞弹：从 startPos 飞向友方 targetChess，命中时为该友军回复 heal 点生命（不结算伤害）</summary>
+    public void CreateHealMissile(Chess sourceChess, Chess targetChess, Vector3 startPos, int skillId, int heal, string effectName, float speed = 0f, Color heroTint = default(Color))
+    {
+        Missile missilePrefab = Resources.Load<Missile>("Prefabs/MissileCom");
+        var missile = Instantiate<Missile>(missilePrefab, startPos, Quaternion.identity, Units.transform);
+        missile.Init(sourceChess, 1, effectName, heroTint);
+        missile.SetSkillInfo(skillId, 0);
+        missile.healAmount = heal;
+        missile.MoveToTarget(targetChess, speed > 0f ? speed : Mathf.Max(sourceChess.missileSpeed, 14), sourceChess.missileHight);
+    }
+
 
     // 世界坐标转格子坐标
     public Vector2Int WorldToGridPosition(Vector3 worldPosition, bool FloorToInt)

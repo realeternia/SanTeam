@@ -70,6 +70,7 @@ namespace SkillBaseTool
         {
             { "叛", "叛逃" }, { "链", "生命链接" }, { "锁", "连锁扩散" }, { "守", "受击叠防" }, { "毒", "中毒" },
             { "反", "伤害反射" }, { "焰", "焰衣" }, { "震", "威震" }, { "愈", "急救" }, { "法暴", "法术暴击" },
+            { "嘲", "嘲讽" },
         };
 
         /// <summary>组件族 → StrengthBuff1 数值键（空键表示族内无统一数值）。</summary>
@@ -116,6 +117,7 @@ namespace SkillBaseTool
         private static readonly Dictionary<string, string> TargetTypeModules = new Dictionary<string, string>
         {
             { "selfAlways", "施法者必含" }, { "noDedupe", "不按首段去重" },
+            { "allyShield", "周围友军加盾" },
         };
 
         private static readonly Dictionary<string, string> TagModules = new Dictionary<string, string>
@@ -254,7 +256,6 @@ namespace SkillBaseTool
                 { "群体友方增益-目标小", "群增" },
                 { "单体减益", "单控" },
                 { "群体减益", "群控" },
-                { "群体嘲讽", "群控" },
             };
 
         /// <summary>取模板对应的 Type / 脚本（脚本来自 SkillTemplateConfig.Script）；单/群控制技能沿用原「单控 / 群控」Type，避免切模板后丢控制标记。</summary>
@@ -522,7 +523,8 @@ namespace SkillBaseTool
 
         private static string[] BuildBaseRow(DataStore store, SkillRow skill, TemplateRow tpl, GenerateResult result)
         {
-            var writer = new BaseWriter(skill.Args, store, skill.Modules);
+            bool damageTemplate = TemplateCategory(tpl) == CategoryDamage;
+            var writer = new BaseWriter(skill.Args, store, skill.Modules, damageTemplate);
             int lv = Math.Max(1, skill.Lv);
 
             var tplBindings = ParseEffect(tpl.Effect);
@@ -663,6 +665,7 @@ namespace SkillBaseTool
             public readonly List<string> Warnings = new List<string>();
 
             private readonly DataStore store;
+            private readonly bool damageTemplate;
             private readonly List<string> buffIds;
             private readonly List<string> buffSegs;
             private readonly List<string> tags;
@@ -678,10 +681,11 @@ namespace SkillBaseTool
             private bool triggersChanged;
             private bool s2Changed;
 
-            public BaseWriter(string[] source, DataStore dataStore, string[] selectedModules)
+            public BaseWriter(string[] source, DataStore dataStore, string[] selectedModules, bool damageTemplate)
             {
                 B = (string[])source.Clone();
                 store = dataStore;
+                this.damageTemplate = damageTemplate;
                 buffIds = SplitList(B[Col.BuffId], ',');
                 buffSegs = SplitList(B[Col.StrengthBuff1], ',');
                 tags = CfgUtil.Unquote(B[Col.TargetType])
@@ -712,6 +716,10 @@ namespace SkillBaseTool
                 var selectedS2 = new HashSet<string>();
                 var allTags = new HashSet<string>();
                 var selectedTags = new HashSet<string>();
+                var allBuffTokens = new HashSet<string>();
+                var selectedBuffTokens = new HashSet<string>();
+                var allBuffKeys = new HashSet<string>();
+                var selectedBuffKeys = new HashSet<string>();
 
                 foreach (var kv in store.ComponentByName)
                 {
@@ -729,6 +737,24 @@ namespace SkillBaseTool
                             allTags.Add(b.Sub);
                             if (isSelected)
                                 selectedTags.Add(b.Sub);
+                        }
+                        else if (b.Column == "Buff" && !string.IsNullOrEmpty(b.Sub))
+                        {
+                            var parts = b.Sub.Split(':');
+                            string token = parts[0].Trim();
+                            if (token.Length > 0)
+                            {
+                                allBuffTokens.Add(token);
+                                if (isSelected)
+                                    selectedBuffTokens.Add(token);
+                            }
+                            if (parts.Length > 1 && parts[1].Trim().Length > 0)
+                            {
+                                string key = parts[1].Trim();
+                                allBuffKeys.Add(key);
+                                if (isSelected)
+                                    selectedBuffKeys.Add(key);
+                            }
                         }
                     }
                 }
@@ -750,6 +776,24 @@ namespace SkillBaseTool
                         continue;
                     tags.RemoveAt(i);
                     tagsChanged = true;
+                }
+
+                // BuffId / StrengthBuff1 残留清理：组件取消勾选后，其贡献的 Buff 短名与数值键一并移除
+                for (int i = buffIds.Count - 1; i >= 0; i--)
+                {
+                    if (!allBuffTokens.Contains(buffIds[i]) || selectedBuffTokens.Contains(buffIds[i]))
+                        continue;
+                    buffIds.RemoveAt(i);
+                }
+
+                for (int i = buffSegs.Count - 1; i >= 0; i--)
+                {
+                    int idx = buffSegs[i].IndexOf(':');
+                    string key = idx > 0 ? buffSegs[i].Substring(0, idx).Trim() : buffSegs[i].Trim();
+                    if (!allBuffKeys.Contains(key) || selectedBuffKeys.Contains(key))
+                        continue;
+                    buffSegs.RemoveAt(i);
+                    handBuffKeys.Remove(key);
                 }
             }
 
@@ -809,7 +853,10 @@ namespace SkillBaseTool
                             else
                                 ApplyStrength2(b.Sub, v);
                             break;
-                        case "Buff": ApplyBuff(b.Sub, v); break;
+                        case "Buff":
+                            ApplyBuff(b.Sub, v);
+                            AddSelfBuffForPositiveBuff(b.Sub);
+                            break;
                         default:
                             Warnings.Add(source + "：未知 Effect 列名「" + b.Column + "」，已忽略");
                             break;
@@ -874,6 +921,23 @@ namespace SkillBaseTool
                     || buffSegs.Any(x => x.StartsWith(key + ":", StringComparison.Ordinal)))
                     return;
                 buffSegs.Add(key + ":" + NumText(v));
+            }
+
+            /// <summary>
+            /// 伤害模板的 Buff 默认落在被命中的敌人身上；正面 Buff（攻/甲/反等）在伤害模板上应挂施法者自身，
+            /// 自动补 selfBuff 标记（嘲讽/减速等负面 Buff 仍挂敌人）。Buff/Heal 模板由各自选人规则决定，不处理。
+            /// </summary>
+            private void AddSelfBuffForPositiveBuff(string sub)
+            {
+                if (!damageTemplate || store == null || string.IsNullOrEmpty(sub))
+                    return;
+                string token = sub.Split(':')[0].Trim();
+                bool positive;
+                if (token.Length > 0 && store.BuffPositives.TryGetValue(token, out positive) && positive)
+                {
+                    if (AddUnique(tags, "selfBuff"))
+                        tagsChanged = true;
+                }
             }
 
             public void Flush()

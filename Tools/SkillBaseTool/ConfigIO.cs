@@ -156,7 +156,12 @@ namespace SkillBaseTool
             {
                 var a = kv.Value;
                 if (a.Length >= 3)
-                    store.BuffTokens.Add(CfgUtil.Unquote(a[2]));
+                {
+                    string name = CfgUtil.Unquote(a[2]);
+                    store.BuffTokens.Add(name);
+                    if (a.Length > 4)
+                        store.BuffPositives[name] = a[4].Trim() == "true";
+                }
                 if (a.Length >= 13)
                 {
                     string name = CfgUtil.Unquote(a[2]);

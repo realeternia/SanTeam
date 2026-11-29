@@ -72,7 +72,7 @@
 | SkillAidDamageLineVolley | 5 | 群伤 | 连珠 |
 | SkillComDamageSingle | 195 | 单伤、单控、兵增 | 蛇毒 |
 | SkillAidSoldierFortify | 5 | 兵增 | 筑垒 |
-| SkillComDamageTaunt | 10 | 群控 | 抬棺 |
+| SkillComDamageArea（嘲讽） | 15 | 群控 | 抬棺 |
 | SkillBondAreaBuff | 5 | 连接 | 奇才 |
 | SkillBondAttackAddDamage | 5 | 职业 | 猛将 |
 | SkillBondAttackArmorPierce | 5 | 连接 | 悍将 |
@@ -154,7 +154,7 @@
 | SkillAidDamageLineVolley | 1 | 太史慈(连珠) |
 | SkillComDamageSingle | 47 | 董卓(暴虐)、刘表(乱政)、马腾(腾驾)、张松(舌辩)、孟获(蛮勇)、夏侯霸(归汉)、廖化(先锋斩)、谯周(劝学)、夏侯惇(歼灭)、夏侯渊(猎鹰)、曹洪(裂盾)、乐进(御斩)、司马懿(隐忍)、程昱(断粮)、文鸯(单骑)、曹真(虎豹)、黄盖(苦肉)、蒋钦(断流)、朱桓(标记)、程普(横扫)、高顺(破甲)、李儒(鸩酒)、陈泰(扬鞭)、杜预(发火)、王双(崩山)、贾充(构陷)、司马攸(清谈)、辛宪英(明鉴)、颜良(斩杀)、许攸(傲言)、高览(御守)、沮授(强弓)、张任(毒箭)、曹彰(突阵)、荀攸(奇策)、曹叡(压制)、陆抗(远略)、吕蒙(白衣袭)、孙尚香(纵舞) |
 | SkillAidSoldierFortify | 1 | 张昭(筑垒) |
-| SkillComDamageTaunt | 2 | 于禁(铁壁)、庞德(抬棺) |
+| SkillComDamageArea（嘲讽） | 3 | 李严(护军)、庞德(抬棺)、陈骞(持重) |
 | SkillAidSpinAttack | 1 | 张飞(旋风斩) |
 | SkillComBuffAura | 7 | 孙乾(鼓舞)、费祎(安民)、鲁肃(长者)、诸葛瑾(敦睦)、司马师(果决)、荀顗(礼乐)、田丰(直谏) |
 

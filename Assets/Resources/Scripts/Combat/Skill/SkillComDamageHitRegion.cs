@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -49,6 +50,12 @@ public class SkillComDamageHitRegion : SkillComDamageSingle
         // 法阵前移：Strength2 的 moveDist 为整段持续时间前进的总距离，逐跳均分；未配置时原地不动（张角·落雷）
         var moveStep = GetForwardStep(targetPos, term);
         var curPos = targetPos;
+        // 同一片持续场对同一目标只挂一次 BuffId，避免“毒/减疗”按跳叠加
+        var buffed = new HashSet<Chess>();
+        // 伤害累计治疗（healAccum）：按秒把该时间窗内造成的实际伤害转成对友军的治疗
+        var healAccum = GetStr2("healAccum") > 0f;
+        var healWindow = 0f;
+        var healWindowDamage = 0;
 
         // 记录召唤物/范围特效相对法阵中心的偏移（范围特效带落地 Y 偏移），移动时按偏移整体平移
         var fieldOffset = field != null ? field.transform.position - targetPos : Vector3.zero;
@@ -67,7 +74,29 @@ public class SkillComDamageHitRegion : SkillComDamageSingle
                 var baseDamage = GetTickDamage(term); // 分时结算：DamageStrength 为整段总伤害，按跳数均分
                 // 统一伤害路径：逐目标经 CalcDamage 修正 → 双击 / 直伤 + 命中特效 → 破盾 / 燃蓝 / 击退 / 驱散
                 foreach (var unit in unitsInRange)
-                    ResolveDamage(unit, baseDamage);
+                {
+                    healWindowDamage += ResolveDamage(unit, baseDamage);
+                    // 持续场携带的 BuffId（如毒泉的“毒”）对同一目标只挂一次
+                    if (buffed.Add(unit))
+                        ApplySkillBuffs(unit);
+                }
+            }
+
+            // 伤害累计治疗：每满 1 秒把该时间窗内造成的实际伤害累计值治疗范围内生命最低的友军
+            if (healAccum)
+            {
+                healWindow += skillCfg.SummonHitInterval;
+                if (healWindow >= 1f)
+                {
+                    if (healWindowDamage > 0)
+                    {
+                        var allies = SelectTargetsWithRules(curPos, skillCfg.Area, true, 1, "ally", "lowestHp", field);
+                        if (allies != null && allies.Count > 0)
+                            owner.HealTarget(allies[0], skillId, healWindowDamage, true);
+                    }
+                    healWindow = 0f;
+                    healWindowDamage = 0;
+                }
             }
 
             // 法阵在下一跳之前的整个时间窗内匀速前移（视觉连续、缓慢移动），而非每跳瞬移；

@@ -19,6 +19,8 @@ public class Missile : MonoBehaviour
 
     public int skillId;
     public int skillDamage;
+    /// <summary>治疗飞弹的治疗量（&gt;0 时命中改为给目标回血，不结算伤害）</summary>
+    public int healAmount;
     /// <summary>命中结算时传给 OnSkillDamaged 的伤害标签（空=普通伤害；折射飞弹传 Refract 标记为派生伤害）</summary>
     public string hurtTag = "";
     /// <summary>每目标伤害倍率回调（可空）：命中单个目标时按该目标计算伤害系数，用于"对特定目标伤害翻倍"类技能（如飞斧对带盾目标）</summary>
@@ -184,12 +186,16 @@ public class Missile : MonoBehaviour
     }
 
  // 让hitEffect飞向targetPos的协程
+    // 命中检测按“飞行距离”采样（每前进 detectArea×0.5 检测一次），速度越快越早到达检测点，
+    // 这样 SummonSpeed/SummonTime 才会真正影响命中时刻；time 仅作为弹道最长存活时间。
     IEnumerator MoveMissileToDirection(GameObject missile, Vector3 direction, float time, float speed, float detectArea, int targetCount)
     {
         Vector3 currentPos = missile.transform.position;
         direction.y = 0;
         float timePast = 0;
-        float lastCheckTime = 0.2f;
+        float travelled = 0;
+        float checkStep = Mathf.Max(1f, detectArea * 0.5f);
+        float nextCheck = checkStep;
         var checkedList = new List<Chess>();
 
         while (missile != null)
@@ -202,29 +208,20 @@ public class Missile : MonoBehaviour
 
             // 按方向和距离移动 
             currentPos = missile.transform.position = currentPos + direction * moveDistance;
+            travelled += moveDistance;
+            timePast += 0.025f;
 
-            if (timePast - lastCheckTime >= 0.2f)
+            if (travelled >= nextCheck)
             {
-                var unitsInRange = WorldManager.Instance.GetEnemyInRange(currentPos, detectArea, owner.side);
-                unitsInRange.RemoveAll(x => checkedList.Contains(x) || x.hp <= 0); //每个单位结算一次
-                if (unitsInRange.Count > 0)
-                {
-                    if (unitsInRange.Count + checkedList.Count > targetCount)
-                        WorldManager.Instance.RandomSelect(unitsInRange, targetCount - checkedList.Count);
-
-                    foreach (var unit in unitsInRange)
-                    {
-                        checkedList.Add(unit);
-                        OnCrash(unit);
-                    }
-                }
-
-                lastCheckTime = timePast;
+                DetectAndHit(currentPos, detectArea, targetCount, checkedList);
+                nextCheck = travelled + checkStep;
             }
 
-            timePast += 0.025f;
             if (timePast >= time || checkedList.Count >= targetCount)
             {
+                // 结束前补判一次，避免弹道刚好停在两个检测点之间漏掉目标
+                if (checkedList.Count < targetCount)
+                    DetectAndHit(currentPos, detectArea, targetCount, checkedList);
                 if (missile != null)
                 {
                     Destroy(missile);
@@ -238,10 +235,41 @@ public class Missile : MonoBehaviour
 
     }
 
+    /// <summary>在弹道当前位置采样一次命中：每个目标只结算一次，最多 targetCount 个。</summary>
+    private void DetectAndHit(Vector3 pos, float detectArea, int targetCount, List<Chess> checkedList)
+    {
+        if (checkedList.Count >= targetCount)
+            return;
+
+        var unitsInRange = WorldManager.Instance.GetEnemyInRange(pos, detectArea, owner.side);
+        unitsInRange.RemoveAll(x => checkedList.Contains(x) || x.hp <= 0); //每个单位结算一次
+        if (unitsInRange.Count == 0)
+            return;
+
+        if (unitsInRange.Count + checkedList.Count > targetCount)
+            WorldManager.Instance.RandomSelect(unitsInRange, targetCount - checkedList.Count);
+
+        foreach (var unit in unitsInRange)
+        {
+            checkedList.Add(unit);
+            OnCrash(unit);
+        }
+    }
+
     private void OnCrash(Chess target)
     {
         if (target == null || target.hp <= 0 || owner == null || owner.hp <= 0)
             return;
+
+        // 治疗飞弹：命中友军只回血并播治疗特效，不结算伤害
+        if (healAmount > 0)
+        {
+            owner.HealTarget(target, skillId, healAmount, true);
+            EffectManager.PlaySkillEffect(target, hitEffectName, 1.3f, heroTint);
+            if (perTargetOnHit != null && target.hp > 0)
+                perTargetOnHit(target);
+            return;
+        }
 
         if (skillId == 0)
         {

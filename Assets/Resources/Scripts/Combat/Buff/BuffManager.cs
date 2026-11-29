@@ -30,6 +30,11 @@ public static class BuffManager
 
         var buff = (Buff)ctor.Invoke(new object[] { buffId, skillId, caster, target, time });
         target.AddBuff(buff, caster, time);
+
+        // 嘲讽：任何技能（通用伤害/Buff/羁绊/道具等）挂上后立即重算索敌，
+        // 避免等到下一次 3 秒常规索敌周期才转向嘲讽者（堆叠模式3会更新 caster，故统一在此处理）
+        if (buffId == CombatConst.TauntBuffId && caster != null && target != null && target != caster)
+            target.FindTarget();
     }
 
     /// <summary>

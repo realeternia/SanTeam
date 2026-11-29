@@ -595,6 +595,16 @@ public class WorldManager : MonoBehaviour
         missile.MoveToTarget(targetChess, speed > 0f ? speed : Mathf.Max(sourceChess.missileSpeed, 14), sourceChess.missileHight);
     }
 
+    public void CreateHealMissile(Chess sourceChess, Chess targetChess, Vector3 startPos, int skillId, int heal, string effectName, float speed = 0f, Color heroTint = default(Color))
+    {
+        Missile missilePrefab = Resources.Load<Missile>("Prefabs/MissileCom");
+        var missile = UnityEngine.Object.Instantiate<Missile>(missilePrefab, startPos, Quaternion.identity, Units.transform);
+        missile.Init(sourceChess, 1, effectName, heroTint);
+        missile.SetSkillInfo(skillId, 0);
+        missile.healAmount = heal;
+        missile.MoveToTarget(targetChess, speed > 0f ? speed : Mathf.Max(sourceChess.missileSpeed, 14), sourceChess.missileHight);
+    }
+
     public void CreateSpellMissile(Chess sourceChess, Vector3 targetPos, float time, float speed, float size, int skillId, int damage, string effectName, Func<Chess, float> perTargetDamageMulti = null, Action<Chess> perTargetOnHit = null, Color heroTint = default(Color))
     {
         Missile missilePrefab = Resources.Load<Missile>("Prefabs/MissileCom");

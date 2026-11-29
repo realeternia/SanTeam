@@ -1090,37 +1090,6 @@ public class Skill
         return skillCfg.SummonTime;
     }
 
-    /// <summary>
-    /// 嘲讽（统一入口，供各嘲讽类技能复用）：给 pos 周围 area 半径内所有存活敌方单位挂上嘲讽 Buff(CombatConst.TauntBuffId)，
-    /// 时长取本技能配置的 BuffTime。嘲讽的索敌效果由 Chess.FindTarget 判断该 Buff 是否存在来决定——
-    /// 挂着嘲讽的单位会强制把嘲讽者(BuffTaunt.caster)作为目标，直到 Buff 到期/被驱散或嘲讽者阵亡。
-    /// 挂完 Buff 后立即重算一次索敌，保证释放瞬间目标就转向嘲讽者。area&lt;=0 表示全地图。返回被嘲讽的敌人数量。
-    /// </summary>
-    protected int TauntEnemies(Chess taunter, Vector3 pos, float area)
-    {
-        if (taunter == null || taunter.hp <= 0)
-            return 0;
-
-        var enemies = WorldManager.Instance.GetEnemyInRange(pos, area, taunter.side);
-        int count = 0;
-        foreach (var e in enemies)
-        {
-            if (e == null || e.hp <= 0)
-                continue;
-            BuffManager.AddBuff(e, taunter, skillCfg.Id, CombatConst.TauntBuffId, skillCfg.BuffTime);
-            // 嘲讽改为 Buff 驱动后立即重算索敌，避免等到下一次常规索敌周期(最长3秒)才生效
-            e.FindTarget();
-            count++;
-        }
-        return count;
-    }
-
-    // 嘲讽自身周围 area 半径内的敌人（最常用形态）
-    protected int TauntEnemies(float area)
-    {
-        return TauntEnemies(owner, owner.transform.position, area);
-    }
-
     // ---- 空中位移（跳跃/飞行/俯冲）通用封装 ----
 
     /// <summary>空中位移采样步长（秒），与战斗逻辑时钟 0.05s 对齐，保证模拟器与真机时长一致</summary>

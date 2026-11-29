@@ -213,10 +213,11 @@ namespace CommonConfig
             config[301007] = new BuffConfig(301007, "减疗", "疫", "降低目标受到的治疗效果", false, true, false, true, true, 1, "BuffHealDown", "healDown", "", "", "", "MissesGreen", "", "");
             config[301008] = new BuffConfig(301008, "减速", "缓", "降低目标移动与攻速", false, true, false, true, true, 3, "BuffSlowDown", "slow,atkSpeed", "", "", "", "MissesBlue", "", "");
             config[301009] = new BuffConfig(301009, "减防", "破", "降低目标护甲", false, true, false, true, true, 1, "BuffArmorDown", "armorDown", "", "", "", "MissesBlue", "", "");
-            config[301010] = new BuffConfig(301010, "嘲讽", "嘲", "成为敌对单位强制优先攻击的目标", false, true, true, false, false, 3, "BuffTaunt", "", "", "", "", "Character_status_taunt", "", "");
+            config[301010] = new BuffConfig(301010, "嘲讽", "嘲", "强制攻击指定目标", false, true, true, false, false, 3, "BuffTaunt", "", "", "", "", "Character_status_taunt", "", "");
             config[301011] = new BuffConfig(301011, "叛逃", "叛", "不受控制，向初始位置后退，移动速度减半", false, true, true, false, false, 3, "BuffDefect", "", "", "", "", "Character_status_sleep", "", "");
             config[301012] = new BuffConfig(301012, "混乱", "惑", "不受控制，攻击最近的友方单位", false, true, true, false, false, 3, "BuffChaos", "", "", "", "", "Character_status_fight", "", "");
             config[301013] = new BuffConfig(301013, "中毒", "毒", "每秒持续损失生命", false, true, false, true, true, 1, "BuffTimeDamage", "dot", "", "", "", "PoisonExplosionSoft", "", "");
+            config[301014] = new BuffConfig(301014, "失准", "盲", "攻击命中率降低75%，普攻有75%概率落空", false, true, false, false, false, 4, "BuffMissRate", "missRate", "", "", "", "Misses", "", "");
             config[301102] = new BuffConfig(301102, "连锁", "锁", "被攻击时，向范围内同样带连锁的友军传递同比例伤害", false, true, false, false, false, 4, "BuffLock", "", "chain", "", "", "StunnedLock", "", "");
 
             RebuildIndex();
