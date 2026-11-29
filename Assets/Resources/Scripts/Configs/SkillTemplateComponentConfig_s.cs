@@ -174,6 +174,7 @@ namespace CommonConfig
             config[1090] = new SkillTemplateComponentConfig(1090, "自身易伤", "状态效果", new string[]{"Buff"}, "Buff:伤:damagedUp=0.2;BuffTime=5", 2, -1.5f, "自身受到的伤害提升（伤），属于代价项", "负向项，抵减技能总价值", false);
             config[1100] = new SkillTemplateComponentConfig(1100, "中毒", "状态效果", new string[]{"Damage","Buff"}, "Buff:毒:dot=22;BuffTime=4", 2, 2.4f, "每秒造成固定跳伤（毒），不随属性成长", "跳伤按持续时间折算总量估值", false);
             config[1101] = new SkillTemplateComponentConfig(1101, "持续伤害", "状态效果", new string[]{"Damage","Buff"}, "Buff:败:dot=15;BuffTime=5", 2, 2f, "每秒造成固定跳伤（败）", "跳伤不随属性成长，按持续时间折算总量估值", false);
+            config[1110] = new SkillTemplateComponentConfig(1110, "失准", "状态效果", new string[]{"Damage","Buff"}, "Buff:盲;StrengthBuff1:missRate=0.75;BuffTime=4", 3, 3f, "命中后使目标攻击有概率失准（盲），持续 BuffTime 秒", "减益按覆盖量计价：失准率、时长、命中数、施放频率", false);
             config[1120] = new SkillTemplateComponentConfig(1120, "连锁扩散", "状态效果", new string[]{"单体减益","群体减益"}, "Buff:锁:chain=0.4;BuffTime=5", 3, 3f, "命中后向邻近单位扩散效果（锁）", "按传递伤害的比例与覆盖人数估值", true);
             config[1130] = new SkillTemplateComponentConfig(1130, "嘲讽", "状态效果", new string[]{"Damage","Buff"}, "Buff:嘲;BuffTime=4", 2, 3f, "命中后强制目标攻击施法者（嘲），持续 BuffTime 秒", "控制按覆盖量计价：时长、命中数、施放频率", true);
             config[2012] = new SkillTemplateComponentConfig(2012, "加攻", "状态效果", null, "Buff:攻:atk=15;BuffTime=5", 1, 1.5f, "提升攻击力", "按属性类型、强度、持续时间、覆盖人数综合估值", false);
