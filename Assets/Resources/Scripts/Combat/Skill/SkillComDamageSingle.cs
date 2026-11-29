@@ -147,7 +147,7 @@ public class SkillComDamageSingle : Skill
     }
 
     /// <summary>落点：目标身前（沿目标→自身方向外推），stop 取 dashStop/jumpStop，0 表示落在目标脚下。</summary>
-    private Vector3 CalcApproachPos(Chess target)
+    protected Vector3 CalcApproachPos(Chess target)
     {
         var start = owner.transform.position;
         if (target == null)

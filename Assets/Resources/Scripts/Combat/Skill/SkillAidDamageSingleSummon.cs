@@ -24,6 +24,10 @@ public class SkillAidDamageSingleSummon : Skill
         // 本体魔法伤害（每次释放只结算一次）
         target.OnSkillDamaged(owner, id, GetSkillDamage());
 
+        // 可选 Debuff（如关兴的减攻"慑"）：伤害后挂给目标；关羽未配 BuffId 时为空操作
+        if (target != null && target.hp > 0)
+            ApplySkillBuffs(target);
+
         // 召唤影分身：落在"以目标为对称中心、本体位置的镜像点"，攻击/生命继承本体 × key "inheritRate"
         var shadowPosition = MirrorPosition(target.transform.position);
         var shadow = SummonUnit(shadowPosition, CombatConst.SoldierShadow, HeroConfig.GetConfig(owner.heroId).Icon);

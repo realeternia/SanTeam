@@ -2996,21 +2996,15 @@ MonoBehaviour:
   scenarioId: 1
   pendingNewGameSave: 0
   debugHeroesSide1:
-  - heroId: 103004
+  - heroId: 101034
     level: 1
     buffId: 0
     buffTime: 10
-  debugHeroesSide2:
-  - heroId: 103006
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 103014
-    level: 1
-    buffId: 0
-    buffTime: 10
+  debugHeroesSide2: []
   debugSoldiersSide1: []
-  debugSoldiersSide2: []
+  debugSoldiersSide2:
+  - soldierId: 502002
+  - soldierId: 502002
   debugFullMp: 1
   debugJobLink: 1
   debugFactionShield: 1

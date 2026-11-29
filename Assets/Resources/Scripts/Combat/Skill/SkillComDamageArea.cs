@@ -1,4 +1,4 @@
-﻿using System.Collections.Generic;
+﻿﻿using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
@@ -49,11 +49,15 @@ public class SkillComDamageArea : SkillComDamageSingle
 
         PlayCast(target);
 
-        // 移动类组件：先冲/跳到落点，再播范围特效并结算（典韦·天降恶来）
-        if (BeginMove(center, () =>
+        // 移动类组件：先冲到目标身前（dashStop）或跳到落点，再以自身落点为圆心播范围特效并结算
+        // （张苞·蛇矛冲进人群旋风斩 / 典韦·天降恶来）
+        if (BeginMove(CalcApproachPos(target), () =>
             {
-                PlayAreaEffect(center);
-                ApplyAreaDamage(target, units);
+                var landCenter = owner.transform.position;
+                var hitUnits = SelectTargets(landCenter, skillCfg.Area, false, skillCfg.TargetCount);
+                EnsureCenterDoubleTarget(hitUnits, target);
+                PlayAreaEffect(landCenter);
+                ApplyAreaDamage(target, hitUnits);
             }))
             return true;
 

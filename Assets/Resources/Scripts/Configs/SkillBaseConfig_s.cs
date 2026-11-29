@@ -336,11 +336,6 @@ namespace CommonConfig
         public static void Load()
         {
             config.Clear();
-            config[2020621] = new SkillBaseConfig(2020621, "黄天", "张梁", 1.4f, "对目标造成/damagestrength物理伤害", "单伤", "enemy", "", "单体伤害中", new string[]{"减攻"}, 1, 0f, 2f, 70, 0f, 0, "", 1, "", 40f, 0f, "", 1, 80f, 0f, "", "atkDown:15", "慑", 4f, "", 0, 0f, 0f, 0f, 0, "SkillComDamageSingle", "saw", "MagicChargeRed", "SwordHitRedCritical", "", "", "", "", 2f);
-            config[2020622] = new SkillBaseConfig(2020622, "黄天", "张梁", 1.4f, "", "单伤", "enemy", "", "单体伤害中", new string[]{"减攻"}, 2, 0f, 2f, 70, 0f, 0, "", 1, "", 40f, 0f, "", 1, 120f, 0f, "", "atkDown:15", "慑", 4f, "", 0, 0f, 0f, 0f, 0, "SkillComDamageSingle", "saw", "MagicChargeRed", "SwordHitRedCritical", "", "", "", "", 2f);
-            config[2020623] = new SkillBaseConfig(2020623, "黄天", "张梁", 1.4f, "", "单伤", "enemy", "", "单体伤害中", new string[]{"减攻"}, 3, 0f, 2f, 70, 0f, 0, "", 1, "", 40f, 0f, "", 1, 200f, 0f, "", "atkDown:15", "慑", 4f, "", 0, 0f, 0f, 0f, 0, "SkillComDamageSingle", "saw", "MagicChargeRed", "SwordHitRedCritical", "", "", "", "", 2f);
-            config[2020624] = new SkillBaseConfig(2020624, "黄天", "张梁", 1.4f, "", "单伤", "enemy", "", "单体伤害中", new string[]{"减攻"}, 4, 0f, 2f, 70, 0f, 0, "", 1, "", 40f, 0f, "", 1, 320f, 0f, "", "atkDown:15", "慑", 4f, "", 0, 0f, 0f, 0f, 0, "SkillComDamageSingle", "saw", "MagicChargeRed", "SwordHitRedCritical", "", "", "", "", 2f);
-            config[2020625] = new SkillBaseConfig(2020625, "黄天", "张梁", 1.4f, "", "单伤", "enemy", "", "单体伤害中", new string[]{"减攻"}, 5, 0f, 2f, 70, 0f, 0, "", 1, "", 40f, 0f, "", 1, 480f, 0f, "", "atkDown:15", "慑", 4f, "", 0, 0f, 0f, 0f, 0, "SkillComDamageSingle", "saw", "MagicChargeRed", "SwordHitRedCritical", "", "", "", "", 2f);
             RebuildIndex();
 
         }
