@@ -81,6 +81,9 @@ public class BagControl : MonoBehaviour, IPanelEvent
         // 许愿按钮：第10/25/40回合各解锁1个，点击打开许愿面板
         InitLoveButtons();
 
+        // 场外科技树入口：在背包右上角“关闭”按钮左侧生成一个“科技树”按钮
+        CreateStudentButton();
+
         aiSwitchBtn.onClick.AddListener(() =>
         {
             GameManager.Instance.PlaySound("Sounds/click");
@@ -213,6 +216,54 @@ public class BagControl : MonoBehaviour, IPanelEvent
                 OnLoveBtnClick(slot);
             });
         }
+    }
+
+    // 场外科技树入口按钮：克隆“关闭”按钮放到其左侧，点击打开科技树面板
+    private void CreateStudentButton()
+    {
+        if (closeBtn == null)
+        {
+            GameLog.Warn("BagControl.CreateStudentButton: closeBtn 为空，跳过科技树入口创建");
+            return;
+        }
+
+        var srcRt = closeBtn.GetComponent<RectTransform>();
+        if (srcRt == null)
+        {
+            GameLog.Warn("BagControl.CreateStudentButton: closeBtn 缺少 RectTransform，跳过科技树入口创建");
+            return;
+        }
+
+        var go = Instantiate((buyExpBtn != null ? buyExpBtn : closeBtn).gameObject, closeBtn.transform.parent);
+        go.name = "StudentBtn";
+
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = srcRt.anchorMin;
+        rt.anchorMax = srcRt.anchorMax;
+        rt.pivot = srcRt.pivot;
+        rt.sizeDelta = srcRt.sizeDelta;
+        rt.anchoredPosition = srcRt.anchoredPosition + new Vector2(-(srcRt.sizeDelta.x + 20f), 0f);
+
+        var label = go.GetComponentInChildren<TMP_Text>();
+        if (label != null)
+            label.text = "场外";
+
+        var btn = go.GetComponent<Button>();
+        if (btn == null)
+        {
+            GameLog.Warn("BagControl.CreateStudentButton: 克隆按钮缺少 Button 组件，跳过绑定");
+            return;
+        }
+        btn.onClick.RemoveAllListeners();
+        btn.onClick.AddListener(() =>
+        {
+            if (bindPlayer == null)
+            {
+                GameLog.Warn("BagControl.CreateStudentButton: 未绑定玩家，无法打开场外");
+                return;
+            }
+            PanelManager.Instance.ShowStudent();
+        });
     }
 
     // 点击许愿按钮：未解锁/已选择给出提示，否则打开许愿面板

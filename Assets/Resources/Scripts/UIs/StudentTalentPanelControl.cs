@@ -1,0 +1,688 @@
+using System;
+using System.Collections.Generic;
+using CommonConfig;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+/// <summary>
+/// 场外科技树面板：优先加载 Resources/Prefabs/UIs/StudentTalentPanel.prefab（可在 Inspector 微调布局），
+/// 缺失时回退到运行时纯代码搭建。动态节点、连线与考试面板仍由代码生成。
+/// 由背包按钮打开，覆盖在局内 UI 之上。
+/// </summary>
+public class StudentTalentPanelControl : MonoBehaviour
+{
+    // 运行时创建的通用 Sprite（白色方块 / 圆形），全局缓存
+    private static Sprite whiteSprite;
+    private static Sprite circleSprite;
+
+    private PlayerInfo player;
+
+    // 以下引用会在生成 prefab 时序列化，便于在 Inspector 里微调布局
+    [SerializeField] private TMP_Text textTemplate;
+    [SerializeField] private ScrollRect scroll;
+    [SerializeField] private RectTransform content;
+    [SerializeField] private TMP_Text techInfoText;
+    [SerializeField] private TMP_Text detailNameText;
+    [SerializeField] private TMP_Text detailCostText;
+    [SerializeField] private TMP_Text detailDescText;
+    [SerializeField] private Button actionBtn;
+    [SerializeField] private Image actionImg;
+    [SerializeField] private TMP_Text actionLabel;
+    [SerializeField] private Button closeBtn;
+    [SerializeField] private Button quizBtn;
+    [SerializeField] private Button zoomInBtn;
+    [SerializeField] private Button zoomOutBtn;
+    private bool buttonsBound;
+
+    private int selectedId;
+    private Dictionary<int, Outline> nodeOutlines = new Dictionary<int, Outline>();
+    private float graphWidth;
+    private float graphHeight;
+    private float zoom = 1f;
+
+    /// <summary>PanelManager 打开面板时调用</summary>
+    public void OnShow()
+    {
+        player = GameManager.Instance != null ? GameManager.Instance.GetPlayer(0) : null;
+        BindButtons();
+        RefreshAll();
+    }
+
+    public void OnHide()
+    {
+        // 离开星图时清掉未关闭的考试覆盖层
+        var quizzes = GetComponentsInChildren<StudentQuizView>(true);
+        for (int i = 0; i < quizzes.Length; i++)
+        {
+            if (quizzes[i] != null)
+                Destroy(quizzes[i].gameObject);
+        }
+    }
+
+    // 搭建静态外壳（背景/顶部栏/滚动区/详情栏），动态节点由 RefreshAll 填充
+    private void BuildShell(Transform canvasRoot)
+    {
+        if (canvasRoot != null)
+        {
+            transform.SetParent(canvasRoot, false);
+            transform.SetAsLastSibling();
+        }
+
+        var rt = GetComponent<RectTransform>();
+        if (rt == null)
+            rt = gameObject.AddComponent<RectTransform>();
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = Vector2.zero;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+
+        var bg = GetComponent<Image>();
+        if (bg == null)
+            bg = gameObject.AddComponent<Image>();
+        bg.color = SysColor.Theme.CellNormalDark;
+        bg.raycastTarget = true;
+
+        BuildTopBar();
+        BuildGraph();
+        BuildDetail();
+
+        if (textTemplate == null)
+            textTemplate = detailNameText;
+    }
+
+    /// <summary>供编辑器一键生成 prefab：只搭静态外壳，不生成动态节点。</summary>
+    public static GameObject BuildPrefabRoot(TMP_Text template)
+    {
+        var go = new GameObject("StudentTalentPanel", typeof(RectTransform), typeof(Image), typeof(StudentTalentPanelControl));
+        var comp = go.GetComponent<StudentTalentPanelControl>();
+        comp.textTemplate = template;
+        comp.BuildShell(null);
+        // prefab 内必须引用自己的文本对象，不能引用外部场景对象
+        comp.textTemplate = comp.detailNameText != null ? comp.detailNameText : comp.techInfoText;
+        return go;
+    }
+
+    private void BindButtons()
+    {
+        if (buttonsBound)
+            return;
+        buttonsBound = true;
+        if (closeBtn != null) closeBtn.onClick.AddListener(Close);
+        if (quizBtn != null) quizBtn.onClick.AddListener(OpenQuiz);
+        if (zoomInBtn != null) zoomInBtn.onClick.AddListener(() => ChangeZoom(0.15f));
+        if (zoomOutBtn != null) zoomOutBtn.onClick.AddListener(() => ChangeZoom(-0.15f));
+        if (actionBtn != null) actionBtn.onClick.AddListener(OnActionClick);
+
+        // 旧 prefab 里可能保存了字体不支持的“＋/－”，运行时统一改成 ASCII
+        SetButtonLabel(zoomInBtn, "+");
+        SetButtonLabel(zoomOutBtn, "-");
+    }
+
+    private static void SetButtonLabel(Button btn, string text)
+    {
+        if (btn == null)
+            return;
+        var label = btn.GetComponentInChildren<TMP_Text>();
+        if (label != null)
+            label.text = text;
+    }
+
+    private void OpenQuiz()
+    {
+        StudentQuizView.Show(transform, textTemplate, RefreshTop);
+    }
+
+    // ---------------- 顶部栏 ----------------
+
+    private void BuildTopBar()
+    {
+        var title = MakeText(transform, "Title", "科技树", 34, Color.white, TextAlignmentOptions.Left);
+        Place(title.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -24), new Vector2(360, 56));
+
+        techInfoText = MakeText(transform, "TechInfo", "", 22, SysColor.Tech.DevelopmentColor, TextAlignmentOptions.Center);
+        Place(techInfoText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -30), new Vector2(800, 50));
+
+        zoomInBtn = MakeButton(transform, "ZoomInBtn", "+", new Vector2(60, 56), new Vector2(-370, -24), new Vector2(1, 1),
+            SysColor.UI.DropDownNormal, null, 26);
+        zoomOutBtn = MakeButton(transform, "ZoomOutBtn", "-", new Vector2(60, 56), new Vector2(-445, -24), new Vector2(1, 1),
+            SysColor.UI.DropDownNormal, null, 26);
+        quizBtn = MakeButton(transform, "QuizBtn", "每日考试", new Vector2(150, 56), new Vector2(-520, -24), new Vector2(1, 1),
+            SysColor.Tech.InstitutionColor, null, 22);
+        closeBtn = MakeButton(transform, "CloseBtn", "关闭", new Vector2(140, 56), new Vector2(-40, -24), new Vector2(1, 1),
+            SysColor.UI.DropDownNormal, null, 22);
+    }
+
+    private void ChangeZoom(float delta)
+    {
+        zoom = Mathf.Clamp(zoom + delta, 0.6f, 1.8f);
+        if (content != null)
+            content.localScale = new Vector3(zoom, zoom, 1f);
+    }
+
+    // ---------------- 大图 ----------------
+
+    private void BuildGraph()
+    {
+        var graphRoot = new GameObject("Graph", typeof(RectTransform));
+        graphRoot.transform.SetParent(transform, false);
+        var graphRt = graphRoot.GetComponent<RectTransform>();
+        graphRt.anchorMin = Vector2.zero;
+        graphRt.anchorMax = Vector2.one;
+        graphRt.offsetMin = new Vector2(40, 200);
+        graphRt.offsetMax = new Vector2(-40, -100);
+
+        var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
+        viewport.transform.SetParent(graphRoot.transform, false);
+        var vpRt = viewport.GetComponent<RectTransform>();
+        vpRt.anchorMin = Vector2.zero;
+        vpRt.anchorMax = Vector2.one;
+        vpRt.offsetMin = Vector2.zero;
+        vpRt.offsetMax = Vector2.zero;
+        var vpImg = viewport.GetComponent<Image>();
+        vpImg.color = new Color(0f, 0f, 0f, 0.01f); // 透明但可接收拖拽
+        vpImg.raycastTarget = true;
+
+        var contentGo = new GameObject("Content", typeof(RectTransform));
+        contentGo.transform.SetParent(viewport.transform, false);
+        content = contentGo.GetComponent<RectTransform>();
+        content.anchorMin = Vector2.zero;
+        content.anchorMax = Vector2.zero;
+        content.pivot = Vector2.zero;
+        content.anchoredPosition = Vector2.zero;
+
+        scroll = graphRoot.AddComponent<ScrollRect>();
+        scroll.viewport = vpRt;
+        scroll.content = content;
+        scroll.horizontal = true;
+        scroll.vertical = true;
+        scroll.movementType = ScrollRect.MovementType.Clamped;
+        scroll.inertia = true;
+        scroll.decelerationRate = 0.1f;
+        scroll.scrollSensitivity = 40f;
+        scroll.horizontalScrollbar = null;
+        scroll.verticalScrollbar = null;
+    }
+
+    private void RefreshAll()
+    {
+        if (content == null)
+            return;
+        RefreshTop();
+        RebuildGraph();
+        UpdateDetail();
+    }
+
+    private void RefreshTop()
+    {
+        if (techInfoText == null)
+            return;
+        int claimed = StudentManager.GetClaimedCount(player);
+        techInfoText.text = string.Format("科技点：{0}    科技等级：Lv{1}    装备槽：{2}/{3}",
+            StudentManager.TechPoints, StudentManager.GetTechLevel(), claimed, StudentManager.GetEquipSlotCount());
+    }
+
+    private void RebuildGraph()
+    {
+        if (content == null)
+            return;
+
+        // 图尺寸按配置坐标实时计算（prefab 里的 content 尺寸可能为空，运行时必须重算）
+        float maxX = 0f, maxY = 0f;
+        foreach (var cfg in StudentTalentConfig.ConfigList)
+        {
+            if (cfg == null)
+                continue;
+            if (cfg.PosX > maxX) maxX = cfg.PosX;
+            if (cfg.PosY > maxY) maxY = cfg.PosY;
+        }
+        graphWidth = Mathf.Max(400f, maxX + 220f);
+        graphHeight = Mathf.Max(400f, maxY + 220f);
+        content.sizeDelta = new Vector2(graphWidth, graphHeight);
+
+        float hPos = scroll != null ? scroll.horizontalNormalizedPosition : 0.5f;
+        float vPos = scroll != null ? scroll.verticalNormalizedPosition : 0.5f;
+
+        for (int i = content.childCount - 1; i >= 0; i--)
+        {
+            var child = content.GetChild(i).gameObject;
+            child.SetActive(false);
+            Destroy(child);
+        }
+        nodeOutlines.Clear();
+
+        // 先画连线（在节点下层）
+        foreach (var cfg in StudentTalentConfig.ConfigList)
+        {
+            if (cfg == null || string.IsNullOrEmpty(cfg.Prerequisites))
+                continue;
+            foreach (int preId in ParseIds(cfg.Prerequisites))
+            {
+                if (!StudentTalentConfig.HasConfig(preId))
+                    continue;
+                var pre = StudentTalentConfig.GetConfig(preId);
+                bool active = StudentManager.IsUnlocked(preId) && StudentManager.IsUnlocked(cfg.Id);
+                Color color = active ? SysColor.Tech.GetCategoryColor(cfg.Category) : SysColor.Tech.LockedColor;
+                CreateLine(new Vector2(pre.PosX, pre.PosY), new Vector2(cfg.PosX, cfg.PosY), color);
+            }
+        }
+
+        // 再画节点（在上层）
+        foreach (var cfg in StudentTalentConfig.ConfigList)
+        {
+            if (cfg == null)
+                continue;
+            CreateNode(cfg);
+        }
+
+        if (scroll != null)
+        {
+            scroll.horizontalNormalizedPosition = Mathf.Clamp01(hPos);
+            scroll.verticalNormalizedPosition = Mathf.Clamp01(vPos);
+        }
+    }
+
+    private void CreateLine(Vector2 from, Vector2 to, Color color)
+    {
+        Vector2 dir = to - from;
+        float length = dir.magnitude;
+        if (length <= 0.01f)
+            return;
+
+        var line = new GameObject("Line", typeof(RectTransform), typeof(Image));
+        line.transform.SetParent(content, false);
+        var rt = line.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = Vector2.zero;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = (from + to) * 0.5f;
+        rt.sizeDelta = new Vector2(length, 6f);
+        rt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+
+        var img = line.GetComponent<Image>();
+        img.sprite = GetWhiteSprite();
+        img.color = color;
+        img.raycastTarget = false;
+    }
+
+    private void CreateNode(StudentTalentConfig cfg)
+    {
+        bool unlocked = StudentManager.IsUnlocked(cfg.Id);
+        bool preMet = StudentManager.IsPrerequisiteMet(cfg);
+
+        var node = new GameObject("Node_" + cfg.Id, typeof(RectTransform), typeof(Image), typeof(Button));
+        node.transform.SetParent(content, false);
+        var rt = node.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = Vector2.zero;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = new Vector2(cfg.PosX, cfg.PosY);
+        rt.sizeDelta = new Vector2(96f, 96f);
+
+        var img = node.GetComponent<Image>();
+        img.sprite = cfg.Shape == 2 ? GetWhiteSprite() : GetCircleSprite();
+        img.preserveAspect = true;
+        img.raycastTarget = true;
+        if (unlocked)
+            img.color = SysColor.Tech.GetCategoryColor(cfg.Category);
+        else if (preMet)
+            img.color = new Color(SysColor.Tech.GetCategoryColor(cfg.Category).r,
+                SysColor.Tech.GetCategoryColor(cfg.Category).g,
+                SysColor.Tech.GetCategoryColor(cfg.Category).b, 0.45f);
+        else
+            img.color = SysColor.Tech.LockedColor;
+
+        var btn = node.GetComponent<Button>();
+        btn.targetGraphic = img;
+        btn.transition = Selectable.Transition.None;
+        int id = cfg.Id;
+        btn.onClick.AddListener(() =>
+        {
+            if (GameManager.Instance != null)
+                GameManager.Instance.PlaySound("Sounds/click");
+            SelectNode(id);
+        });
+
+        // 节点中央：圆形显示等级，方形显示“图纸”
+        string center = cfg.Shape == 2 ? "图纸" : string.Format("{0}/{1}", StudentManager.GetLevel(cfg.Id), cfg.MaxLevel);
+        var lvText = MakeText(node.transform, "Level", center, cfg.Shape == 2 ? 20 : 26, Color.white, TextAlignmentOptions.Center);
+        Place(lvText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(94, 80));
+
+        // 节点下方名称
+        Color nameColor = unlocked ? Color.white : SysColor.Theme.DisabledTextColor;
+        var nameText = MakeText(node.transform, "Name", cfg.Name, 20, nameColor, TextAlignmentOptions.Center);
+        Place(nameText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0, -4), new Vector2(180, 44));
+
+        // 选中高亮：Outline 由 SelectNode 控制
+        var outline = node.AddComponent<Outline>();
+        outline.effectColor = Color.white;
+        outline.effectDistance = new Vector2(3f, -3f);
+        outline.enabled = false;
+        nodeOutlines[cfg.Id] = outline;
+    }
+
+    // ---------------- 详情栏 ----------------
+
+    private void BuildDetail()
+    {
+        var panel = new GameObject("Detail", typeof(RectTransform), typeof(Image));
+        panel.transform.SetParent(transform, false);
+        var rt = panel.GetComponent<RectTransform>();
+        rt.anchorMin = new Vector2(0f, 0f);
+        rt.anchorMax = new Vector2(1f, 0f);
+        rt.pivot = new Vector2(0.5f, 0f);
+        rt.sizeDelta = new Vector2(-80f, 170f);
+        rt.anchoredPosition = new Vector2(0f, 20f);
+        var img = panel.GetComponent<Image>();
+        img.color = SysColor.Theme.CellNormal;
+        img.raycastTarget = true;
+
+        detailNameText = MakeText(panel.transform, "Name", "", 26, Color.white, TextAlignmentOptions.Left);
+        Place(detailNameText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -14), new Vector2(520, 40));
+
+        detailCostText = MakeText(panel.transform, "Cost", "", 20, SysColor.UI.NextLv, TextAlignmentOptions.Right);
+        Place(detailCostText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -14), new Vector2(320, 40));
+
+        detailDescText = MakeText(panel.transform, "Desc", "", 19, SysColor.Theme.DisabledTextColor, TextAlignmentOptions.Left);
+        Place(detailDescText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -58), new Vector2(760, 90));
+
+        actionBtn = MakeButton(panel.transform, "ActionBtn", "点亮", new Vector2(280, 64), new Vector2(-24, 0),
+            new Vector2(1, 0.5f), SysColor.Tech.DevelopmentColor, null, 24);
+        var rtBtn = actionBtn.GetComponent<RectTransform>();
+        rtBtn.anchorMin = rtBtn.anchorMax = new Vector2(1f, 0.5f);
+        rtBtn.pivot = new Vector2(1f, 0.5f);
+        rtBtn.anchoredPosition = new Vector2(-24f, 0f);
+        rtBtn.sizeDelta = new Vector2(280f, 64f);
+        actionImg = actionBtn.GetComponent<Image>();
+        actionLabel = actionBtn.GetComponentInChildren<TMP_Text>();
+    }
+
+    private void SelectNode(int id)
+    {
+        if (!StudentTalentConfig.HasConfig(id))
+            return;
+        selectedId = id;
+        foreach (var kv in nodeOutlines)
+        {
+            if (kv.Value != null)
+                kv.Value.enabled = (kv.Key == selectedId);
+        }
+        UpdateDetail();
+    }
+
+    private void UpdateDetail()
+    {
+        if (detailNameText == null)
+            return;
+
+        if (selectedId <= 0 || !StudentTalentConfig.HasConfig(selectedId))
+        {
+            detailNameText.text = "点击节点查看详情";
+            detailCostText.text = "";
+            detailDescText.text = "圆形节点为永久属性天赋（全部生效）；方形节点为装备图纸，点亮后可带入装备（每局最多3件）。";
+            SetAction("", false, SysColor.UI.BtnClickedGray);
+            return;
+        }
+
+        var cfg = StudentTalentConfig.GetConfig(selectedId);
+        int lv = StudentManager.GetLevel(cfg.Id);
+        bool unlocked = lv > 0;
+
+        detailNameText.text = cfg.Name + (cfg.Shape == 2 ? "" : string.Format("（Lv{0}/{1}）", lv, cfg.MaxLevel));
+        detailCostText.text = unlocked ? "已点亮" : string.Format("消耗 {0} 科技点/级", cfg.Cost);
+        detailDescText.text = cfg.Des + BuildPrereqText(cfg);
+
+        if (cfg.Shape == 2)
+        {
+            if (!unlocked)
+            {
+                string reason;
+                bool can = StudentManager.CanUnlock(cfg, out reason);
+                SetAction(string.Format("点亮（{0}点）", cfg.Cost), can, can ? SysColor.Tech.EngineeringColor : SysColor.UI.BtnClickedGray);
+            }
+            else if (StudentManager.IsEquipClaimed(player, cfg.Id))
+            {
+                SetAction("本局已领取", false, SysColor.UI.BtnClickedGray);
+            }
+            else
+            {
+                int claimed = StudentManager.GetClaimedCount(player);
+                int slots = StudentManager.GetEquipSlotCount();
+                bool can = claimed < slots;
+                SetAction(string.Format("领取装备（{0}/{1}）", claimed, slots), can, can ? SysColor.Tech.EngineeringColor : SysColor.UI.BtnClickedGray);
+            }
+        }
+        else
+        {
+            if (lv >= cfg.MaxLevel)
+            {
+                SetAction("已满级", false, SysColor.UI.BtnClickedGray);
+            }
+            else
+            {
+                string reason;
+                bool can = StudentManager.CanUnlock(cfg, out reason);
+                SetAction(string.Format("{0}（{1}点）", lv == 0 ? "点亮" : "升级", cfg.Cost), can,
+                    can ? SysColor.Tech.GetCategoryColor(cfg.Category) : SysColor.UI.BtnClickedGray);
+            }
+        }
+    }
+
+    private string BuildPrereqText(StudentTalentConfig cfg)
+    {
+        if (string.IsNullOrEmpty(cfg.Prerequisites))
+            return "";
+        var names = new List<string>();
+        foreach (int id in ParseIds(cfg.Prerequisites))
+        {
+            if (StudentTalentConfig.HasConfig(id))
+                names.Add(StudentTalentConfig.GetConfig(id).Name);
+        }
+        return names.Count > 0 ? "\n前置：" + string.Join("、", names) : "";
+    }
+
+    private void SetAction(string label, bool interactable, Color color)
+    {
+        if (actionBtn == null)
+            return;
+        actionBtn.gameObject.SetActive(!string.IsNullOrEmpty(label));
+        actionBtn.interactable = interactable;
+        if (actionLabel != null)
+            actionLabel.text = label;
+        if (actionImg != null)
+            actionImg.color = color;
+    }
+
+    private void OnActionClick()
+    {
+        if (selectedId <= 0 || !StudentTalentConfig.HasConfig(selectedId))
+            return;
+
+        var cfg = StudentTalentConfig.GetConfig(selectedId);
+        string reason;
+
+        if (cfg.Shape == 2 && StudentManager.IsUnlocked(cfg.Id))
+        {
+            if (!StudentManager.ClaimEquip(player, cfg, out reason))
+            {
+                SystemTip.Show(reason);
+                return;
+            }
+            SystemTip.Show("已放入背包，可在背包内装备给武将");
+            if (PanelManager.Instance != null)
+                PanelManager.Instance.RefreshBagIfOpen();
+            RefreshAll();
+            return;
+        }
+
+        if (!StudentManager.Unlock(cfg, out reason))
+        {
+            SystemTip.Show(reason);
+            return;
+        }
+        RefreshAll();
+    }
+
+    // ---------------- 通用构建工具 ----------------
+
+    private TMP_Text MakeText(Transform parent, string name, string text, int fontSize, Color color, TextAlignmentOptions align)
+    {
+        TMP_Text t;
+        if (textTemplate != null)
+        {
+            var go = Instantiate(textTemplate.gameObject, parent);
+            go.name = name;
+            go.SetActive(true);
+            t = go.GetComponent<TMP_Text>();
+            var fit = go.GetComponent<ContentSizeFitter>();
+            if (fit != null)
+            {
+                if (Application.isPlaying)
+                    Destroy(fit);
+                else
+                    DestroyImmediate(fit);
+            }
+        }
+        else
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
+            go.transform.SetParent(parent, false);
+            t = go.GetComponent<TMP_Text>();
+        }
+
+        if (t == null)
+        {
+            GameLog.Error("StudentTalentPanelControl.MakeText: 文本模板缺少 TMP_Text，创建空文本占位");
+            return null;
+        }
+
+        t.rectTransform.localScale = Vector3.one;
+        t.rectTransform.localRotation = Quaternion.identity;
+        t.text = text;
+        t.fontSize = fontSize;
+        t.color = color;
+        t.alignment = align;
+        t.raycastTarget = false;
+        t.enableWordWrapping = true;
+        return t;
+    }
+
+    private Button MakeButton(Transform parent, string name, string label, Vector2 size, Vector2 pos, Vector2 anchor,
+        Color color, Action onClick, int fontSize)
+    {
+        var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+        go.transform.SetParent(parent, false);
+        var rt = go.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = anchor;
+        rt.pivot = anchor;
+        rt.sizeDelta = size;
+        rt.anchoredPosition = pos;
+
+        var img = go.GetComponent<Image>();
+        img.sprite = GetWhiteSprite();
+        img.color = color;
+        img.raycastTarget = true;
+
+        var btn = go.GetComponent<Button>();
+        btn.targetGraphic = img;
+        btn.onClick.AddListener(() =>
+        {
+            if (GameManager.Instance != null)
+                GameManager.Instance.PlaySound("Sounds/click");
+            onClick?.Invoke();
+        });
+
+        var text = MakeText(go.transform, "Label", label, fontSize, Color.white, TextAlignmentOptions.Center);
+        if (text != null)
+        {
+            var trt = text.rectTransform;
+            trt.anchorMin = Vector2.zero;
+            trt.anchorMax = Vector2.one;
+            trt.offsetMin = Vector2.zero;
+            trt.offsetMax = Vector2.zero;
+        }
+        return btn;
+    }
+
+    private static void Place(RectTransform rt, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size)
+    {
+        if (rt == null)
+            return;
+        rt.anchorMin = anchor;
+        rt.anchorMax = anchor;
+        rt.pivot = pivot;
+        rt.anchoredPosition = pos;
+        rt.sizeDelta = size;
+    }
+
+    private static List<int> ParseIds(string csv)
+    {
+        var list = new List<int>();
+        if (string.IsNullOrEmpty(csv))
+            return list;
+        string[] parts = csv.Split(',');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            int id;
+            if (int.TryParse(parts[i].Trim(), out id))
+                list.Add(id);
+        }
+        return list;
+    }
+
+    private static Sprite GetWhiteSprite()
+    {
+#if UNITY_EDITOR
+        // 编辑器里生成 prefab 时使用内置持久化 Sprite，否则运行时生成的 Sprite 无法被 prefab 保存
+        if (!Application.isPlaying)
+        {
+            var builtin = UnityEditor.AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+            if (builtin != null)
+                return builtin;
+        }
+#endif
+        if (whiteSprite != null)
+            return whiteSprite;
+        var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
+        var pixels = new Color32[16];
+        for (int i = 0; i < pixels.Length; i++)
+            pixels[i] = new Color32(255, 255, 255, 255);
+        tex.SetPixels32(pixels);
+        tex.Apply();
+        whiteSprite = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 100f);
+        return whiteSprite;
+    }
+
+    private static Sprite GetCircleSprite()
+    {
+        if (circleSprite != null)
+            return circleSprite;
+        const int size = 128;
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        var pixels = new Color32[size * size];
+        float radius = size * 0.5f;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = x + 0.5f - radius;
+                float dy = y + 0.5f - radius;
+                float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                // 边缘 1.5px 抗锯齿
+                byte alpha = (byte)(Mathf.Clamp01(radius - dist) * 255f);
+                pixels[y * size + x] = new Color32(255, 255, 255, alpha);
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+        circleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+        return circleSprite;
+    }
+
+    private void Close()
+    {
+        if (PanelManager.Instance != null)
+            PanelManager.Instance.HideStudentTalent();
+        else
+            Destroy(gameObject);
+    }
+}

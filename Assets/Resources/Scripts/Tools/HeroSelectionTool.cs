@@ -439,6 +439,8 @@ public static class HeroSelectionTool
         {
             // 四主属性统一入口：职业基准×(1+修正%/100) × 品质系数 × 星级成长
             attrInfo = GetHeroAttr(HeroConfig.GetConfig(cardId), lv);
+            // 场外科技树·圆形属性天赋：叠加到英雄最终属性（仅人类玩家生效）
+            StudentManager.ApplyHeroBonuses(player, cardId, attrInfo);
         }
         else
         {

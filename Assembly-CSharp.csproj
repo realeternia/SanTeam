@@ -110,6 +110,7 @@
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageLineVolley.cs" />
     <Compile Include="Assets\Lana Studio\Casual RPG VFX\Demo\Scripts\_InputKeyBoard.cs" />
     <Compile Include="Assets\Resources\Scripts\Tools\GameLog.cs" />
+    <Compile Include="Assets\Resources\Scripts\Tools\StudentManager.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffArmorDown.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffTimeDamage.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffLifeLink.cs" />
@@ -195,6 +196,9 @@
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageAreaWall.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidAreaWallBuff.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\RankPanelManager.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\StudentTalentPanelControl.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\StudentHomePanelControl.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\StudentQuizView.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffHpRegenAdd.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffDecayDef.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondKillGain.cs" />
@@ -240,6 +244,8 @@
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffReflect.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillComDamageArea.cs" />
     <Compile Include="Assets\Resources\Scripts\Configs\PlayerLevelConfig_s.cs" />
+    <Compile Include="Assets\Resources\Scripts\Configs\StudentTalentConfig_s.cs" />
+    <Compile Include="Assets\Resources\Scripts\Configs\StudentQuizConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondAttackSpeedAttack.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondInitDecayDef.cs" />
     <Compile Include="Assets\Resources\Scripts\Configs\ItemCombineConfig_s.cs" />
@@ -298,6 +304,7 @@
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondAttackAddDamage.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\PanelManager.cs" />
     <Compile Include="Assets\Resources\Scripts\PO\AttrInfo.cs" />
+    <Compile Include="Assets\Resources\Scripts\PO\StudentSaveData.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\RankCellInfo.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffDamagedAddRate.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillComBuffAura.cs" />

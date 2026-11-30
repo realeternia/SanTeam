@@ -49,6 +49,8 @@ public static class ConfigManager
         SystemAttrConfig.Load();
         ItemCombineConfig.Load();
         EffectConfig.Load();
+        StudentTalentConfig.Load();
+        StudentQuizConfig.Load();
 
         ConfigManager.PostModify();      
 

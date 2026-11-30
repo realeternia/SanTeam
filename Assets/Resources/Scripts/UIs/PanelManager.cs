@@ -20,6 +20,8 @@ public class PanelManager : MonoBehaviour
     private GameObject bagPanel;
     private GameObject sideBar;
     private GameObject gameResultPanel;
+    private GameObject studentPanel;
+    private GameObject studentTalentPanel;
 
     public GameObject tipNode;
 
@@ -147,6 +149,93 @@ public class PanelManager : MonoBehaviour
         bagPanel.GetComponent<BagControl>().OnHide();
 
         ChangePanelCount(bagPanel, false);
+    }
+
+    // ---------------- 场外系统 ----------------
+
+    // 打开场外首页（第一页：玩家信息）
+    public void ShowStudent()
+    {
+        GameManager.Instance.PlaySound("Sounds/deck");
+        CardShopManager.Instance?.HideCardEffects();
+        if (studentPanel == null)
+            studentPanel = LoadPanel("StudentHomePanel");
+        if (studentPanel == null)
+            return;
+        studentPanel.SetActive(true);
+        studentPanel.transform.SetAsLastSibling();
+        var ctrl = studentPanel.GetComponent<StudentHomePanelControl>();
+        if (ctrl != null)
+            ctrl.OnShow();
+
+        ChangePanelCount(studentPanel, true);
+    }
+
+    public void HideStudent()
+    {
+        if (studentPanel == null)
+            return;
+        GameManager.Instance.PlaySound("Sounds/deck");
+        var ctrl = studentPanel.GetComponent<StudentHomePanelControl>();
+        if (ctrl != null)
+            ctrl.OnHide();
+        studentPanel.SetActive(false);
+
+        ChangePanelCount(studentPanel, false);
+        RefreshBagIfOpen();
+    }
+
+    // 打开星图（科技树）页
+    public void ShowStudentTalent()
+    {
+        GameManager.Instance.PlaySound("Sounds/deck");
+        if (studentTalentPanel == null)
+            studentTalentPanel = LoadPanel("StudentTalentPanel");
+        if (studentTalentPanel == null)
+            return;
+        studentTalentPanel.SetActive(true);
+        studentTalentPanel.transform.SetAsLastSibling();
+        var ctrl = studentTalentPanel.GetComponent<StudentTalentPanelControl>();
+        if (ctrl != null)
+            ctrl.OnShow();
+
+        ChangePanelCount(studentTalentPanel, true);
+    }
+
+    public void HideStudentTalent()
+    {
+        if (studentTalentPanel == null)
+            return;
+        GameManager.Instance.PlaySound("Sounds/deck");
+        var ctrl = studentTalentPanel.GetComponent<StudentTalentPanelControl>();
+        if (ctrl != null)
+            ctrl.OnHide();
+        studentTalentPanel.SetActive(false);
+
+        ChangePanelCount(studentTalentPanel, false);
+
+        // 回到场外首页时刷新科技点/等级（点亮或领取可能已改变）
+        if (studentPanel != null && studentPanel.activeSelf)
+        {
+            var home = studentPanel.GetComponent<StudentHomePanelControl>();
+            if (home != null)
+                home.RefreshInfo();
+        }
+        RefreshBagIfOpen();
+    }
+
+    // 场外领取装备后，如果背包正开着则刷新道具列表
+    public void RefreshBagIfOpen()
+    {
+        if (bagPanel != null && bagPanel.activeSelf)
+        {
+            var bag = bagPanel.GetComponent<BagControl>();
+            if (bag != null)
+            {
+                bag.UpdateView();
+                bag.UpdateEquips();
+            }
+        }
     }
 
     public void ShowRank()
@@ -316,6 +405,18 @@ public class PanelManager : MonoBehaviour
     {
         HideShop();
 
+        if (studentTalentPanel != null)
+        {
+            ChangePanelCount(studentTalentPanel, false);
+            Destroy(studentTalentPanel);
+            studentTalentPanel = null;
+        }
+        if (studentPanel != null)
+        {
+            ChangePanelCount(studentPanel, false);
+            Destroy(studentPanel);
+            studentPanel = null;
+        }
         if (saveLoadPanel != null)
         {
             ChangePanelCount(saveLoadPanel, false);

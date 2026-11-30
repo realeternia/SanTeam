@@ -80,6 +80,8 @@ public class GameManager : MonoBehaviour
     public int scenarioId = GameConst.DefaultScenarioId;
     /// <summary>新开局进入首个商店时补一次存档标记（ShopBegin 消费后清零）</summary>
     public bool pendingNewGameSave;
+    /// <summary>本局场外科技点是否已发放（结算面板只发一次，避免重复）</summary>
+    public bool studentRunRewardGranted;
 
     // 调试阵容条目：武将ID + 等级（星级，1~HeroSelectionTool.MaxHeroCardLevel）+ 开局自动挂载的Buff（最多一个）
     [System.Serializable]
@@ -148,6 +150,7 @@ public class GameManager : MonoBehaviour
     {
         year = 0;
         shopLocks.Clear();
+        studentRunRewardGranted = false;
         IndependentShopMode.ClearAiLocks(); // 新开一局时清空 AI 私有商店的锁卡记录
         HeroScenario.SetCurrent(scenarioId); // 按当前剧本重算英雄面板/技能强度
 
@@ -414,6 +417,7 @@ public class GameManager : MonoBehaviour
             IndependentShopMode.ClearAiLocks();
 
             currentSaveSlot = slot;
+            studentRunRewardGranted = false;
             GameLog.Debug("游戏数据加载成功 slot=" + slot + " year=" + year);
         }
         catch (System.Exception e)

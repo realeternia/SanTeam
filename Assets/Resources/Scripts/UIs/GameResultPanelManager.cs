@@ -34,8 +34,28 @@ public class GameResultPanelManager : MonoBehaviour
     {
         // 结算面板切到游戏开始 BGM
         BGMPlayer.Instance.PlaySound("BGMs/start");
+        AwardStudentTechPoints();
         ShowRankText();
         ShowHeroIcons();
+    }
+
+    // 场外科技点：按本局名次发放（每局仅一次，重复打开结算面板不重复发）
+    private void AwardStudentTechPoints()
+    {
+        if (GameManager.Instance == null || GameManager.Instance.studentRunRewardGranted)
+            return;
+        GameManager.Instance.studentRunRewardGranted = true;
+
+        int aliveOthers = 0;
+        foreach (var player in GameManager.Instance.players)
+        {
+            if (player != null && player.pid != 0 && !player.isEliminated)
+                aliveOthers++;
+        }
+        int rank = aliveOthers + 1;
+        int points = StudentManager.AwardRunPoints(rank);
+        StudentManager.RecordRunResult(rank);
+        GameLog.Info($"场外结算：本局第{rank}名，获得科技点{points}");
     }
 
     public void OnHide()

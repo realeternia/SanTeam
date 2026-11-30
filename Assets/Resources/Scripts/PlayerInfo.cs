@@ -20,6 +20,9 @@ public class CustomSerializeFieldAttribute : Attribute
 
 public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 {
+    /// <summary>场外装备天赋每局最多带入数量（3个槽位，按科技等级开放）</summary>
+    public const int StudentEquipClaimSlots = 3;
+
     private Image targetImage;
     public float blinkDuration = 1f;
     public Color startColor = Color.white;
@@ -86,6 +89,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     // 许愿英雄：3个槽位分别在第10/25/40回合解锁，0=未选；选定后不可修改，商店出卡权重×3
     [CustomSerializeField]
     public int[] wishHeroes = new int[GameConst.WishSlotCount];
+    // 场外装备天赋：本局已领取的方形装备天赋Id（0=空槽），随单局存档持久化，重开清空
+    [CustomSerializeField]
+    public int[] studentEquipClaims = new int[StudentEquipClaimSlots];
     public int battleSide;
 
     public bool nextSkip = false; //下一轮skip
@@ -157,6 +163,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         attrAddons.Clear();
         likeCount = 2;
         wishHeroes = new int[GameConst.WishSlotCount];
+        studentEquipClaims = new int[StudentEquipClaimSlots];
         lastFightMark = 0;
         lastDamage = 0;
         nextSkip = false;
