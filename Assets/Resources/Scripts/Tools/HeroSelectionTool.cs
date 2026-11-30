@@ -248,19 +248,19 @@ public static class HeroSelectionTool
         return weight;
     }
 
-    // 品质1=100-品质2-品质3-品质4
+    // 品质1=100-品质2-品质3-品质4-品质5
     private static int RollQuality()
     {
-        int q2, q3, q4;
-        GetSharedShopQualityRates(out q2, out q3, out q4);
-        return RollQualityRate(q2, q3, q4);
+        int q2, q3, q4, q5;
+        GetSharedShopQualityRates(out q2, out q3, out q4, out q5);
+        return RollQualityRate(q2, q3, q4, q5);
     }
 
     // 共享商店品质概率：按存活玩家中的最高等级取 PlayerLevelConfig 作为基准，高品质再小幅加成：
-    // 品质3 = max(基准×1.3, 基准+4)，品质4 = max(基准×1.5, 基准+2)（取较大值）；基准为 0 的档位不加成。
+    // 品质3 = max(基准×1.3, 基准+4)，品质4 = max(基准×1.5, 基准+2)，品质5 = max(基准×1.5, 基准+1)（取较大值）；基准为 0 的档位不加成。
     // 共享商店面向所有玩家共用一个牌面，无法按个人等级出卡，用最高等级代表整体节奏，
     // 让共享商店的高品质节奏略快于玩家个人商店，但不会大幅超前。
-    public static void GetSharedShopQualityRates(out int q2, out int q3, out int q4)
+    public static void GetSharedShopQualityRates(out int q2, out int q3, out int q4, out int q5)
     {
         var lvCfg = PlayerLevelConfig.GetConfig(Mathf.Clamp(GetAliveMaxLevel(), 1, GameConst.PlayerMaxLevel));
         q2 = lvCfg.Quality2Rate;
@@ -271,15 +271,19 @@ public static class HeroSelectionTool
         q4 = lvCfg.Quality4Rate > 0
             ? Mathf.Max(Mathf.RoundToInt(lvCfg.Quality4Rate * 1.5f), lvCfg.Quality4Rate + 2)
             : 0;
+        q5 = lvCfg.Quality5Rate > 0
+            ? Mathf.Max(Mathf.RoundToInt(lvCfg.Quality5Rate * 1.5f), lvCfg.Quality5Rate + 1)
+            : 0;
 
         // 防御：三档合计不超过100（否则品质1会归零、roll 全部偏向最高品质）；
-        // 超出时按比例同时收缩品质3/品质4，保持两档的加成关系
+        // 超出时按比例同时收缩品质3/品质4/品质5，保持各档的加成关系
         int remain = Math.Max(0, 100 - q2);
-        if (q3 + q4 > remain)
+        if (q3 + q4 + q5 > remain)
         {
-            float scale = remain / (float)(q3 + q4);
+            float scale = remain / (float)(q3 + q4 + q5);
             q3 = Mathf.FloorToInt(q3 * scale);
-            q4 = remain - q3;
+            q4 = Mathf.FloorToInt(q4 * scale);
+            q5 = remain - q3 - q4;
         }
     }
 
@@ -305,16 +309,17 @@ public static class HeroSelectionTool
     private static int RollQualityByLevel(int level)
     {
         var cfg = PlayerLevelConfig.GetConfig(Mathf.Clamp(level, 1, GameConst.PlayerMaxLevel));
-        return RollQualityRate(cfg.Quality2Rate, cfg.Quality3Rate, cfg.Quality4Rate);
+        return RollQualityRate(cfg.Quality2Rate, cfg.Quality3Rate, cfg.Quality4Rate, cfg.Quality5Rate);
     }
 
-    // 品质1=100-品质2-品质3-品质4
-    private static int RollQualityRate(int q2, int q3, int q4)
+    // 品质1=100-品质2-品质3-品质4-品质5
+    private static int RollQualityRate(int q2, int q3, int q4, int q5)
     {
         q2 = Math.Max(0, q2);
         q3 = Math.Max(0, q3);
         q4 = Math.Max(0, q4);
-        int q1 = Math.Max(0, 100 - q2 - q3 - q4);
+        q5 = Math.Max(0, q5);
+        int q1 = Math.Max(0, 100 - q2 - q3 - q4 - q5);
 
         int roll = SysRandom.Range(0, 100);
         if (roll < q1)
@@ -323,7 +328,9 @@ public static class HeroSelectionTool
             return 2;
         if (roll < q1 + q2 + q3)
             return 3;
-        return 4;
+        if (roll < q1 + q2 + q3 + q4)
+            return 4;
+        return 5;
     }
 
     public static bool HasHeroInPool(int heroId)
@@ -342,7 +349,7 @@ public static class HeroSelectionTool
         return count;
     }
 
-    // 价格不配表，按当前剧本品质动态计算：品质1~4 → 2/4/6/8 金
+    // 价格不配表，按当前剧本品质动态计算：品质1~5 → 2/4/6/8/10 金
     public static int GetPrice(HeroConfig heroCfg)
     {
         return heroCfg == null ? 0 : HeroScenario.GetQuality(heroCfg) * 2;
@@ -361,7 +368,7 @@ public static class HeroSelectionTool
     }
 
     // 主属性面板（Atk/Ap/Hp 统一计算入口，无双强度已并入 Atk）：
-    // HeroConfig 数值列经 ConfigManager.PostModify 写回为“1星带品质面板” = 职业基准×(1+修正%/100) × 品质系数CombatConst.QualityAttrFactors[Q-1]（Q1=×1、Q2=×1.4、Q3=×1.8、Q4=×2.2），
+    // HeroConfig 数值列经 ConfigManager.PostModify 写回为“1星带品质面板” = 职业基准×(1+修正%/100) × 品质系数CombatConst.QualityAttrFactors[Q-1]（Q1=×1、Q2=×1.4、Q3=×1.8、Q4=×2.2、Q5=×2.6），
     // 此处只按星级成长放大：每星 ×CombatConst.StarGrowthPerStar（2星=1.55倍，3星=1.55²，以此类推），对主属性统一
     public static AttrInfo GetHeroAttr(HeroConfig heroCfg, int lv)
     {

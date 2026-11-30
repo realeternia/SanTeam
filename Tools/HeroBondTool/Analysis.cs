@@ -309,11 +309,11 @@ namespace HeroBondTool
 
         private static readonly Color[] QualityColors =
         {
-            ColorTranslator.FromHtml("#A0A0A0"),
-            ColorTranslator.FromHtml("#33CC33"),
-            ColorTranslator.FromHtml("#5B7FFF"),
+            ColorTranslator.FromHtml("#C8C8C8"),
+            ColorTranslator.FromHtml("#1EFF00"),
+            ColorTranslator.FromHtml("#6EC6FF"),
+            ColorTranslator.FromHtml("#C8A0FF"),
             ColorTranslator.FromHtml("#FFD700"),
-            ColorTranslator.FromHtml("#FF4757"),
         };
 
         private static readonly string[] QualityNames = { "普通", "优秀", "精良", "史诗", "传说" };

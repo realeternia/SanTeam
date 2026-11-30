@@ -548,7 +548,7 @@ public class DebugLineupWindow : EditorWindow
         EditorGUI.DrawRect(new Rect(r.x + 1, r.y + 3, 10, 12), SysColor.GetSideColor(GetHero(heroId)?.Side ?? 0));
     }
 
-    // 品质色块（颜色统一取自 SysColor，1白 2绿 3蓝 4金）
+    // 品质色块（颜色统一取自 SysColor，1白 2绿 3浅蓝 4淡紫 5金）
     private void DrawQualitySwatch(int heroId)
     {
         var hero = GetHero(heroId);

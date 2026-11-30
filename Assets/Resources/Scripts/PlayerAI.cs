@@ -15,7 +15,7 @@ public static class PlayerAI
     private static readonly HashSet<int> warnedMissingFriendGroups = new HashSet<int>();
 
     // 许愿阶段（第10/25/40回合）：AI 自动选择1个许愿英雄，参考自身喜好(LikeJob/LikeForce)与当前优势卡职业/阵营。
-    // 一般许愿品质4，其余许愿品质3；选中的英雄在商店出卡权重×3，且同一英雄不会重复许愿。
+    // 一般许愿品质5/4，其余许愿品质3；选中的英雄在商店出卡权重×3，且同一英雄不会重复许愿。
     public static void CheckWish(PlayerInfo playerInfo, int wishSlot)
     {
         if (playerInfo == null || playerInfo.isEliminated)
@@ -25,11 +25,18 @@ public static class PlayerAI
         if (!HeroSelectionTool.IsWishSlotUnlocked(wishSlot))
             return;
 
-        // 一般许愿品质4，其余品质3
-        int targetQuality = SysRandom.Range(0, 100) < AIConst.AiWishQuality4Rate ? 4 : 3;
+        // 一般许愿品质5/4，其余品质3；目标档位为空时依次降档兜底
+        int roll = SysRandom.Range(0, 100);
+        int targetQuality = roll < AIConst.AiWishQuality5Rate
+            ? 5
+            : (roll < AIConst.AiWishQuality5Rate + AIConst.AiWishQuality4Rate ? 4 : 3);
         int heroId = PickWishHero(playerInfo, targetQuality);
+        if (heroId == 0 && targetQuality == 5)
+            heroId = PickWishHero(playerInfo, 4);
+        if (heroId == 0 && targetQuality == 4)
+            heroId = PickWishHero(playerInfo, 5);
         if (heroId == 0)
-            heroId = PickWishHero(playerInfo, targetQuality == 4 ? 3 : 4);
+            heroId = PickWishHero(playerInfo, 3);
         if (heroId == 0)
             return;
 
@@ -448,10 +455,10 @@ public static class PlayerAI
 
     // 品质偏好系数：按当前商店实际出卡概率线性插值——概率最高的品质取 QualityBiasMax(2.0)、最低取 QualityBiasMin(0.5)
     // 概率来源与真实刷牌一致：独立买卡(ShopType=1)按该玩家等级读 PlayerLevelConfig；共享轮换按存活最高玩家等级推算
-    // 品质1概率 = 100 - 品质2 - 品质3 - 品质4
+    // 品质1概率 = 100 - 品质2 - 品质3 - 品质4 - 品质5
     private static float GetQualityBias(int quality, PlayerInfo playerInfo)
     {
-        int q2, q3, q4;
+        int q2, q3, q4, q5;
         var shopMgr = CardShopManager.Instance;
         if (shopMgr != null && shopMgr.Mode != null && shopMgr.Mode.Type == ShopModeType.Independent)
         {
@@ -461,19 +468,21 @@ public static class PlayerAI
             q2 = lvCfg.Quality2Rate;
             q3 = lvCfg.Quality3Rate;
             q4 = lvCfg.Quality4Rate;
+            q5 = lvCfg.Quality5Rate;
         }
         else
         {
             // 共享商店：与真实出卡同一口径
-            HeroSelectionTool.GetSharedShopQualityRates(out q2, out q3, out q4);
+            HeroSelectionTool.GetSharedShopQualityRates(out q2, out q3, out q4, out q5);
         }
 
         float[] rates =
         {
-            Mathf.Max(0f, 100f - q2 - q3 - q4),
+            Mathf.Max(0f, 100f - q2 - q3 - q4 - q5),
             Mathf.Max(0f, q2),
             Mathf.Max(0f, q3),
             Mathf.Max(0f, q4),
+            Mathf.Max(0f, q5),
         };
         float min = rates[0];
         float max = rates[0];
@@ -488,8 +497,10 @@ public static class PlayerAI
         int idx = Mathf.Clamp(quality - 1, 0, rates.Length - 1);
         float bias = AIConst.QualityBiasMin
             + (AIConst.QualityBiasMax - AIConst.QualityBiasMin) * (rates[idx] - min) / (max - min);
-        // 品质4强卡设下限：低等级阶段 Q4 概率最低会被压到 QualityBiasMin，抬高史诗卡获取（也是聚焦核心卡来源）
-        if (quality == 4)
+        // 强卡设下限：低等级阶段高品质概率最低会被压到 QualityBiasMin，抬高获取意愿（也是聚焦核心卡来源）
+        if (quality >= 5)
+            bias = Mathf.Max(bias, AIConst.QualityBias5Floor);
+        else if (quality == 4)
             bias = Mathf.Max(bias, AIConst.QualityBias4Floor);
         return bias;
     }
@@ -723,7 +734,7 @@ public static class PlayerAI
             // 品质偏好：按本回合商店实际出卡概率提升——概率最高的品质系数 2.0、最低 0.5，中间线性插值
             score *= GetQualityBias(HeroScenario.GetQuality(heroCfg), playerInfo);
             // 价格偏好：阵容价值=价格×星级，星级受出卡随机性限制（多数卡只能到 2 星），
-            // 故"价格"是更可控的价值杠杆——按 (价格/基准)^指数 放大高价卡权重（Q4史诗=最高价）
+            // 故"价格"是更可控的价值杠杆——按 (价格/基准)^指数 放大高价卡权重（Q5传说=最高价）
             score *= Mathf.Pow((float)pickCard.price / AIConst.CardPriceBiasBase, AIConst.CardPriceBiasExponent);
 
             // 许愿：候选卡是"当前玩家自己许愿的英雄"时，拿取意愿 ×2
@@ -966,7 +977,7 @@ public static class PlayerAI
         public int progress;
     }
 
-    // 从"当前拥有的核心卡(品质=FocusCoreQuality)"派生最多 FocusMaxTargets 个聚焦目标（好友组与职业共用名额）。
+    // 从"当前拥有的核心卡(品质>=FocusCoreQuality)"派生最多 FocusMaxTargets 个聚焦目标（好友组与职业共用名额）。
     // 候选=核心卡所属的好友组/职业（Q4数≥1）；排序 Q4数 desc → 已拥有成员数 desc → 档位进度 desc，取前 N。
     private static List<FocusTarget> DeriveFocusTargets(PlayerInfo playerInfo, AiContext ctx)
     {
@@ -974,7 +985,7 @@ public static class PlayerAI
         if (playerInfo == null || playerInfo.cards == null)
             return result;
 
-        // 单次遍历已拥有卡：统计各好友组/职业的已拥有成员数，并挑出核心卡(Q4)
+        // 单次遍历已拥有卡：统计各好友组/职业的已拥有成员数，并挑出核心卡(品质>=FocusCoreQuality)
         var friendOwned = new Dictionary<int, int>();
         var jobOwned = new Dictionary<string, int>();
         var coreIds = new List<int>();
@@ -1000,7 +1011,7 @@ public static class PlayerAI
                     friendOwned[relId] = fc + 1;
                 }
             }
-            if (HeroScenario.GetQuality(heroCfg) == AIConst.FocusCoreQuality)
+            if (HeroScenario.GetQuality(heroCfg) >= AIConst.FocusCoreQuality)
                 coreIds.Add(kv.Key);
         }
         if (coreIds.Count == 0)
@@ -1176,10 +1187,10 @@ public static class PlayerAI
     }
 
     // 国家档位收益：加这张新英雄后能否推进/达成同阵营护盾档位(2/3/4/5/6人→Lv1~5)；重复卡不改变上阵人数
-    // force 命中度：品质4强卡直接命中(1)，否则按推进同阵营护盾档位计（SideFactor 已并入 force 信任）
+    // force 命中度：品质>=4强卡直接命中(1)，否则按推进同阵营护盾档位计（SideFactor 已并入 force 信任）
     private static float GetForceGain(AiContext ctx, HeroConfig heroCfg, bool isNewHero)
     {
-        if (HeroScenario.GetQuality(heroCfg) == 4)
+        if (HeroScenario.GetQuality(heroCfg) >= 4)
             return 1f;
         return GetSideGain(ctx, heroCfg, isNewHero);
     }
@@ -1356,7 +1367,7 @@ public static class PlayerAI
         float friendContrib = Mathf.Min(friendCount, 5) / 5f;
 
         // 羁绊信任固定倍率与选卡评分一致：命中即按 Bias×贡献计价。force(强卡/护盾)最小、job 次之、friend 最大
-        float forceContrib = HeroScenario.GetQuality(heroCfg) == 4 ? 1f : sideContrib;
+        float forceContrib = HeroScenario.GetQuality(heroCfg) >= 4 ? 1f : sideContrib;
         float syn = 0f;
         if (LikeHasForce(ctx.cfg.LikeForce, HeroScenario.GetSide(heroCfg)))
             syn += AIConst.ForceBias * forceContrib;

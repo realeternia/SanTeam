@@ -217,7 +217,7 @@ public class Chess : MonoBehaviour
             var heroCfg = HeroConfig.GetConfig(heroId);
             var jobCfg = ConfigManager.GetJobConfig(heroCfg.Job);
             var jobSkillSname = jobCfg != null ? jobCfg.NameS : "";
-            // 英雄技能专有色：仅配置了 EffectColor 的英雄（品质4）在释放个人技能时染色
+            // 英雄技能专有色：仅配置了 EffectColor 的英雄（品质>=4）在释放个人技能时染色
             if (EffectTintColor.TryParseHex(heroCfg.EffectColor, out var heroColor))
                 heroEffectColor = heroColor;
             var playerInfo = GameManager.Instance.GetPlayer(playerId);

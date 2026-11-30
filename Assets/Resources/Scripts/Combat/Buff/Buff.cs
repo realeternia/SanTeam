@@ -96,7 +96,7 @@ public class Buff
 
     /// <summary>
     /// Buff 数值品质系数：仅当 key 属于 BuffConfig.BuffAttrDynamic（受品质影响）、BuffConfig.IsQualityBonus=true，
-    /// 且由英雄专属技能（HeroConfig.Skill1）施加时，按施法者英雄品质取 CombatConst.QualityBuffFactors（Q1~Q4），否则为 1；
+    /// 且由英雄专属技能（HeroConfig.Skill1）施加时，按施法者英雄品质取 CombatConst.QualityBuffFactors（Q1~Q5），否则为 1；
     /// BuffAttrConst 声明的常量键永远不参与品质乘算。职业/连接/道具技能施加的 Buff 不参与英雄品质修正。
     /// 无施法者时退回 Buff 携带者，品质越界按边界处理。
     /// </summary>

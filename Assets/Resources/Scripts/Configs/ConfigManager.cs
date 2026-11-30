@@ -98,7 +98,7 @@ public static class ConfigManager
             heroCfg.MpRegen = jobCfg.MpRegen + heroCfg.MpRegen;
             heroCfg.Ap = (int)Math.Round(jobCfg.Ap * (100f + heroCfg.Ap) / 100f);
             // 主属性（攻击/生命）：先缓存“品质无关基准” = 职业基准×(1+修正%/100)（攻击再÷法术倍率 MagicRate），
-            // 实际面板由 HeroScenario 按当前剧本品质乘以 CombatConst.QualityAttrFactors[Q-1]（Q1=×1、Q2=×1.4、Q3=×1.8、Q4=×2.2）
+            // 实际面板由 HeroScenario 按当前剧本品质乘以 CombatConst.QualityAttrFactors[Q-1]（Q1=×1、Q2=×1.4、Q3=×1.8、Q4=×2.2、Q5=×2.6）
             // 注：法术(Ap) 不乘品质系数（保持次级面板口径），仅攻击/生命参与品质加成
             float baseAtk = jobCfg.Atk * (100f + heroCfg.Atk) / 100f / magicRate;
             float baseHp = jobCfg.Hp * (100f + heroCfg.Hp) / 100f;

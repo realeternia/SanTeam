@@ -295,8 +295,8 @@ public class CardShopManager : MonoBehaviour
             text.text = label;
     }
 
-    // 品质名称（品质1~4，与 SysColor.GetQualityColor 的档位一致）
-    private static readonly string[] QualityNames = { "普通", "稀有", "优秀", "卓越" };
+    // 品质名称（品质1~5，与 SysColor.GetQualityColor 的档位一致）
+    private static readonly string[] QualityNames = { "普通", "优秀", "精良", "史诗", "传说" };
 
     /// <summary>
     /// 刷新稀有度概率文本：独立模式读玩家等级配置(PlayerLevelConfig)，共享模式按存活最高玩家等级推算，
@@ -307,7 +307,7 @@ public class CardShopManager : MonoBehaviour
         if (rateText == null)
             return;
 
-        int q2, q3, q4;
+        int q2, q3, q4, q5;
         if (Mode != null && Mode.Type == ShopModeType.Independent)
         {
             int level = GameManager.Instance.GetPlayer(0).level;
@@ -315,14 +315,15 @@ public class CardShopManager : MonoBehaviour
             q2 = cfg.Quality2Rate;
             q3 = cfg.Quality3Rate;
             q4 = cfg.Quality4Rate;
+            q5 = cfg.Quality5Rate;
         }
         else
         {
             // 共享商店：按存活最高玩家等级出卡并加成高品质，显示与实际出卡一致的概率
-            HeroSelectionTool.GetSharedShopQualityRates(out q2, out q3, out q4);
+            HeroSelectionTool.GetSharedShopQualityRates(out q2, out q3, out q4, out q5);
         }
 
-        int[] rates = { Mathf.Max(0, 100 - q2 - q3 - q4), q2, q3, q4 };
+        int[] rates = { Mathf.Max(0, 100 - q2 - q3 - q4 - q5), q2, q3, q4, q5 };
 
         System.Text.StringBuilder sb = new System.Text.StringBuilder();
         for (int i = 0; i < rates.Length; i++)

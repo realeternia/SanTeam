@@ -166,7 +166,7 @@ namespace HeroBondTool
             y0 += CardHeight(Math.Max(data.SideRows.Count, 1)) + Gap;
 
             DrawBarCard(e.Graphics, new Rectangle(x0, y0, colW, CardHeight(data.QualityRows.Count)),
-                "品质分布", data.QualityRows.Count + " 个品质档", data.QualityRows, data.Total);
+                "品质分布", "目标 Q3≈22 / Q4≈14 / Q5≈7", data.QualityRows, data.Total);
             y0 += CardHeight(data.QualityRows.Count) + Gap;
 
             DrawBarCard(e.Graphics, new Rectangle(x0, y0, colW, CardHeight(data.JobRows.Count)),

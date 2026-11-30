@@ -4,8 +4,10 @@
 public static class AIConst
 {
     // ---- 许愿(like) ----
+    /// <summary>AI 许愿品质5的概率(%)</summary>
+    public const int AiWishQuality5Rate = 50;
     /// <summary>AI 许愿品质4的概率(%)，其余情况许愿品质3</summary>
-    public const int AiWishQuality4Rate = 75;
+    public const int AiWishQuality4Rate = 40;
 
     // ---- 卖卡意向 ----
     /// <summary>卖卡意向倍率区间：按"同卡堆总价(单价×张数)÷本家最高总价"归一后线性映射，总价越高越不舍得卖</summary>
@@ -64,6 +66,8 @@ public static class AIConst
     public const float WishCardBias = 2f;
     /// <summary>品质4强卡的品质偏好下限：避免低等级阶段 Q4 概率最低被判到 QualityBiasMin，抬高史诗卡获取（阵容价值=价格×星级）</summary>
     public const float QualityBias4Floor = 1f;
+    /// <summary>品质5强卡的品质偏好下限：Q5 概率最低时仍保留较高拿取意愿（阵容价值=价格×星级）</summary>
+    public const float QualityBias5Floor = 1.2f;
     /// <summary>升星导向信任倍率：重复卡按"距下一星卡数"（越近越高）加权，把资源集中到核心卡升星（阵容价值=价格×星级，升星是乘法收益）</summary>
     public const float StarUpBias = 1.0f;
     /// <summary>升星导向中"预备席卡"的权重系数（上阵主力=1.0，预备席=本值；上阵卡的星级才直接计入阵容价值）</summary>

@@ -20,16 +20,16 @@ public static class SysColor
         return ArmsLevelColors[ArmsLevelColors.Length - 1];
     }
 
-    // 英雄品质色（1普通-白 2优秀-绿 3精良-蓝 4史诗-金）
+    // 英雄品质色（1普通-白 2优秀-绿 3精良-浅蓝 4史诗-淡紫 5传说-金）
     public static Color GetQualityColor(int quality)
     {
         switch (quality)
         {
             case 1: return new Color(200 / 255f, 200 / 255f, 200 / 255f); // 普通-白（略暗，避免与亮底/白字糊在一起）
             case 2: return new Color(30 / 255f, 255 / 255f, 0 / 255f);    // 优秀-绿
-            case 3: return new Color(0 / 255f, 112 / 255f, 221 / 255f);   // 精良-蓝
-            case 4: return new Color(255 / 255f, 215 / 255f, 0 / 255f);   // 史诗-金
-            case 5: return new Color(255 / 255f, 0 / 255f, 0 / 255f);   // 史诗-红
+            case 3: return new Color(110 / 255f, 198 / 255f, 255 / 255f); // 精良-浅蓝
+            case 4: return new Color(200 / 255f, 160 / 255f, 255 / 255f); // 史诗-淡紫
+            case 5: return new Color(255 / 255f, 215 / 255f, 0 / 255f);   // 传说-金
             default: return new Color(200 / 255f, 200 / 255f, 200 / 255f); // 普通-白
         }
     }

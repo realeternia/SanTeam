@@ -45,9 +45,10 @@ namespace CommonConfig
             {"SlotCount", new FieldMetaInfo("上阵格子数", "int", 60)},
             {"MeleeCount", new FieldMetaInfo("步兵数量", "int", 60)},
             {"RangedCount", new FieldMetaInfo("弓兵数量", "int", 60)},
-            {"Quality2Rate", new FieldMetaInfo("品质2概率（独立买卡按等级刷牌；品质1=100-品质2-品质3-品质4，无需填）", "int", 60)},
+            {"Quality2Rate", new FieldMetaInfo("品质2概率（独立买卡按等级刷牌；品质1=100-品质2-品质3-品质4-品质5，无需填）", "int", 60)},
             {"Quality3Rate", new FieldMetaInfo("品质3概率（独立买卡按等级刷牌）", "int", 60)},
             {"Quality4Rate", new FieldMetaInfo("品质4概率（独立买卡按等级刷牌）", "int", 60)},
+            {"Quality5Rate", new FieldMetaInfo("品质5概率（独立买卡按等级刷牌）", "int", 60)},
         };
 
         public static Dictionary<string, FieldMetaInfo> FieldMeta { get { return fieldMeta; } }
@@ -76,7 +77,7 @@ namespace CommonConfig
         /// </summary>
         public int RangedCount;
         /// <summary>
-        ///品质2概率（独立买卡按等级刷牌；品质1=100-品质2-品质3-品质4）
+        ///品质2概率（独立买卡按等级刷牌；品质1=100-品质2-品质3-品质4-品质5）
         /// </summary>
         public int Quality2Rate;
         /// <summary>
@@ -87,9 +88,13 @@ namespace CommonConfig
         ///品质4概率（独立买卡按等级刷牌）
         /// </summary>
         public int Quality4Rate;
+        /// <summary>
+        ///品质5概率（独立买卡按等级刷牌）
+        /// </summary>
+        public int Quality5Rate;
 
 
-        public PlayerLevelConfig(int Id, int ExpToNext, int SlotCount, int MeleeCount, int RangedCount, int Quality2Rate, int Quality3Rate, int Quality4Rate)
+        public PlayerLevelConfig(int Id, int ExpToNext, int SlotCount, int MeleeCount, int RangedCount, int Quality2Rate, int Quality3Rate, int Quality4Rate, int Quality5Rate)
         {
             this.Id = Id;
             this.ExpToNext = ExpToNext;
@@ -99,6 +104,7 @@ namespace CommonConfig
             this.Quality2Rate = Quality2Rate;
             this.Quality3Rate = Quality3Rate;
             this.Quality4Rate = Quality4Rate;
+            this.Quality5Rate = Quality5Rate;
         }
 
         public PlayerLevelConfig() { }
@@ -119,16 +125,16 @@ namespace CommonConfig
         public static void Load()
         {
             config.Clear();
-            config[1] = new PlayerLevelConfig(1, 2, 1, 1, 0, 0, 0, 0);
-            config[2] = new PlayerLevelConfig(2, 6, 2, 1, 0, 10, 0, 0);
-            config[3] = new PlayerLevelConfig(3, 10, 3, 2, 0, 15, 5, 0);
-            config[4] = new PlayerLevelConfig(4, 16, 4, 2, 1, 20, 8, 0);
-            config[5] = new PlayerLevelConfig(5, 24, 5, 3, 1, 25, 12, 2);
-            config[6] = new PlayerLevelConfig(6, 36, 6, 3, 2, 30, 18, 5);
-            config[7] = new PlayerLevelConfig(7, 50, 7, 4, 2, 35, 25, 10);
-            config[8] = new PlayerLevelConfig(8, 64, 8, 4, 3, 30, 30, 17);
-            config[9] = new PlayerLevelConfig(9, 88, 9, 5, 3, 25, 35, 25);
-            config[10] = new PlayerLevelConfig(10, 0, 10, 5, 4, 20, 30, 30);
+            config[1] = new PlayerLevelConfig(1, 2, 1, 1, 0, 0, 0, 0, 0);
+            config[2] = new PlayerLevelConfig(2, 6, 2, 1, 0, 10, 0, 0, 0);
+            config[3] = new PlayerLevelConfig(3, 10, 3, 2, 0, 20, 5, 0, 0);
+            config[4] = new PlayerLevelConfig(4, 16, 4, 2, 1, 30, 10, 0, 0);
+            config[5] = new PlayerLevelConfig(5, 24, 5, 3, 1, 35, 17, 3, 0);
+            config[6] = new PlayerLevelConfig(6, 36, 6, 3, 2, 40, 22, 8, 1);
+            config[7] = new PlayerLevelConfig(7, 50, 7, 4, 2, 33, 28, 14, 3);
+            config[8] = new PlayerLevelConfig(8, 64, 8, 4, 3, 26, 32, 20, 5);
+            config[9] = new PlayerLevelConfig(9, 88, 9, 5, 3, 20, 28, 26, 10);
+            config[10] = new PlayerLevelConfig(10, 0, 10, 5, 4, 14, 25, 30, 20);
 
             RebuildIndex();
 
