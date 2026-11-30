@@ -26,15 +26,16 @@ namespace SkillBaseTool
         public static readonly Color RowWarn = ColorTranslator.FromHtml("#2A2418");
         public static readonly Color RowOk = ColorTranslator.FromHtml("#182019");
 
-        /// <summary>品质色：1灰 / 2绿 / 3蓝 / 4金（与配表染色一致）。</summary>
+        /// <summary>品质色：与游戏 SysColor.GetQualityColor 保持一致（1白 / 2绿 / 3浅蓝 / 4淡紫 / 5金）。</summary>
         public static Color QualityColor(int quality)
         {
             switch (quality)
             {
-                case 1: return ColorTranslator.FromHtml("#8A8A8A");
-                case 2: return ColorTranslator.FromHtml("#33CC33");
-                case 3: return ColorTranslator.FromHtml("#5B7BFF");
-                case 4: return ColorTranslator.FromHtml("#FFD700");
+                case 1: return ColorTranslator.FromHtml("#C8C8C8");
+                case 2: return ColorTranslator.FromHtml("#1EFF00");
+                case 3: return ColorTranslator.FromHtml("#6EC6FF");
+                case 4: return ColorTranslator.FromHtml("#C8A0FF");
+                case 5: return ColorTranslator.FromHtml("#FFD700");
                 default: return Muted;
             }
         }

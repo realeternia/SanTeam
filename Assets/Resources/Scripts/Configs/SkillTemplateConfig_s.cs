@@ -47,7 +47,7 @@ namespace CommonConfig
             {"Des", new FieldMetaInfo("说明", "string", 341)},
             {"Modules", new FieldMetaInfo("默认组件名列表(逗号分隔)", "string", 111)},
             {"Effect", new FieldMetaInfo("效果k-v(分号多绑定: 列[:子键]=Lv1~5数值；如 DamageStrength=70,105,175,280,420、Buff:缓:slow=0.1,0.12,0.15,0.2,0.25;BuffTime=3、TargetType:lowestHp、None)", "string", 565)},
-            {"Quality", new FieldMetaInfo("品质(1~4)", "int", 60, "qs,1:#666666,2:#33CC33,3:#3333FF,4:#C7A800")},
+            {"Quality", new FieldMetaInfo("品质(1~4)", "int", 60, "qs,1:#C8C8C8,2:#1EFF00,3:#6EC6FF,4:#C8A0FF")},
             {"Score", new FieldMetaInfo("标准态评分(分,标准态=10分)", "float", 90)},
             {"Range", new FieldMetaInfo("标准态射程(0=使用默认攻击距离)", "float", 70)},
             {"Area", new FieldMetaInfo("标准态范围半径(0=非范围技能,默认小范围=20)", "float", 80)},

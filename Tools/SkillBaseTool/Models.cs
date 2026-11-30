@@ -318,7 +318,7 @@ namespace SkillBaseTool
 
         public IEnumerable<SkillRow> QualityHeroSkills
         {
-            get { return LevelOneSkills.Where(s => s.Quality >= 1 && s.Quality <= 4); }
+            get { return LevelOneSkills.Where(s => s.Quality >= 1 && s.Quality <= 5); }
         }
     }
 }

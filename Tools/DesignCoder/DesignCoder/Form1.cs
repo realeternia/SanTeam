@@ -895,7 +895,7 @@ namespace DesignCoder
             return sideName.Length > 0;
         }
 
-        // 从字段规则解析品质色：qs,1:#666666,2:#33CC33,3:#3333FF,4:#FFD700
+        // 从字段规则解析品质色：qs,1:#C8C8C8,2:#1EFF00,3:#6EC6FF,4:#C8A0FF,5:#FFD700
         private Dictionary<int, Color> ParseQualityColors(string rule)
         {
             var map = new Dictionary<int, Color>();

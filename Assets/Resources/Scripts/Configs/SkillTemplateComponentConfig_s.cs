@@ -45,7 +45,7 @@ namespace CommonConfig
             {"Category", new FieldMetaInfo("类别(数值、射程、目标数、范围档、状态效果、持续、目标筛选、增伤、士兵、特殊机制、施放节奏)", "string", 0, "数值:#555B60,射程:#355F8F,目标数:#4678A8,范围档:#4C9C95,状态效果:#2F7D4E,持续:#3F9B62,目标筛选:#6B4A8F,增伤:#B03A48,士兵:#5F7F3F,特殊机制:#A06428,施放节奏:#8C7A2F")},
             {"Templates", new FieldMetaInfo("适用大类列表(Damage伤害/Heal治疗/Buff增益/Defend防御；也可直接填模板名；空=通用)", "string[]", 0)},
             {"Effect", new FieldMetaInfo("效果k-v(分号多绑定: 列[:子键]=数值；Buff属性只填一级(取Lv3)，如 Area=30、Buff:缓:slow=0.18;Buff:缓:atkSpeed=0.18;BuffTime=3、TargetType:missile、SelectOnly:hero、SelectFirst:lowestHp、TriggerCondition:hprate<50、None)", "string", 511)},
-            {"Quality", new FieldMetaInfo("品质(1~4)", "int", 60, "qs,1:#666666,2:#33CC33,3:#3333FF,4:#C7A800")},
+            {"Quality", new FieldMetaInfo("品质(1~4)", "int", 60, "qs,1:#C8C8C8,2:#1EFF00,3:#6EC6FF,4:#C8A0FF")},
             {"Score", new FieldMetaInfo("评分(分,标准态=10分)", "float", 90)},
             {"Des", new FieldMetaInfo("说明", "string", 300)},
             {"PriceNote", new FieldMetaInfo("估价要点", "string", 300)},
