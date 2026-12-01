@@ -1,5 +1,7 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
+using TMPro;
 using UnityEngine;
 
 public class PanelManager : MonoBehaviour
@@ -20,7 +22,6 @@ public class PanelManager : MonoBehaviour
     private GameObject bagPanel;
     private GameObject sideBar;
     private GameObject gameResultPanel;
-    private GameObject studentPanel;
     private GameObject studentTalentPanel;
 
     public GameObject tipNode;
@@ -151,39 +152,7 @@ public class PanelManager : MonoBehaviour
         ChangePanelCount(bagPanel, false);
     }
 
-    // ---------------- 场外系统 ----------------
-
-    // 打开场外首页（第一页：玩家信息）
-    public void ShowStudent()
-    {
-        GameManager.Instance.PlaySound("Sounds/deck");
-        CardShopManager.Instance?.HideCardEffects();
-        if (studentPanel == null)
-            studentPanel = LoadPanel("StudentHomePanel");
-        if (studentPanel == null)
-            return;
-        studentPanel.SetActive(true);
-        studentPanel.transform.SetAsLastSibling();
-        var ctrl = studentPanel.GetComponent<StudentHomePanelControl>();
-        if (ctrl != null)
-            ctrl.OnShow();
-
-        ChangePanelCount(studentPanel, true);
-    }
-
-    public void HideStudent()
-    {
-        if (studentPanel == null)
-            return;
-        GameManager.Instance.PlaySound("Sounds/deck");
-        var ctrl = studentPanel.GetComponent<StudentHomePanelControl>();
-        if (ctrl != null)
-            ctrl.OnHide();
-        studentPanel.SetActive(false);
-
-        ChangePanelCount(studentPanel, false);
-        RefreshBagIfOpen();
-    }
+    // ---------------- 场外星图 ----------------
 
     // 打开星图（科技树）页
     public void ShowStudentTalent()
@@ -213,14 +182,6 @@ public class PanelManager : MonoBehaviour
         studentTalentPanel.SetActive(false);
 
         ChangePanelCount(studentTalentPanel, false);
-
-        // 回到场外首页时刷新科技点/等级（点亮或领取可能已改变）
-        if (studentPanel != null && studentPanel.activeSelf)
-        {
-            var home = studentPanel.GetComponent<StudentHomePanelControl>();
-            if (home != null)
-                home.RefreshInfo();
-        }
         RefreshBagIfOpen();
     }
 
@@ -234,8 +195,16 @@ public class PanelManager : MonoBehaviour
             {
                 bag.UpdateView();
                 bag.UpdateEquips();
+                bag.RefreshWorldTab();
             }
         }
+    }
+
+    /// <summary>统一在 PanelManager 下打开全屏答题覆盖层，避免被页签裁切或复用旧实例。</summary>
+    public void ShowStudentQuiz(TMP_Text template, Action onClosed)
+    {
+        StudentQuizView.Close();
+        StudentQuizView.Show(transform, template, onClosed);
     }
 
     public void ShowRank()
@@ -410,12 +379,6 @@ public class PanelManager : MonoBehaviour
             ChangePanelCount(studentTalentPanel, false);
             Destroy(studentTalentPanel);
             studentTalentPanel = null;
-        }
-        if (studentPanel != null)
-        {
-            ChangePanelCount(studentPanel, false);
-            Destroy(studentPanel);
-            studentPanel = null;
         }
         if (saveLoadPanel != null)
         {

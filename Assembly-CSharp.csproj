@@ -197,7 +197,7 @@
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidAreaWallBuff.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\RankPanelManager.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\StudentTalentPanelControl.cs" />
-    <Compile Include="Assets\Resources\Scripts\UIs\StudentHomePanelControl.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\StudentWorldTabControl.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\StudentQuizView.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffHpRegenAdd.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffDecayDef.cs" />

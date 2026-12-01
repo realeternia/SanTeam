@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using CommonConfig;
 using TMPro;
@@ -6,15 +5,22 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 场外科技树面板：优先加载 Resources/Prefabs/UIs/StudentTalentPanel.prefab（可在 Inspector 微调布局），
-/// 缺失时回退到运行时纯代码搭建。动态节点、连线与考试面板仍由代码生成。
-/// 由背包按钮打开，覆盖在局内 UI 之上。
+/// 场外科技树面板：静态布局来自 Resources/Prefabs/UIs/StudentTalentPanel.prefab（可在 Inspector 微调），
+/// 动态节点、连线、浮动详情 tips 仍由代码生成。由背包“世界”页签的科技树按钮打开，覆盖全屏。
 /// </summary>
 public class StudentTalentPanelControl : MonoBehaviour
 {
-    // 运行时创建的通用 Sprite（白色方块 / 圆形），全局缓存
+    // 运行时创建的通用 Sprite（白色方块 / 圆形 / 箭头），全局缓存
     private static Sprite whiteSprite;
     private static Sprite circleSprite;
+    private static Sprite arrowSprite;
+
+    // 节点尺寸：宽 > 高，形成偏椭圆的圆节点
+    private const float NodeWidth = 160f;
+    private const float NodeHeight = 100f;
+    // 箭头尺寸
+    private const float ArrowLength = 28f;
+    private const float ArrowHeight = 20f;
 
     private PlayerInfo player;
 
@@ -40,17 +46,30 @@ public class StudentTalentPanelControl : MonoBehaviour
     private float graphWidth;
     private float graphHeight;
     private float zoom = 1f;
+    private bool graphCentered;
+    // 节点详情改成跟随节点显示的 tips，默认隐藏
+    private GameObject detailPanelObj;
+    private RectTransform detailPanelRt;
+    private GameObject detailBlocker;
 
     /// <summary>PanelManager 打开面板时调用</summary>
     public void OnShow()
     {
         player = GameManager.Instance != null ? GameManager.Instance.GetPlayer(0) : null;
         BindButtons();
+        SetupDetailPanel();
+        MoveTechInfoUnderTitle();
+        ExpandGraph();
+        OverlayHeaderOnGraph();
+        if (quizBtn != null)
+            quizBtn.gameObject.SetActive(false);
         RefreshAll();
+        HideDetail();
     }
 
     public void OnHide()
     {
+        HideDetail();
         // 离开星图时清掉未关闭的考试覆盖层
         var quizzes = GetComponentsInChildren<StudentQuizView>(true);
         for (int i = 0; i < quizzes.Length; i++)
@@ -58,50 +77,6 @@ public class StudentTalentPanelControl : MonoBehaviour
             if (quizzes[i] != null)
                 Destroy(quizzes[i].gameObject);
         }
-    }
-
-    // 搭建静态外壳（背景/顶部栏/滚动区/详情栏），动态节点由 RefreshAll 填充
-    private void BuildShell(Transform canvasRoot)
-    {
-        if (canvasRoot != null)
-        {
-            transform.SetParent(canvasRoot, false);
-            transform.SetAsLastSibling();
-        }
-
-        var rt = GetComponent<RectTransform>();
-        if (rt == null)
-            rt = gameObject.AddComponent<RectTransform>();
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
-        rt.pivot = new Vector2(0.5f, 0.5f);
-
-        var bg = GetComponent<Image>();
-        if (bg == null)
-            bg = gameObject.AddComponent<Image>();
-        bg.color = SysColor.Theme.CellNormalDark;
-        bg.raycastTarget = true;
-
-        BuildTopBar();
-        BuildGraph();
-        BuildDetail();
-
-        if (textTemplate == null)
-            textTemplate = detailNameText;
-    }
-
-    /// <summary>供编辑器一键生成 prefab：只搭静态外壳，不生成动态节点。</summary>
-    public static GameObject BuildPrefabRoot(TMP_Text template)
-    {
-        var go = new GameObject("StudentTalentPanel", typeof(RectTransform), typeof(Image), typeof(StudentTalentPanelControl));
-        var comp = go.GetComponent<StudentTalentPanelControl>();
-        comp.textTemplate = template;
-        comp.BuildShell(null);
-        // prefab 内必须引用自己的文本对象，不能引用外部场景对象
-        comp.textTemplate = comp.detailNameText != null ? comp.detailNameText : comp.techInfoText;
-        return go;
     }
 
     private void BindButtons()
@@ -131,27 +106,10 @@ public class StudentTalentPanelControl : MonoBehaviour
 
     private void OpenQuiz()
     {
-        StudentQuizView.Show(transform, textTemplate, RefreshTop);
-    }
-
-    // ---------------- 顶部栏 ----------------
-
-    private void BuildTopBar()
-    {
-        var title = MakeText(transform, "Title", "科技树", 34, Color.white, TextAlignmentOptions.Left);
-        Place(title.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -24), new Vector2(360, 56));
-
-        techInfoText = MakeText(transform, "TechInfo", "", 22, SysColor.Tech.DevelopmentColor, TextAlignmentOptions.Center);
-        Place(techInfoText.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -30), new Vector2(800, 50));
-
-        zoomInBtn = MakeButton(transform, "ZoomInBtn", "+", new Vector2(60, 56), new Vector2(-370, -24), new Vector2(1, 1),
-            SysColor.UI.DropDownNormal, null, 26);
-        zoomOutBtn = MakeButton(transform, "ZoomOutBtn", "-", new Vector2(60, 56), new Vector2(-445, -24), new Vector2(1, 1),
-            SysColor.UI.DropDownNormal, null, 26);
-        quizBtn = MakeButton(transform, "QuizBtn", "每日考试", new Vector2(150, 56), new Vector2(-520, -24), new Vector2(1, 1),
-            SysColor.Tech.InstitutionColor, null, 22);
-        closeBtn = MakeButton(transform, "CloseBtn", "关闭", new Vector2(140, 56), new Vector2(-40, -24), new Vector2(1, 1),
-            SysColor.UI.DropDownNormal, null, 22);
+        if (PanelManager.Instance != null)
+            PanelManager.Instance.ShowStudentQuiz(textTemplate, RefreshTop);
+        else
+            StudentQuizView.Show(transform, textTemplate, RefreshTop);
     }
 
     private void ChangeZoom(float delta)
@@ -159,50 +117,6 @@ public class StudentTalentPanelControl : MonoBehaviour
         zoom = Mathf.Clamp(zoom + delta, 0.6f, 1.8f);
         if (content != null)
             content.localScale = new Vector3(zoom, zoom, 1f);
-    }
-
-    // ---------------- 大图 ----------------
-
-    private void BuildGraph()
-    {
-        var graphRoot = new GameObject("Graph", typeof(RectTransform));
-        graphRoot.transform.SetParent(transform, false);
-        var graphRt = graphRoot.GetComponent<RectTransform>();
-        graphRt.anchorMin = Vector2.zero;
-        graphRt.anchorMax = Vector2.one;
-        graphRt.offsetMin = new Vector2(40, 200);
-        graphRt.offsetMax = new Vector2(-40, -100);
-
-        var viewport = new GameObject("Viewport", typeof(RectTransform), typeof(Image), typeof(RectMask2D));
-        viewport.transform.SetParent(graphRoot.transform, false);
-        var vpRt = viewport.GetComponent<RectTransform>();
-        vpRt.anchorMin = Vector2.zero;
-        vpRt.anchorMax = Vector2.one;
-        vpRt.offsetMin = Vector2.zero;
-        vpRt.offsetMax = Vector2.zero;
-        var vpImg = viewport.GetComponent<Image>();
-        vpImg.color = new Color(0f, 0f, 0f, 0.01f); // 透明但可接收拖拽
-        vpImg.raycastTarget = true;
-
-        var contentGo = new GameObject("Content", typeof(RectTransform));
-        contentGo.transform.SetParent(viewport.transform, false);
-        content = contentGo.GetComponent<RectTransform>();
-        content.anchorMin = Vector2.zero;
-        content.anchorMax = Vector2.zero;
-        content.pivot = Vector2.zero;
-        content.anchoredPosition = Vector2.zero;
-
-        scroll = graphRoot.AddComponent<ScrollRect>();
-        scroll.viewport = vpRt;
-        scroll.content = content;
-        scroll.horizontal = true;
-        scroll.vertical = true;
-        scroll.movementType = ScrollRect.MovementType.Clamped;
-        scroll.inertia = true;
-        scroll.decelerationRate = 0.1f;
-        scroll.scrollSensitivity = 40f;
-        scroll.horizontalScrollbar = null;
-        scroll.verticalScrollbar = null;
     }
 
     private void RefreshAll()
@@ -218,9 +132,7 @@ public class StudentTalentPanelControl : MonoBehaviour
     {
         if (techInfoText == null)
             return;
-        int claimed = StudentManager.GetClaimedCount(player);
-        techInfoText.text = string.Format("科技点：{0}    科技等级：Lv{1}    装备槽：{2}/{3}",
-            StudentManager.TechPoints, StudentManager.GetTechLevel(), claimed, StudentManager.GetEquipSlotCount());
+        techInfoText.text = string.Format("科技点：{0}", StudentManager.TechPoints);
     }
 
     private void RebuildGraph()
@@ -241,8 +153,9 @@ public class StudentTalentPanelControl : MonoBehaviour
         graphHeight = Mathf.Max(400f, maxY + 220f);
         content.sizeDelta = new Vector2(graphWidth, graphHeight);
 
-        float hPos = scroll != null ? scroll.horizontalNormalizedPosition : 0.5f;
-        float vPos = scroll != null ? scroll.verticalNormalizedPosition : 0.5f;
+        // 首次打开时居中显示核心节点，之后保留玩家拖拽位置
+        float hPos = graphCentered && scroll != null ? scroll.horizontalNormalizedPosition : 0.5f;
+        float vPos = graphCentered && scroll != null ? scroll.verticalNormalizedPosition : 0.5f;
 
         for (int i = content.childCount - 1; i >= 0; i--)
         {
@@ -264,7 +177,7 @@ public class StudentTalentPanelControl : MonoBehaviour
                 var pre = StudentTalentConfig.GetConfig(preId);
                 bool active = StudentManager.IsUnlocked(preId) && StudentManager.IsUnlocked(cfg.Id);
                 Color color = active ? SysColor.Tech.GetCategoryColor(cfg.Category) : SysColor.Tech.LockedColor;
-                CreateLine(new Vector2(pre.PosX, pre.PosY), new Vector2(cfg.PosX, cfg.PosY), color);
+                CreateLine(new Vector2(pre.PosX, pre.PosY), new Vector2(cfg.PosX, cfg.PosY), color, cfg.Shape == 2);
             }
         }
 
@@ -281,28 +194,72 @@ public class StudentTalentPanelControl : MonoBehaviour
             scroll.horizontalNormalizedPosition = Mathf.Clamp01(hPos);
             scroll.verticalNormalizedPosition = Mathf.Clamp01(vPos);
         }
+        graphCentered = true;
     }
 
-    private void CreateLine(Vector2 from, Vector2 to, Color color)
+    private void CreateLine(Vector2 from, Vector2 to, Color color, bool targetSquare)
     {
         Vector2 dir = to - from;
         float length = dir.magnitude;
         if (length <= 0.01f)
             return;
 
+        Vector2 unit = dir / length;
+        float edge = targetSquare ? GetSquareEdge(unit) : GetEllipseEdge(unit);
+        Vector2 tip = to - unit * (edge + 2f);
+        Vector2 lineEnd = tip - unit * ArrowLength;
+        Vector2 lineDir = lineEnd - from;
+        float lineLength = lineDir.magnitude;
+        if (lineLength <= 1f)
+            return;
+
+        float angle = Mathf.Atan2(lineDir.y, lineDir.x) * Mathf.Rad2Deg;
         var line = new GameObject("Line", typeof(RectTransform), typeof(Image));
         line.transform.SetParent(content, false);
         var rt = line.GetComponent<RectTransform>();
         rt.anchorMin = rt.anchorMax = Vector2.zero;
         rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = (from + to) * 0.5f;
-        rt.sizeDelta = new Vector2(length, 6f);
-        rt.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
+        rt.anchoredPosition = from + lineDir * 0.5f;
+        rt.sizeDelta = new Vector2(lineLength, 5f);
+        rt.localRotation = Quaternion.Euler(0f, 0f, angle);
 
         var img = line.GetComponent<Image>();
         img.sprite = GetWhiteSprite();
         img.color = color;
         img.raycastTarget = false;
+
+        CreateArrow(tip, unit, angle, color);
+    }
+
+    private void CreateArrow(Vector2 tip, Vector2 unit, float angle, Color color)
+    {
+        var arrow = new GameObject("Arrow", typeof(RectTransform), typeof(Image));
+        arrow.transform.SetParent(content, false);
+        var rt = arrow.GetComponent<RectTransform>();
+        rt.anchorMin = rt.anchorMax = Vector2.zero;
+        rt.pivot = new Vector2(0.5f, 0.5f);
+        rt.anchoredPosition = tip - unit * (ArrowLength * 0.5f);
+        rt.sizeDelta = new Vector2(ArrowLength, ArrowHeight);
+        rt.localRotation = Quaternion.Euler(0f, 0f, angle);
+
+        var img = arrow.GetComponent<Image>();
+        img.sprite = GetArrowSprite();
+        img.color = color;
+        img.raycastTarget = false;
+    }
+
+    private static float GetEllipseEdge(Vector2 unit)
+    {
+        float a = unit.x / (NodeWidth * 0.5f);
+        float b = unit.y / (NodeHeight * 0.5f);
+        return 1f / Mathf.Sqrt(a * a + b * b);
+    }
+
+    private static float GetSquareEdge(Vector2 unit)
+    {
+        float tx = Mathf.Abs(unit.x) > 0.0001f ? (NodeWidth * 0.5f) / Mathf.Abs(unit.x) : float.MaxValue;
+        float ty = Mathf.Abs(unit.y) > 0.0001f ? (NodeHeight * 0.5f) / Mathf.Abs(unit.y) : float.MaxValue;
+        return Mathf.Min(tx, ty);
     }
 
     private void CreateNode(StudentTalentConfig cfg)
@@ -316,11 +273,11 @@ public class StudentTalentPanelControl : MonoBehaviour
         rt.anchorMin = rt.anchorMax = Vector2.zero;
         rt.pivot = new Vector2(0.5f, 0.5f);
         rt.anchoredPosition = new Vector2(cfg.PosX, cfg.PosY);
-        rt.sizeDelta = new Vector2(96f, 96f);
+        rt.sizeDelta = new Vector2(NodeWidth, NodeHeight);
 
         var img = node.GetComponent<Image>();
         img.sprite = cfg.Shape == 2 ? GetWhiteSprite() : GetCircleSprite();
-        img.preserveAspect = true;
+        img.preserveAspect = false;
         img.raycastTarget = true;
         if (unlocked)
             img.color = SysColor.Tech.GetCategoryColor(cfg.Category);
@@ -343,14 +300,15 @@ public class StudentTalentPanelControl : MonoBehaviour
         });
 
         // 节点中央：圆形显示等级，方形显示“图纸”
-        string center = cfg.Shape == 2 ? "图纸" : string.Format("{0}/{1}", StudentManager.GetLevel(cfg.Id), cfg.MaxLevel);
+        int lv = Mathf.Min(StudentManager.GetLevel(cfg.Id), cfg.MaxLevel);
+        string center = cfg.Shape == 2 ? "图纸" : string.Format("{0}/{1}", lv, cfg.MaxLevel);
         var lvText = MakeText(node.transform, "Level", center, cfg.Shape == 2 ? 20 : 26, Color.white, TextAlignmentOptions.Center);
-        Place(lvText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(94, 80));
+        Place(lvText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(NodeWidth - 12f, NodeHeight - 26f));
 
         // 节点下方名称
         Color nameColor = unlocked ? Color.white : SysColor.Theme.DisabledTextColor;
         var nameText = MakeText(node.transform, "Name", cfg.Name, 20, nameColor, TextAlignmentOptions.Center);
-        Place(nameText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0, -4), new Vector2(180, 44));
+        Place(nameText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0, -4), new Vector2(200, 44));
 
         // 选中高亮：Outline 由 SelectNode 控制
         var outline = node.AddComponent<Outline>();
@@ -360,41 +318,7 @@ public class StudentTalentPanelControl : MonoBehaviour
         nodeOutlines[cfg.Id] = outline;
     }
 
-    // ---------------- 详情栏 ----------------
-
-    private void BuildDetail()
-    {
-        var panel = new GameObject("Detail", typeof(RectTransform), typeof(Image));
-        panel.transform.SetParent(transform, false);
-        var rt = panel.GetComponent<RectTransform>();
-        rt.anchorMin = new Vector2(0f, 0f);
-        rt.anchorMax = new Vector2(1f, 0f);
-        rt.pivot = new Vector2(0.5f, 0f);
-        rt.sizeDelta = new Vector2(-80f, 170f);
-        rt.anchoredPosition = new Vector2(0f, 20f);
-        var img = panel.GetComponent<Image>();
-        img.color = SysColor.Theme.CellNormal;
-        img.raycastTarget = true;
-
-        detailNameText = MakeText(panel.transform, "Name", "", 26, Color.white, TextAlignmentOptions.Left);
-        Place(detailNameText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -14), new Vector2(520, 40));
-
-        detailCostText = MakeText(panel.transform, "Cost", "", 20, SysColor.UI.NextLv, TextAlignmentOptions.Right);
-        Place(detailCostText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -14), new Vector2(320, 40));
-
-        detailDescText = MakeText(panel.transform, "Desc", "", 19, SysColor.Theme.DisabledTextColor, TextAlignmentOptions.Left);
-        Place(detailDescText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -58), new Vector2(760, 90));
-
-        actionBtn = MakeButton(panel.transform, "ActionBtn", "点亮", new Vector2(280, 64), new Vector2(-24, 0),
-            new Vector2(1, 0.5f), SysColor.Tech.DevelopmentColor, null, 24);
-        var rtBtn = actionBtn.GetComponent<RectTransform>();
-        rtBtn.anchorMin = rtBtn.anchorMax = new Vector2(1f, 0.5f);
-        rtBtn.pivot = new Vector2(1f, 0.5f);
-        rtBtn.anchoredPosition = new Vector2(-24f, 0f);
-        rtBtn.sizeDelta = new Vector2(280f, 64f);
-        actionImg = actionBtn.GetComponent<Image>();
-        actionLabel = actionBtn.GetComponentInChildren<TMP_Text>();
-    }
+    // ---------------- 详情 tips ----------------
 
     private void SelectNode(int id)
     {
@@ -407,6 +331,154 @@ public class StudentTalentPanelControl : MonoBehaviour
                 kv.Value.enabled = (kv.Key == selectedId);
         }
         UpdateDetail();
+        ShowDetailPanel(id);
+    }
+
+    // 详情 tips 的静态布局：浮动面板，默认隐藏
+    private void SetupDetailPanel()
+    {
+        if (detailPanelObj == null && detailNameText != null)
+            detailPanelObj = detailNameText.transform.parent.gameObject;
+        if (detailPanelObj == null)
+            return;
+
+        detailPanelRt = detailPanelObj.GetComponent<RectTransform>();
+        if (detailPanelRt == null)
+            return;
+
+        detailPanelRt.anchorMin = new Vector2(0.5f, 0.5f);
+        detailPanelRt.anchorMax = new Vector2(0.5f, 0.5f);
+        detailPanelRt.pivot = new Vector2(0f, 0.5f);
+        detailPanelRt.sizeDelta = new Vector2(760f, 230f);
+        detailPanelRt.anchoredPosition = Vector2.zero;
+
+        if (detailNameText != null)
+            Place(detailNameText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -14), new Vector2(480, 40));
+        if (detailCostText != null)
+            Place(detailCostText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -14), new Vector2(240, 40));
+        if (detailDescText != null)
+            Place(detailDescText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -58), new Vector2(456, 110));
+        if (actionBtn != null)
+        {
+            var rt = actionBtn.GetComponent<RectTransform>();
+            rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
+            rt.pivot = new Vector2(1f, 0.5f);
+            rt.sizeDelta = new Vector2(240f, 60f);
+            rt.anchoredPosition = new Vector2(-24f, 0f);
+        }
+
+        detailPanelObj.SetActive(false);
+    }
+
+    private void MoveTechInfoUnderTitle()
+    {
+        if (techInfoText == null)
+            return;
+        var rt = techInfoText.rectTransform;
+        rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+        rt.pivot = new Vector2(0f, 1f);
+        rt.anchoredPosition = new Vector2(40f, -82f);
+        rt.sizeDelta = new Vector2(500f, 40f);
+        techInfoText.alignment = TextAlignmentOptions.Left;
+    }
+
+    // 绘制区域铺满面板，四周只留 10px，标题/科技点浮在图上
+    private void ExpandGraph()
+    {
+        if (scroll == null)
+            return;
+        var graphRt = scroll.transform.parent as RectTransform;
+        if (graphRt == null)
+            return;
+        graphRt.offsetMin = new Vector2(10f, 10f);
+        graphRt.offsetMax = new Vector2(-10f, -10f);
+    }
+
+    // 标题、科技点、缩放/关闭按钮移到 Graph 之上，避免被节点遮挡
+    private void OverlayHeaderOnGraph()
+    {
+        var title = transform.Find("Title");
+        if (title != null)
+            title.SetAsLastSibling();
+        if (techInfoText != null)
+            techInfoText.transform.SetAsLastSibling();
+        if (zoomOutBtn != null)
+            zoomOutBtn.transform.SetAsLastSibling();
+        if (zoomInBtn != null)
+            zoomInBtn.transform.SetAsLastSibling();
+        if (closeBtn != null)
+            closeBtn.transform.SetAsLastSibling();
+    }
+
+    private void ShowDetailPanel(int id)
+    {
+        SetupDetailPanel();
+        if (detailPanelObj == null || detailPanelRt == null)
+            return;
+
+        CreateDetailBlocker();
+        if (detailBlocker != null)
+        {
+            // 遮罩压到浮动标题之上，点击任意非 tips 区域都能收起
+            detailBlocker.transform.SetAsLastSibling();
+            detailBlocker.SetActive(true);
+        }
+
+        var node = content != null ? content.Find("Node_" + id) as RectTransform : null;
+        var parentRt = detailPanelRt.parent as RectTransform;
+        float w = detailPanelRt.sizeDelta.x;
+        float h = detailPanelRt.sizeDelta.y;
+
+        Vector2 local = Vector2.zero;
+        if (node != null && parentRt != null)
+            local = parentRt.InverseTransformPoint(node.position);
+
+        float x = local.x + NodeWidth * 0.5f + 16f;
+        if (parentRt != null && x + w > parentRt.rect.xMax - 16f)
+            x = local.x - NodeWidth * 0.5f - 16f - w;
+        float y = local.y;
+
+        if (parentRt != null)
+        {
+            x = Mathf.Clamp(x, parentRt.rect.xMin + 16f, parentRt.rect.xMax - w - 16f);
+            float minY = parentRt.rect.yMin + h * 0.5f + 16f;
+            float maxY = parentRt.rect.yMax - 130f - h * 0.5f - 16f;
+            if (maxY < minY)
+                maxY = minY;
+            y = Mathf.Clamp(y, minY, maxY);
+        }
+
+        detailPanelRt.anchoredPosition = new Vector2(x, y);
+        detailPanelObj.SetActive(true);
+        detailPanelObj.transform.SetAsLastSibling();
+    }
+
+    private void CreateDetailBlocker()
+    {
+        if (detailBlocker != null)
+            return;
+        detailBlocker = new GameObject("DetailBlocker", typeof(RectTransform), typeof(Image), typeof(Button));
+        detailBlocker.transform.SetParent(transform, false);
+        var rt = detailBlocker.GetComponent<RectTransform>();
+        rt.anchorMin = Vector2.zero;
+        rt.anchorMax = Vector2.one;
+        rt.offsetMin = Vector2.zero;
+        rt.offsetMax = new Vector2(0f, -80f);
+        var img = detailBlocker.GetComponent<Image>();
+        img.color = new Color(0f, 0f, 0f, 0.001f);
+        img.raycastTarget = true;
+        var btn = detailBlocker.GetComponent<Button>();
+        btn.transition = Selectable.Transition.None;
+        btn.onClick.AddListener(HideDetail);
+        detailBlocker.SetActive(false);
+    }
+
+    private void HideDetail()
+    {
+        if (detailPanelObj != null)
+            detailPanelObj.SetActive(false);
+        if (detailBlocker != null)
+            detailBlocker.SetActive(false);
     }
 
     private void UpdateDetail()
@@ -424,7 +496,7 @@ public class StudentTalentPanelControl : MonoBehaviour
         }
 
         var cfg = StudentTalentConfig.GetConfig(selectedId);
-        int lv = StudentManager.GetLevel(cfg.Id);
+        int lv = Mathf.Min(StudentManager.GetLevel(cfg.Id), cfg.MaxLevel);
         bool unlocked = lv > 0;
 
         detailNameText.text = cfg.Name + (cfg.Shape == 2 ? "" : string.Format("（Lv{0}/{1}）", lv, cfg.MaxLevel));
@@ -566,43 +638,6 @@ public class StudentTalentPanelControl : MonoBehaviour
         return t;
     }
 
-    private Button MakeButton(Transform parent, string name, string label, Vector2 size, Vector2 pos, Vector2 anchor,
-        Color color, Action onClick, int fontSize)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-        go.transform.SetParent(parent, false);
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = anchor;
-        rt.pivot = anchor;
-        rt.sizeDelta = size;
-        rt.anchoredPosition = pos;
-
-        var img = go.GetComponent<Image>();
-        img.sprite = GetWhiteSprite();
-        img.color = color;
-        img.raycastTarget = true;
-
-        var btn = go.GetComponent<Button>();
-        btn.targetGraphic = img;
-        btn.onClick.AddListener(() =>
-        {
-            if (GameManager.Instance != null)
-                GameManager.Instance.PlaySound("Sounds/click");
-            onClick?.Invoke();
-        });
-
-        var text = MakeText(go.transform, "Label", label, fontSize, Color.white, TextAlignmentOptions.Center);
-        if (text != null)
-        {
-            var trt = text.rectTransform;
-            trt.anchorMin = Vector2.zero;
-            trt.anchorMax = Vector2.one;
-            trt.offsetMin = Vector2.zero;
-            trt.offsetMax = Vector2.zero;
-        }
-        return btn;
-    }
-
     private static void Place(RectTransform rt, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size)
     {
         if (rt == null)
@@ -676,6 +711,34 @@ public class StudentTalentPanelControl : MonoBehaviour
         tex.Apply();
         circleSprite = Sprite.Create(tex, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
         return circleSprite;
+    }
+
+    private static Sprite GetArrowSprite()
+    {
+        if (arrowSprite != null)
+            return arrowSprite;
+
+        const int w = 64;
+        const int h = 48;
+        var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+        var pixels = new Color32[w * h];
+        float halfH = h * 0.5f;
+        for (int y = 0; y < h; y++)
+        {
+            for (int x = 0; x < w; x++)
+            {
+                // 左侧为底边，向右收拢成三角箭头
+                float t = Mathf.Clamp01((x + 0.5f) / (w - 1f) - 0.08f) / 0.92f;
+                float maxHalf = (1f - t) * (halfH - 2f);
+                float dy = Mathf.Abs(y + 0.5f - halfH);
+                byte alpha = (byte)(Mathf.Clamp01(maxHalf - dy) * 255f);
+                pixels[y * w + x] = new Color32(255, 255, 255, alpha);
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+        arrowSprite = Sprite.Create(tex, new Rect(0, 0, w, h), new Vector2(0.5f, 0.5f), 100f);
+        return arrowSprite;
     }
 
     private void Close()

@@ -6,10 +6,10 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 场外主面板（第一页：玩家信息）。由 PanelManager 管理。
-/// 展示科技点/等级/最近战绩，左下角提供星图、答题、道具加成等入口。
+/// 背包“世界”页签：科技点/等级/最近战绩，提供科技树、答题、道具加成入口。
+/// 静态布局已烘焙在 BagPanel.prefab 的 PanelWorld 下。
 /// </summary>
-public class StudentHomePanelControl : MonoBehaviour
+public class StudentWorldTabControl : MonoBehaviour
 {
     private static Sprite whiteSprite;
 
@@ -17,7 +17,6 @@ public class StudentHomePanelControl : MonoBehaviour
     private GameObject bonusOverlay;
     private bool buttonsBound;
 
-    // prefab 生成后可在 Inspector 微调
     [SerializeField] private TMP_Text textTemplate;
     [SerializeField] private TMP_Text techPointsText;
     [SerializeField] private TMP_Text techLevelText;
@@ -26,7 +25,6 @@ public class StudentHomePanelControl : MonoBehaviour
     [SerializeField] private Button starMapBtn;
     [SerializeField] private Button quizBtn;
     [SerializeField] private Button bonusBtn;
-    [SerializeField] private Button closeBtn;
 
     public void OnShow()
     {
@@ -42,7 +40,7 @@ public class StudentHomePanelControl : MonoBehaviour
             Destroy(bonusOverlay);
             bonusOverlay = null;
         }
-        // 关闭首页时清掉未关闭的考试覆盖层
+        // 关闭世界页签时清掉未关闭的考试覆盖层
         var quizzes = GetComponentsInChildren<StudentQuizView>(true);
         for (int i = 0; i < quizzes.Length; i++)
         {
@@ -56,10 +54,15 @@ public class StudentHomePanelControl : MonoBehaviour
         if (buttonsBound)
             return;
         buttonsBound = true;
-        if (starMapBtn != null) starMapBtn.onClick.AddListener(OpenStarMap);
+        if (starMapBtn != null)
+        {
+            starMapBtn.onClick.AddListener(OpenStarMap);
+            var label = starMapBtn.GetComponentInChildren<TMP_Text>();
+            if (label != null)
+                label.text = "科技树";
+        }
         if (quizBtn != null) quizBtn.onClick.AddListener(OpenQuiz);
         if (bonusBtn != null) bonusBtn.onClick.AddListener(ToggleBonusList);
-        if (closeBtn != null) closeBtn.onClick.AddListener(() => PanelManager.Instance.HideStudent());
     }
 
     private void OpenStarMap()
@@ -70,7 +73,18 @@ public class StudentHomePanelControl : MonoBehaviour
 
     private void OpenQuiz()
     {
-        StudentQuizView.Show(transform, textTemplate, RefreshInfo);
+        if (PanelManager.Instance != null)
+            PanelManager.Instance.ShowStudentQuiz(textTemplate, RefreshInfo);
+        else
+            StudentQuizView.Show(GetOverlayParent(), textTemplate, RefreshInfo);
+    }
+
+    // 答题/道具加成挂到全屏根节点，避免被 860x620 的页签裁掉
+    private Transform GetOverlayParent()
+    {
+        if (PanelManager.Instance != null)
+            return PanelManager.Instance.transform;
+        return transform;
     }
 
     /// <summary>刷新首页信息（科技点/等级/战绩）</summary>
@@ -104,7 +118,7 @@ public class StudentHomePanelControl : MonoBehaviour
         return sb.ToString();
     }
 
-    // ---------------- 道具加成（星图获得） ----------------
+    // ---------------- 道具加成（科技树获得） ----------------
 
     private void ToggleBonusList()
     {
@@ -116,7 +130,7 @@ public class StudentHomePanelControl : MonoBehaviour
         }
 
         bonusOverlay = new GameObject("BonusOverlay", typeof(RectTransform), typeof(Image));
-        bonusOverlay.transform.SetParent(transform, false);
+        bonusOverlay.transform.SetParent(GetOverlayParent(), false);
         var rt = bonusOverlay.GetComponent<RectTransform>();
         rt.anchorMin = Vector2.zero;
         rt.anchorMax = Vector2.one;
@@ -136,7 +150,7 @@ public class StudentHomePanelControl : MonoBehaviour
         pRt.anchoredPosition = Vector2.zero;
         panel.GetComponent<Image>().color = SysColor.Theme.CellNormal;
 
-        var title = MakeText(panel.transform, "Title", "星图获得的道具加成", 26, Color.white, TextAlignmentOptions.Center);
+        var title = MakeText(panel.transform, "Title", "科技树获得的道具加成", 26, Color.white, TextAlignmentOptions.Center);
         Place(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -24), new Vector2(840, 44));
 
         var content = MakeText(panel.transform, "Content", BuildBonusText(), 21, Color.white, TextAlignmentOptions.TopLeft);
@@ -167,65 +181,11 @@ public class StudentHomePanelControl : MonoBehaviour
             sb.Append("\n   ").Append(cfg.Des).Append("\n\n");
         }
         if (!any)
-            return "尚未点亮任何装备图纸。\n\n去“星图”里点亮方形节点后，即可在局内领取对应装备。";
+            return "尚未点亮任何装备图纸。\n\n去“科技树”里点亮方形节点后，即可在局内领取对应装备。";
         return sb.ToString();
     }
 
-    // ---------------- prefab 构建与通用工具 ----------------
-
-    /// <summary>供编辑器一键生成 prefab：只搭静态外壳。</summary>
-    public static GameObject BuildPrefabRoot(TMP_Text template)
-    {
-        var go = new GameObject("StudentHomePanel", typeof(RectTransform), typeof(Image), typeof(StudentHomePanelControl));
-        var comp = go.GetComponent<StudentHomePanelControl>();
-        comp.textTemplate = template;
-        comp.BuildShell();
-        comp.textTemplate = comp.recentText != null ? comp.recentText : comp.techPointsText;
-        return go;
-    }
-
-    private void BuildShell()
-    {
-        var rt = GetComponent<RectTransform>();
-        if (rt == null)
-            rt = gameObject.AddComponent<RectTransform>();
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
-        rt.pivot = new Vector2(0.5f, 0.5f);
-
-        var bg = GetComponent<Image>();
-        if (bg == null)
-            bg = gameObject.AddComponent<Image>();
-        bg.color = SysColor.Theme.CellNormalDark;
-        bg.raycastTarget = true;
-
-        var title = MakeText(transform, "Title", "场外", 36, Color.white, TextAlignmentOptions.Left);
-        Place(title.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -30), new Vector2(400, 60));
-
-        techPointsText = MakeText(transform, "TechPoints", "", 26, SysColor.Tech.DevelopmentColor, TextAlignmentOptions.Left);
-        Place(techPointsText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(60, -130), new Vector2(600, 44));
-
-        techLevelText = MakeText(transform, "TechLevel", "", 22, Color.white, TextAlignmentOptions.Left);
-        Place(techLevelText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(60, -180), new Vector2(760, 40));
-
-        totalText = MakeText(transform, "Total", "", 22, SysColor.Theme.DisabledTextColor, TextAlignmentOptions.Left);
-        Place(totalText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(60, -224), new Vector2(760, 40));
-
-        recentText = MakeText(transform, "Recent", "", 22, Color.white, TextAlignmentOptions.TopLeft);
-        Place(recentText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(60, -290), new Vector2(900, 260));
-
-        starMapBtn = MakeButton(transform, "StarMapBtn", "星图", new Vector2(200, 76), new Vector2(40, 40),
-            new Vector2(0, 0), SysColor.Tech.BattleColor, null, 26);
-        quizBtn = MakeButton(transform, "QuizBtn", "答题", new Vector2(200, 76), new Vector2(40, 136),
-            new Vector2(0, 0), SysColor.Tech.InstitutionColor, null, 26);
-        bonusBtn = MakeButton(transform, "BonusBtn", "道具加成", new Vector2(200, 76), new Vector2(40, 232),
-            new Vector2(0, 0), SysColor.Tech.EngineeringColor, null, 26);
-
-        closeBtn = MakeButton(transform, "CloseBtn", "关闭", new Vector2(140, 60), new Vector2(-40, -30),
-            new Vector2(1, 1), SysColor.UI.DropDownNormal, null, 22);
-    }
+    // ---------------- 通用构建工具（道具加成覆盖层使用） ----------------
 
     private TMP_Text MakeText(Transform parent, string name, string text, int fontSize, Color color, TextAlignmentOptions align)
     {
@@ -253,7 +213,7 @@ public class StudentHomePanelControl : MonoBehaviour
         }
         if (t == null)
         {
-            GameLog.Error("StudentHomePanelControl.MakeText: 文本模板缺少 TMP_Text");
+            GameLog.Error("StudentWorldTabControl.MakeText: 文本模板缺少 TMP_Text");
             return null;
         }
         t.rectTransform.localScale = Vector3.one;

@@ -26,6 +26,14 @@ public class BagControl : MonoBehaviour, IPanelEvent
     public GameObject bagSoldierRegion;
     public GameObject bagItemRegion;
     public GameObject fieldRegion;
+
+    // 世界页签：由 BagPanel.prefab 提供 PanelWorld 与入口按钮
+    [SerializeField] private GameObject worldPanel;
+    [SerializeField] private Button worldBtn;
+    [SerializeField] private StudentWorldTabControl worldTab;
+    private bool itemRegionWasActive = true;
+    // 当前是否处于英雄页签（布阵图/自动/AI 切换仅此页签可见）
+    private bool heroTabActive = true;
     public BagRecycler bagInfo;
 
     public TMP_Text infoText;
@@ -81,8 +89,8 @@ public class BagControl : MonoBehaviour, IPanelEvent
         // 许愿按钮：第10/25/40回合各解锁1个，点击打开许愿面板
         InitLoveButtons();
 
-        // 场外科技树入口：在背包右上角“关闭”按钮左侧生成一个“科技树”按钮
-        CreateStudentButton();
+        // 世界页签：使用 prefab 烘焙好的 PanelWorld 与入口按钮
+        BindWorldTab();
 
         aiSwitchBtn.onClick.AddListener(() =>
         {
@@ -194,6 +202,9 @@ public class BagControl : MonoBehaviour, IPanelEvent
         var humanCount = GameManager.Instance.players.Count(x => !x.isAI);
         aiSwitchBtn.gameObject.SetActive(bindPlayer.pid != 0 && bindPlayer.playerConfig.CanPlay && (!bindPlayer.isAI || humanCount < 2));
         aiSwitchBtn.GetComponentInChildren<TMP_Text>().text = bindPlayer.isAI ? "AI模式" : "玩家模式";
+        // 非英雄页签重新绑定玩家时，保持布阵图/自动/AI 切换隐藏
+        if (!heroTabActive)
+            SetFieldChromeActive(false);
 
         RefreshWishButtons();
     }
@@ -218,51 +229,24 @@ public class BagControl : MonoBehaviour, IPanelEvent
         }
     }
 
-    // 场外科技树入口按钮：克隆“关闭”按钮放到其左侧，点击打开科技树面板
-    private void CreateStudentButton()
+    // 世界页签入口：直接绑定 prefab 里的 WorldBtn
+    private void BindWorldTab()
     {
-        if (closeBtn == null)
+        if (worldPanel == null || worldBtn == null || worldTab == null)
         {
-            GameLog.Warn("BagControl.CreateStudentButton: closeBtn 为空，跳过科技树入口创建");
+            GameLog.Warn("BagControl.BindWorldTab: 世界页签 prefab 引用缺失，跳过绑定");
             return;
         }
 
-        var srcRt = closeBtn.GetComponent<RectTransform>();
-        if (srcRt == null)
-        {
-            GameLog.Warn("BagControl.CreateStudentButton: closeBtn 缺少 RectTransform，跳过科技树入口创建");
-            return;
-        }
-
-        var go = Instantiate((buyExpBtn != null ? buyExpBtn : closeBtn).gameObject, closeBtn.transform.parent);
-        go.name = "StudentBtn";
-
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = srcRt.anchorMin;
-        rt.anchorMax = srcRt.anchorMax;
-        rt.pivot = srcRt.pivot;
-        rt.sizeDelta = srcRt.sizeDelta;
-        rt.anchoredPosition = srcRt.anchoredPosition + new Vector2(-(srcRt.sizeDelta.x + 20f), 0f);
-
-        var label = go.GetComponentInChildren<TMP_Text>();
-        if (label != null)
-            label.text = "场外";
-
-        var btn = go.GetComponent<Button>();
-        if (btn == null)
-        {
-            GameLog.Warn("BagControl.CreateStudentButton: 克隆按钮缺少 Button 组件，跳过绑定");
-            return;
-        }
-        btn.onClick.RemoveAllListeners();
-        btn.onClick.AddListener(() =>
+        worldBtn.onClick.RemoveAllListeners();
+        worldBtn.onClick.AddListener(() =>
         {
             if (bindPlayer == null)
             {
-                GameLog.Warn("BagControl.CreateStudentButton: 未绑定玩家，无法打开场外");
+                GameLog.Warn("BagControl.BindWorldTab: 未绑定玩家，无法打开世界");
                 return;
             }
-            PanelManager.Instance.ShowStudent();
+            SwitchBagWorld();
         });
     }
 
@@ -348,10 +332,90 @@ public class BagControl : MonoBehaviour, IPanelEvent
             bagHeroRegion.SetActive(showHero);
         if (bagSoldierRegion != null)
             bagSoldierRegion.SetActive(!showHero);
+        if (bagItemRegion != null)
+            bagItemRegion.SetActive(itemRegionWasActive);
+        if (worldPanel != null && worldPanel.activeSelf && worldTab != null)
+            worldTab.OnHide();
+        if (worldPanel != null)
+            worldPanel.SetActive(false);
+        SetSharedBagUiActive(true);
+        // 布阵图/自动布阵/AI 切换只在英雄页签显示
+        heroTabActive = showHero;
+        SetFieldChromeActive(showHero);
 
         // 选中的页签用金色高亮，未选中的置灰
         SetTabButtonColor(bagHeroBtn, showHero);
         SetTabButtonColor(bagSoldierBtn, !showHero);
+        SetTabButtonColor(worldBtn, false);
+    }
+
+    // 星图/答题关闭后刷新世界页签数据
+    public void RefreshWorldTab()
+    {
+        if (worldPanel != null && worldPanel.activeSelf && worldTab != null)
+            worldTab.OnShow();
+    }
+
+    // 世界页签：隐藏英雄/士兵区，显示运行时创建的 PanelWorld
+    private void SwitchBagWorld()
+    {
+        if (bagHeroRegion != null)
+            bagHeroRegion.SetActive(false);
+        if (bagSoldierRegion != null)
+            bagSoldierRegion.SetActive(false);
+        itemRegionWasActive = bagItemRegion != null && bagItemRegion.activeSelf;
+        if (bagItemRegion != null)
+            bagItemRegion.SetActive(false);
+        SetSharedBagUiActive(false);
+        // 世界页签与战略页签统一：都不显示布阵图/自动布阵/AI 切换
+        heroTabActive = false;
+        SetFieldChromeActive(false);
+        if (worldPanel != null)
+        {
+            worldPanel.SetActive(true);
+            if (worldTab != null)
+                worldTab.OnShow();
+        }
+
+        SetTabButtonColor(bagHeroBtn, false);
+        SetTabButtonColor(bagSoldierBtn, false);
+        SetTabButtonColor(worldBtn, true);
+    }
+
+    // 布阵图 + 自动布阵 + AI 切换：仅英雄页签可见，世界/战略页签统一隐藏
+    private void SetFieldChromeActive(bool active)
+    {
+        if (fieldRegion != null)
+            fieldRegion.SetActive(active);
+        if (fieldAutoBtn != null)
+            fieldAutoBtn.gameObject.SetActive(active);
+        if (aiSwitchBtn != null)
+            aiSwitchBtn.gameObject.SetActive(active);
+    }
+
+    // 世界页签下隐藏英雄/士兵共用的经验、信息、许愿等 UI
+    private void SetSharedBagUiActive(bool active)
+    {
+        if (infoText != null)
+            infoText.gameObject.SetActive(active);
+        if (expText != null)
+            expText.gameObject.SetActive(active);
+        if (expBar != null)
+            expBar.gameObject.SetActive(active);
+        if (buyExpBtn != null)
+            buyExpBtn.gameObject.SetActive(active);
+        if (sodInfoText != null)
+            sodInfoText.gameObject.SetActive(active);
+        if (sodLvupBtn != null)
+            sodLvupBtn.gameObject.SetActive(active);
+        if (loveBtn != null)
+        {
+            for (int i = 0; i < loveBtn.Length; i++)
+            {
+                if (loveBtn[i] != null)
+                    loveBtn[i].gameObject.SetActive(active);
+            }
+        }
     }
 
     private void SetTabButtonColor(Button button, bool selected)

@@ -416,6 +416,17 @@ public static class StudentManager
                 if (!string.IsNullOrEmpty(json))
                     data = JsonUtility.FromJson<StudentSaveData>(json);
             }
+
+            // 新档存在但损坏/为空时，回退旧档，避免丢数据
+            if (data == null && readPath != LegacySavePath && File.Exists(LegacySavePath))
+            {
+                string legacyJson = File.ReadAllText(LegacySavePath);
+                if (!string.IsNullOrEmpty(legacyJson))
+                {
+                    data = JsonUtility.FromJson<StudentSaveData>(legacyJson);
+                    migrated = data != null;
+                }
+            }
         }
         catch (Exception e)
         {

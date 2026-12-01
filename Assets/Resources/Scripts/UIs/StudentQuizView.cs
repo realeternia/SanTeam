@@ -295,6 +295,13 @@ public class StudentQuizView : MonoBehaviour
         }
     }
 
+    /// <summary>关闭当前考试覆盖层（如果存在）。</summary>
+    public static void Close()
+    {
+        if (instance != null)
+            instance.CloseSelf();
+    }
+
     private void CloseSelf()
     {
         onClosed?.Invoke();
