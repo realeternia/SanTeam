@@ -1,20 +1,14 @@
-using System;
 using System.Text;
-using CommonConfig;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 背包“世界”页签：科技点/等级/最近战绩，提供科技树、答题、道具加成入口。
+/// 背包“世界”页签：科技点/等级/最近战绩，提供科技树、答题入口。
 /// 静态布局已烘焙在 BagPanel.prefab 的 PanelWorld 下。
 /// </summary>
 public class StudentWorldTabControl : MonoBehaviour
 {
-    private static Sprite whiteSprite;
-
-    private PlayerInfo player;
-    private GameObject bonusOverlay;
     private bool buttonsBound;
 
     [SerializeField] private TMP_Text textTemplate;
@@ -24,22 +18,15 @@ public class StudentWorldTabControl : MonoBehaviour
     [SerializeField] private TMP_Text recentText;
     [SerializeField] private Button starMapBtn;
     [SerializeField] private Button quizBtn;
-    [SerializeField] private Button bonusBtn;
 
     public void OnShow()
     {
-        player = GameManager.Instance != null ? GameManager.Instance.GetPlayer(0) : null;
         BindButtons();
         RefreshInfo();
     }
 
     public void OnHide()
     {
-        if (bonusOverlay != null)
-        {
-            Destroy(bonusOverlay);
-            bonusOverlay = null;
-        }
         // 关闭世界页签时清掉未关闭的考试覆盖层
         var quizzes = GetComponentsInChildren<StudentQuizView>(true);
         for (int i = 0; i < quizzes.Length; i++)
@@ -62,7 +49,6 @@ public class StudentWorldTabControl : MonoBehaviour
                 label.text = "科技树";
         }
         if (quizBtn != null) quizBtn.onClick.AddListener(OpenQuiz);
-        if (bonusBtn != null) bonusBtn.onClick.AddListener(ToggleBonusList);
     }
 
     private void OpenStarMap()
@@ -79,7 +65,7 @@ public class StudentWorldTabControl : MonoBehaviour
             StudentQuizView.Show(GetOverlayParent(), textTemplate, RefreshInfo);
     }
 
-    // 答题/道具加成挂到全屏根节点，避免被 860x620 的页签裁掉
+    // 答题覆盖层挂到全屏根节点，避免被 860x620 的页签裁掉
     private Transform GetOverlayParent()
     {
         if (PanelManager.Instance != null)
@@ -116,184 +102,5 @@ public class StudentWorldTabControl : MonoBehaviour
             sb.Append("\n第").Append(r.Rank).Append("名    ").Append(r.Date);
         }
         return sb.ToString();
-    }
-
-    // ---------------- 道具加成（科技树获得） ----------------
-
-    private void ToggleBonusList()
-    {
-        if (bonusOverlay != null)
-        {
-            Destroy(bonusOverlay);
-            bonusOverlay = null;
-            return;
-        }
-
-        bonusOverlay = new GameObject("BonusOverlay", typeof(RectTransform), typeof(Image));
-        bonusOverlay.transform.SetParent(GetOverlayParent(), false);
-        var rt = bonusOverlay.GetComponent<RectTransform>();
-        rt.anchorMin = Vector2.zero;
-        rt.anchorMax = Vector2.one;
-        rt.offsetMin = Vector2.zero;
-        rt.offsetMax = Vector2.zero;
-        rt.SetAsLastSibling();
-        var bg = bonusOverlay.GetComponent<Image>();
-        bg.color = new Color(0f, 0f, 0f, 0.78f);
-        bg.raycastTarget = true;
-
-        var panel = new GameObject("BonusPanel", typeof(RectTransform), typeof(Image));
-        panel.transform.SetParent(bonusOverlay.transform, false);
-        var pRt = panel.GetComponent<RectTransform>();
-        pRt.anchorMin = pRt.anchorMax = new Vector2(0.5f, 0.5f);
-        pRt.pivot = new Vector2(0.5f, 0.5f);
-        pRt.sizeDelta = new Vector2(900f, 600f);
-        pRt.anchoredPosition = Vector2.zero;
-        panel.GetComponent<Image>().color = SysColor.Theme.CellNormal;
-
-        var title = MakeText(panel.transform, "Title", "科技树获得的道具加成", 26, Color.white, TextAlignmentOptions.Center);
-        Place(title.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -24), new Vector2(840, 44));
-
-        var content = MakeText(panel.transform, "Content", BuildBonusText(), 21, Color.white, TextAlignmentOptions.TopLeft);
-        Place(content.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(40, -90), new Vector2(820, 420));
-
-        var close = MakeButton(panel.transform, "BonusClose", "关闭", new Vector2(220, 60), new Vector2(0, 24),
-            new Vector2(0.5f, 0), SysColor.Tech.DevelopmentColor, () =>
-            {
-                Destroy(bonusOverlay);
-                bonusOverlay = null;
-            }, 24);
-        close.transform.SetAsLastSibling();
-    }
-
-    private string BuildBonusText()
-    {
-        var sb = new StringBuilder();
-        bool any = false;
-        foreach (var cfg in StudentTalentConfig.ConfigList)
-        {
-            if (cfg == null || cfg.Shape != 2 || !StudentManager.IsUnlocked(cfg.Id))
-                continue;
-            any = true;
-            string itemName = ItemConfig.HasConfig(cfg.ItemId) ? ItemConfig.GetConfig(cfg.ItemId).Name : cfg.Name;
-            sb.Append("· ").Append(cfg.Name).Append(" → ").Append(itemName);
-            if (player != null && StudentManager.IsEquipClaimed(player, cfg.Id))
-                sb.Append("（本局已领取）");
-            sb.Append("\n   ").Append(cfg.Des).Append("\n\n");
-        }
-        if (!any)
-            return "尚未点亮任何装备图纸。\n\n去“科技树”里点亮方形节点后，即可在局内领取对应装备。";
-        return sb.ToString();
-    }
-
-    // ---------------- 通用构建工具（道具加成覆盖层使用） ----------------
-
-    private TMP_Text MakeText(Transform parent, string name, string text, int fontSize, Color color, TextAlignmentOptions align)
-    {
-        TMP_Text t;
-        if (textTemplate != null)
-        {
-            var go = Instantiate(textTemplate.gameObject, parent);
-            go.name = name;
-            go.SetActive(true);
-            t = go.GetComponent<TMP_Text>();
-            var fit = go.GetComponent<ContentSizeFitter>();
-            if (fit != null)
-            {
-                if (Application.isPlaying)
-                    Destroy(fit);
-                else
-                    DestroyImmediate(fit);
-            }
-        }
-        else
-        {
-            var go = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
-            go.transform.SetParent(parent, false);
-            t = go.GetComponent<TMP_Text>();
-        }
-        if (t == null)
-        {
-            GameLog.Error("StudentWorldTabControl.MakeText: 文本模板缺少 TMP_Text");
-            return null;
-        }
-        t.rectTransform.localScale = Vector3.one;
-        t.rectTransform.localRotation = Quaternion.identity;
-        t.text = text;
-        t.fontSize = fontSize;
-        t.color = color;
-        t.alignment = align;
-        t.raycastTarget = false;
-        t.enableWordWrapping = true;
-        return t;
-    }
-
-    private Button MakeButton(Transform parent, string name, string label, Vector2 size, Vector2 pos, Vector2 anchor,
-        Color color, Action onClick, int fontSize)
-    {
-        var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
-        go.transform.SetParent(parent, false);
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = anchor;
-        rt.pivot = anchor;
-        rt.sizeDelta = size;
-        rt.anchoredPosition = pos;
-
-        var img = go.GetComponent<Image>();
-        img.sprite = GetWhiteSprite();
-        img.color = color;
-        img.raycastTarget = true;
-
-        var btn = go.GetComponent<Button>();
-        btn.targetGraphic = img;
-        btn.onClick.AddListener(() =>
-        {
-            if (GameManager.Instance != null)
-                GameManager.Instance.PlaySound("Sounds/click");
-            onClick?.Invoke();
-        });
-
-        var text = MakeText(go.transform, "Label", label, fontSize, Color.white, TextAlignmentOptions.Center);
-        if (text != null)
-        {
-            var trt = text.rectTransform;
-            trt.anchorMin = Vector2.zero;
-            trt.anchorMax = Vector2.one;
-            trt.offsetMin = Vector2.zero;
-            trt.offsetMax = Vector2.zero;
-        }
-        return btn;
-    }
-
-    private static void Place(RectTransform rt, Vector2 anchor, Vector2 pivot, Vector2 pos, Vector2 size)
-    {
-        if (rt == null)
-            return;
-        rt.anchorMin = anchor;
-        rt.anchorMax = anchor;
-        rt.pivot = pivot;
-        rt.anchoredPosition = pos;
-        rt.sizeDelta = size;
-    }
-
-    private static Sprite GetWhiteSprite()
-    {
-#if UNITY_EDITOR
-        if (!Application.isPlaying)
-        {
-            var builtin = UnityEditor.AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
-            if (builtin != null)
-                return builtin;
-        }
-#endif
-        if (whiteSprite != null)
-            return whiteSprite;
-        var tex = new Texture2D(4, 4, TextureFormat.RGBA32, false);
-        var pixels = new Color32[16];
-        for (int i = 0; i < pixels.Length; i++)
-            pixels[i] = new Color32(255, 255, 255, 255);
-        tex.SetPixels32(pixels);
-        tex.Apply();
-        whiteSprite = Sprite.Create(tex, new Rect(0, 0, 4, 4), new Vector2(0.5f, 0.5f), 100f);
-        return whiteSprite;
     }
 }
