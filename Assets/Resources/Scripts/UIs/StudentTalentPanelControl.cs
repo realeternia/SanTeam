@@ -36,7 +36,6 @@ public class StudentTalentPanelControl : MonoBehaviour
     [SerializeField] private Image actionImg;
     [SerializeField] private TMP_Text actionLabel;
     [SerializeField] private Button closeBtn;
-    [SerializeField] private Button quizBtn;
     [SerializeField] private Button zoomInBtn;
     [SerializeField] private Button zoomOutBtn;
     private bool buttonsBound;
@@ -61,8 +60,6 @@ public class StudentTalentPanelControl : MonoBehaviour
         MoveTechInfoUnderTitle();
         ExpandGraph();
         OverlayHeaderOnGraph();
-        if (quizBtn != null)
-            quizBtn.gameObject.SetActive(false);
         RefreshAll();
         HideDetail();
     }
@@ -85,7 +82,6 @@ public class StudentTalentPanelControl : MonoBehaviour
             return;
         buttonsBound = true;
         if (closeBtn != null) closeBtn.onClick.AddListener(Close);
-        if (quizBtn != null) quizBtn.onClick.AddListener(OpenQuiz);
         if (zoomInBtn != null) zoomInBtn.onClick.AddListener(() => ChangeZoom(0.15f));
         if (zoomOutBtn != null) zoomOutBtn.onClick.AddListener(() => ChangeZoom(-0.15f));
         if (actionBtn != null) actionBtn.onClick.AddListener(OnActionClick);
@@ -102,14 +98,6 @@ public class StudentTalentPanelControl : MonoBehaviour
         var label = btn.GetComponentInChildren<TMP_Text>();
         if (label != null)
             label.text = text;
-    }
-
-    private void OpenQuiz()
-    {
-        if (PanelManager.Instance != null)
-            PanelManager.Instance.ShowStudentQuiz(textTemplate, RefreshTop);
-        else
-            StudentQuizView.Show(transform, textTemplate, RefreshTop);
     }
 
     private void ChangeZoom(float delta)
@@ -377,7 +365,7 @@ public class StudentTalentPanelControl : MonoBehaviour
         var rt = techInfoText.rectTransform;
         rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
         rt.pivot = new Vector2(0f, 1f);
-        rt.anchoredPosition = new Vector2(40f, -82f);
+        rt.anchoredPosition = new Vector2(40f, -168f);
         rt.sizeDelta = new Vector2(500f, 40f);
         techInfoText.alignment = TextAlignmentOptions.Left;
     }
@@ -387,7 +375,7 @@ public class StudentTalentPanelControl : MonoBehaviour
     {
         if (scroll == null)
             return;
-        var graphRt = scroll.transform.parent as RectTransform;
+        var graphRt = scroll.transform as RectTransform;
         if (graphRt == null)
             return;
         graphRt.offsetMin = new Vector2(10f, 10f);
@@ -442,7 +430,7 @@ public class StudentTalentPanelControl : MonoBehaviour
         {
             x = Mathf.Clamp(x, parentRt.rect.xMin + 16f, parentRt.rect.xMax - w - 16f);
             float minY = parentRt.rect.yMin + h * 0.5f + 16f;
-            float maxY = parentRt.rect.yMax - 130f - h * 0.5f - 16f;
+            float maxY = parentRt.rect.yMax - 214f - h * 0.5f - 16f;
             if (maxY < minY)
                 maxY = minY;
             y = Mathf.Clamp(y, minY, maxY);
@@ -451,6 +439,8 @@ public class StudentTalentPanelControl : MonoBehaviour
         detailPanelRt.anchoredPosition = new Vector2(x, y);
         detailPanelObj.SetActive(true);
         detailPanelObj.transform.SetAsLastSibling();
+        // 顶部标题/缩放/关闭按钮始终压在 tips 与遮罩之上，保证可点击
+        OverlayHeaderOnGraph();
     }
 
     private void CreateDetailBlocker()
@@ -463,7 +453,7 @@ public class StudentTalentPanelControl : MonoBehaviour
         rt.anchorMin = Vector2.zero;
         rt.anchorMax = Vector2.one;
         rt.offsetMin = Vector2.zero;
-        rt.offsetMax = new Vector2(0f, -80f);
+        rt.offsetMax = new Vector2(0f, -208f);
         var img = detailBlocker.GetComponent<Image>();
         img.color = new Color(0f, 0f, 0f, 0.001f);
         img.raycastTarget = true;

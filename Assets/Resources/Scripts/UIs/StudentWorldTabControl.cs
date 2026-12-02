@@ -11,7 +11,6 @@ public class StudentWorldTabControl : MonoBehaviour
 {
     private bool buttonsBound;
 
-    [SerializeField] private TMP_Text textTemplate;
     [SerializeField] private TMP_Text techPointsText;
     [SerializeField] private TMP_Text techLevelText;
     [SerializeField] private TMP_Text totalText;
@@ -60,9 +59,9 @@ public class StudentWorldTabControl : MonoBehaviour
     private void OpenQuiz()
     {
         if (PanelManager.Instance != null)
-            PanelManager.Instance.ShowStudentQuiz(textTemplate, RefreshInfo);
+            PanelManager.Instance.ShowStudentQuiz(RefreshInfo);
         else
-            StudentQuizView.Show(GetOverlayParent(), textTemplate, RefreshInfo);
+            StudentQuizView.Show(GetOverlayParent(), RefreshInfo);
     }
 
     // 答题覆盖层挂到全屏根节点，避免被 860x620 的页签裁掉

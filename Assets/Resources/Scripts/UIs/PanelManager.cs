@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using TMPro;
 using UnityEngine;
 
 public class PanelManager : MonoBehaviour
@@ -200,11 +199,11 @@ public class PanelManager : MonoBehaviour
         }
     }
 
-    /// <summary>统一在 PanelManager 下打开全屏答题覆盖层，避免被页签裁切或复用旧实例。</summary>
-    public void ShowStudentQuiz(TMP_Text template, Action onClosed)
+    /// <summary>统一在 PanelManager 下打开全屏答题面板，避免被页签裁切或复用旧实例。</summary>
+    public void ShowStudentQuiz(Action onClosed)
     {
         StudentQuizView.Close();
-        StudentQuizView.Show(transform, template, onClosed);
+        StudentQuizView.Show(transform, onClosed);
     }
 
     public void ShowRank()
