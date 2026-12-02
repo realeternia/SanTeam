@@ -135,7 +135,7 @@ namespace TechAdjustTool
             lblTips.Padding = new Padding(0, 0, 16, 0);
             lblTips.Font = Theme.Small;
             lblTips.ForeColor = Theme.Faint;
-            lblTips.Text = "滚轮缩放 · 拖动空白平移 · 双击空白适应 · 拖动节点吸附格子（目标格有节点则交换）";
+            lblTips.Text = "滚轮缩放 · 拖动空白平移 · 双击空白适应 · 节点固定不可拖动（坐标在右侧修改）";
             bottom.Controls.Add(lblTips);
 
             // ---------- 左侧节点列表 ----------

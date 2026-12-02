@@ -74,10 +74,10 @@ public static class StudentManager
             return 0;
         for (int i = 0; i < data.Talents.Count; i++)
         {
-            var state = data.Talents[i];
-            if (state == null || !StudentTalentConfig.HasConfig(state.Id))
+            int id = data.Talents[i];
+            if (!StudentTalentConfig.HasConfig(id))
                 continue;
-            total += StudentTalentConfig.GetConfig(state.Id).Cost;
+            total += StudentTalentConfig.GetConfig(id).Cost;
         }
         return total;
     }
@@ -100,7 +100,7 @@ public static class StudentManager
         EnsureLoaded();
         if (talentId == RootTalentId)
             return true;
-        return data.Find(talentId) != null;
+        return data.HasTalent(talentId);
     }
 
     /// <summary>前置天赋是否全部点亮</summary>
@@ -160,8 +160,8 @@ public static class StudentManager
             return false;
 
         data.TechPoints -= cfg.Cost;
-        if (data.Find(cfg.Id) == null)
-            data.Talents.Add(new StudentTalentState(cfg.Id));
+        if (!data.HasTalent(cfg.Id))
+            data.Talents.Add(cfg.Id);
         Save();
         GameLog.Debug(string.Format("场外天赋学会：{0}(id={1})", cfg.Name, cfg.Id));
         return true;
@@ -431,7 +431,7 @@ public static class StudentManager
         if (data == null)
             data = new StudentSaveData();
         if (data.Talents == null)
-            data.Talents = new List<StudentTalentState>();
+            data.Talents = new List<int>();
         if (data.RecentRuns == null)
             data.RecentRuns = new List<StudentRunRecord>();
         if (data.LastQuizDate == null)

@@ -1,20 +1,6 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>场外系统·单个已学会的科技树节点（仅记录 Id，出现即视为已学会）</summary>
-[System.Serializable]
-public class StudentTalentState
-{
-    public int Id;
-
-    public StudentTalentState() { }
-
-    public StudentTalentState(int id)
-    {
-        Id = id;
-    }
-}
-
 /// <summary>场外系统·单局结算记录（名次 + 时间），用于场外首页的“最近战绩”</summary>
 [System.Serializable]
 public class StudentRunRecord
@@ -34,22 +20,15 @@ public class StudentSaveData
     public int TechPoints;
     /// <summary>累计获得的科技点（用于统计/科技等级）</summary>
     public int TotalTechPointsEarned;
-    /// <summary>已学会的天赋节点（出现即视为已学会）</summary>
-    public List<StudentTalentState> Talents = new List<StudentTalentState>();
+    /// <summary>已学会的天赋节点 Id（出现即视为已学会）</summary>
+    public List<int> Talents = new List<int>();
     /// <summary>每日答题最近一次作答日期（yyyyMMdd；空=未作答）</summary>
     public string LastQuizDate = "";
     /// <summary>最近战绩（最新在前，最多保留 RecentRunLimit 条）</summary>
     public List<StudentRunRecord> RecentRuns = new List<StudentRunRecord>();
 
-    public StudentTalentState Find(int id)
+    public bool HasTalent(int id)
     {
-        if (Talents == null)
-            return null;
-        for (int i = 0; i < Talents.Count; i++)
-        {
-            if (Talents[i] != null && Talents[i].Id == id)
-                return Talents[i];
-        }
-        return null;
+        return Talents != null && Talents.Contains(id);
     }
 }

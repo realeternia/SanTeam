@@ -152,7 +152,7 @@ namespace TechAdjustTool
             hint.Font = Theme.Small;
             hint.ForeColor = Theme.Faint;
             hint.Text = "提示：六方向按钮直接切换相邻格的前后关系与箭头朝向；"
-                + "在画布拖动节点可改坐标（相邻关系按新位置重新计算）。"
+                + "节点在画布上固定不可拖动，坐标请直接修改下方布局 X/Y。"
                 + "非相邻关系可在画布右键连线删除。";
             Controls.Add(hint);
 
@@ -178,7 +178,7 @@ namespace TechAdjustTool
             ReloadFromNode();
         }
 
-        /// <summary>用节点当前数据刷新所有控件（拖动节点后同步坐标）。</summary>
+        /// <summary>用节点当前数据刷新所有控件。</summary>
         public void ReloadFromNode()
         {
             loading = true;
@@ -222,7 +222,7 @@ namespace TechAdjustTool
             }
         }
 
-        /// <summary>拖动节点时只同步坐标控件，避免打断其它输入框。</summary>
+        /// <summary>只同步坐标控件，避免打断其它输入框。</summary>
         public void RefreshPosition()
         {
             if (node == null)

@@ -8,7 +8,7 @@ namespace TechAdjustTool
 {
     /// <summary>
     /// 科技树画布：按 PosX/PosY 绘制节点与前置连线（箭头指向被解锁节点）。
-    /// 左键拖动节点改坐标、拖动空白平移、滚轮缩放；连线模式下点起点再点终点建立前后关系。
+    /// 节点位置固定不可拖动（坐标在右侧属性面板修改）；拖动空白平移、滚轮缩放；连线模式下点起点再点终点建立前后关系。
     /// </summary>
     public sealed class TechGraphView : Control
     {
@@ -39,13 +39,8 @@ namespace TechAdjustTool
         private TechNode linkSource;
         private bool linkMode;
 
-        private TechNode dragNode;
-        private bool dragMoved;
-        private int dragStartX;
-        private int dragStartY;
         private bool panning;
         private Point lastMouse;
-        private Point mouseDown;
 
         public event Action<TechNode> NodeSelected;
         public event Action<TechNode> NodeDataChanged;
@@ -412,21 +407,14 @@ namespace TechAdjustTool
                 return;
             }
 
-            // 连线模式下也允许拖动：按下并移动 = 移动节点，原地点按 = 建立前后关系（在 MouseUp 判定）。
+            // 节点禁止拖动：只做选中；连线模式下点按节点直接建立前后关系。
             selected = node;
             viewInitialized = true;
             Invalidate();
             if (NodeSelected != null)
                 NodeSelected(node);
-
-            dragNode = node;
-            dragMoved = false;
-            dragStartX = node.PosX;
-            dragStartY = node.PosY;
-            lastMouse = e.Location;
-            mouseDown = e.Location;
-            Cursor = Cursors.SizeAll;
-            Capture = true;
+            if (linkMode)
+                HandleLinkClick(node);
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -435,74 +423,20 @@ namespace TechAdjustTool
             if (store == null)
                 return;
 
-            if (panning)
-            {
-                float dx = e.X - lastMouse.X;
-                float dy = e.Y - lastMouse.Y;
-                camX -= dx / zoom;
-                camY -= dy / zoom;
-                lastMouse = e.Location;
-                Invalidate();
-                return;
-            }
-
-            if (dragNode == null)
+            if (!panning)
                 return;
 
-            if (!dragMoved &&
-                (Math.Abs(e.X - mouseDown.X) > 3 || Math.Abs(e.Y - mouseDown.Y) > 3))
-                dragMoved = true;
-
-            if (!dragMoved)
-                return;
-
-            PointF prev = S2W(lastMouse);
-            PointF cur = S2W(e.Location);
-            dragNode.PosX = (int)Math.Round(dragNode.PosX + (cur.X - prev.X));
-            dragNode.PosY = (int)Math.Round(dragNode.PosY + (cur.Y - prev.Y));
-            store.MarkDirty(dragNode.Id);
+            float dx = e.X - lastMouse.X;
+            float dy = e.Y - lastMouse.Y;
+            camX -= dx / zoom;
+            camY -= dy / zoom;
             lastMouse = e.Location;
             Invalidate();
-            if (NodeDataChanged != null)
-                NodeDataChanged(dragNode);
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            if (dragNode != null)
-            {
-                TechNode dragged = dragNode;
-                if (!dragMoved)
-                {
-                    if (linkMode)
-                        HandleLinkClick(dragged);
-                }
-                else
-                {
-                    SnapToGrid(dragged);
-                    if (dragged.PosX != dragStartX || dragged.PosY != dragStartY)
-                    {
-                        // 目标格已有节点时，两者交换位置，避免重叠并保持格子布局完整。
-                        TechNode occupant = FindNodeAt(dragged.PosX, dragged.PosY, dragged.Id);
-                        if (occupant != null)
-                        {
-                            occupant.PosX = dragStartX;
-                            occupant.PosY = dragStartY;
-                            store.MarkDirty(occupant.Id);
-                        }
-                        store.MarkDirty(dragged.Id);
-                        if (NodeDataChanged != null)
-                            NodeDataChanged(dragged);
-                    }
-                    else
-                    {
-                        Invalidate();
-                    }
-                }
-            }
-            dragNode = null;
-            dragMoved = false;
             panning = false;
             Capture = false;
             Cursor = Cursors.Default;
@@ -513,9 +447,6 @@ namespace TechAdjustTool
             base.OnMouseCaptureChanged(e);
             if (Capture)
                 return;
-            // 捕获被其它控件抢走时结束拖动，避免松开鼠标后节点继续跟随。
-            dragNode = null;
-            dragMoved = false;
             panning = false;
             Cursor = Cursors.Default;
         }
@@ -760,35 +691,6 @@ namespace TechAdjustTool
             float dx = p.X - q.X;
             float dy = p.Y - q.Y;
             return (float)Math.Sqrt(dx * dx + dy * dy);
-        }
-
-        /// <summary>拖拽结束后吸附到科技树交错网格（行距 180、列距 220、奇偶行错位 110）。</summary>
-        private TechNode FindNodeAt(int x, int y, int excludeId)
-        {
-            if (store == null)
-                return null;
-            foreach (TechNode node in store.Nodes)
-            {
-                if (node.Id != excludeId && node.PosX == x && node.PosY == y)
-                    return node;
-            }
-            return null;
-        }
-
-        private static void SnapToGrid(TechNode node)
-        {
-            const int originY = 200;
-            const int stepY = 180;
-            const int stepX = 220;
-            const int evenX = 200;
-            const int oddX = 310;
-
-            int row = (int)Math.Round((node.PosY - originY) / (double)stepY);
-            node.PosY = originY + row * stepY;
-            int parity = ((row % 2) + 2) % 2;
-            int baseX = parity == 0 ? evenX : oddX;
-            int col = (int)Math.Round((node.PosX - baseX) / (double)stepX);
-            node.PosX = baseX + col * stepX;
         }
 
         private void Report(string message)
