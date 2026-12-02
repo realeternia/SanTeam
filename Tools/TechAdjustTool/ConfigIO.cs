@@ -60,7 +60,7 @@ namespace TechAdjustTool
             foreach (Match m in IterRows(text))
             {
                 List<string> args = SplitArgs(m.Groups[1].Value);
-                if (args.Count < 15)
+                if (args.Count < 14)
                     continue;
 
                 var node = new TechNode();
@@ -71,15 +71,14 @@ namespace TechAdjustTool
                 node.Shape = ParseInt(args[3]);
                 node.Category = Unquote(args[4]);
                 node.Cost = ParseInt(args[5]);
-                node.MaxLevel = ParseInt(args[6]);
-                node.EffectAttr = Unquote(args[7]);
-                node.TargetType = ParseInt(args[8]);
-                node.TargetValue = Unquote(args[9]);
-                node.ValuePerLevel = ParseInt(args[10]);
-                node.ItemId = ParseInt(args[11]);
-                node.Prerequisites = Unquote(args[12]);
-                node.PosX = ParseInt(args[13]);
-                node.PosY = ParseInt(args[14]);
+                node.EffectAttr = Unquote(args[6]);
+                node.TargetType = ParseInt(args[7]);
+                node.TargetValue = Unquote(args[8]);
+                node.Value = ParseInt(args[9]);
+                node.ItemId = ParseInt(args[10]);
+                node.Prerequisites = Unquote(args[11]);
+                node.PosX = ParseInt(args[12]);
+                node.PosY = ParseInt(args[13]);
 
                 if (store.ById.ContainsKey(node.Id))
                     continue;
@@ -203,10 +202,10 @@ namespace TechAdjustTool
                     errors.Add(string.Format("Id {0} 形状必须为 1（圆形）或 2（方形）", node.Id));
                 if (Array.IndexOf(Categories, node.Category) < 0)
                     errors.Add(string.Format("Id {0} 分支非法：{1}（可选 Battle/Development/Institution/Engineering）", node.Id, node.Category));
-                if (node.MaxLevel < 1)
-                    errors.Add(string.Format("Id {0} 最高等级必须 ≥ 1", node.Id));
                 if (node.TargetType != 0 && node.TargetType != 1)
                     errors.Add(string.Format("Id {0} 作用对象必须为 0 或 1", node.Id));
+                if (node.Value < 0)
+                    errors.Add(string.Format("Id {0} 学会后数值不能为负数", node.Id));
             }
 
             foreach (TechNode node in store.Nodes)
@@ -312,7 +311,7 @@ namespace TechAdjustTool
                     return m.Value;
 
                 List<string> args = SplitArgs(m.Groups[1].Value);
-                if (args.Count < 15)
+                if (args.Count < 14)
                     return m.Value;
 
                 int id = ParseInt(args[0]);
@@ -330,9 +329,9 @@ namespace TechAdjustTool
         private static string FormatRow(TechNode n)
         {
             return string.Format(CultureInfo.InvariantCulture,
-                "config[{0}] = new StudentTalentConfig({0}, \"{1}\", \"{2}\", {3}, \"{4}\", {5}, {6}, \"{7}\", {8}, \"{9}\", {10}, {11}, \"{12}\", {13}, {14});",
-                n.Id, Escape(n.Name), Escape(n.Des), n.Shape, Escape(n.Category), n.Cost, n.MaxLevel,
-                Escape(n.EffectAttr), n.TargetType, Escape(n.TargetValue), n.ValuePerLevel, n.ItemId,
+                "config[{0}] = new StudentTalentConfig({0}, \"{1}\", \"{2}\", {3}, \"{4}\", {5}, \"{6}\", {7}, \"{8}\", {9}, {10}, \"{11}\", {12}, {13});",
+                n.Id, Escape(n.Name), Escape(n.Des), n.Shape, Escape(n.Category), n.Cost,
+                Escape(n.EffectAttr), n.TargetType, Escape(n.TargetValue), n.Value, n.ItemId,
                 Escape(n.Prerequisites), n.PosX, n.PosY);
         }
 

@@ -32,13 +32,12 @@ namespace TechAdjustTool
         private readonly ComboBox cboShape;
         private readonly ComboBox cboCategory;
         private readonly NumericUpDown numCost;
-        private readonly NumericUpDown numMaxLevel;
         private readonly ComboBox cboEffectAttr;
         private readonly ComboBox cboTargetType;
         private readonly ComboBox cboTargetValue;
-        private readonly NumericUpDown numValuePerLevel;
+        private readonly NumericUpDown numValue;
         private readonly NumericUpDown numItemId;
-        private readonly TextBox txtPrereq;
+        private readonly SixWayEditor sixWay;
         private readonly NumericUpDown numPosX;
         private readonly NumericUpDown numPosY;
         private readonly Label lblDownstream;
@@ -88,14 +87,9 @@ namespace TechAdjustTool
             Place(cboCategory, y);
             y += 30;
 
-            y = AddCaption("每级消耗科技点", y);
+            y = AddCaption("学习消耗科技点（点亮一次）", y);
             numCost = MakeNum(0, 999999);
             Place(numCost, y);
-            y += 30;
-
-            y = AddCaption("最高等级（方形装备通常为 1）", y);
-            numMaxLevel = MakeNum(1, 99);
-            Place(numMaxLevel, y);
             y += 30;
 
             y = AddCaption("属性键（方形留空）", y);
@@ -116,9 +110,9 @@ namespace TechAdjustTool
             Place(cboTargetValue, y);
             y += 30;
 
-            y = AddCaption("每级数值（攻速/暴击按百分比填）", y);
-            numValuePerLevel = MakeNum(0, 999999);
-            Place(numValuePerLevel, y);
+            y = AddCaption("学会后数值（攻速/暴击按百分比填）", y);
+            numValue = MakeNum(0, 999999);
+            Place(numValue, y);
             y += 30;
 
             y = AddCaption("装备道具 Id（方形必填）", y);
@@ -126,10 +120,11 @@ namespace TechAdjustTool
             Place(numItemId, y);
             y += 30;
 
-            y = AddCaption("前置天赋 Id（逗号分隔，可留空）", y);
-            txtPrereq = MakeText();
-            Place(txtPrereq, y);
-            y += 30;
+            y = AddCaption("前后关系（六个方向）", y);
+            sixWay = new SixWayEditor();
+            sixWay.Location = new Point(14, y);
+            Controls.Add(sixWay);
+            y += 198;
 
             y = AddCaption("布局 X（UI 单位）", y);
             numPosX = MakeNum(-999999, 999999);
@@ -156,9 +151,9 @@ namespace TechAdjustTool
             hint.Size = new Size(330, 74);
             hint.Font = Theme.Small;
             hint.ForeColor = Theme.Faint;
-            hint.Text = "提示：在左侧画布拖动节点即可改坐标（连线朝向随之变化）；"
-                + "勾选顶部「连线模式」，先点前置节点再点目标节点可新增箭头；"
-                + "右键节点或连线可删除前后关系。";
+            hint.Text = "提示：六方向按钮直接切换相邻格的前后关系与箭头朝向；"
+                + "在画布拖动节点可改坐标（相邻关系按新位置重新计算）。"
+                + "非相邻关系可在画布右键连线删除。";
             Controls.Add(hint);
 
             BindEvents();
@@ -195,6 +190,7 @@ namespace TechAdjustTool
                     ClearControls();
                     lblDownstream.Text = "";
                     SetEditingEnabled(false);
+                    sixWay.SetData(store, null);
                     return;
                 }
 
@@ -208,16 +204,15 @@ namespace TechAdjustTool
                 cboCategory.SelectedItem = node.Category;
 
                 numCost.Value = Clamp(numCost, node.Cost);
-                numMaxLevel.Value = Clamp(numMaxLevel, node.MaxLevel);
 
                 cboEffectAttr.Text = node.EffectAttr;
                 cboTargetType.SelectedIndex = node.TargetType == 1 ? 1 : 0;
                 cboTargetValue.Text = node.TargetValue;
-                numValuePerLevel.Value = Clamp(numValuePerLevel, node.ValuePerLevel);
+                numValue.Value = Clamp(numValue, node.Value);
                 numItemId.Value = Clamp(numItemId, node.ItemId);
-                txtPrereq.Text = node.Prerequisites;
                 numPosX.Value = Clamp(numPosX, node.PosX);
                 numPosY.Value = Clamp(numPosY, node.PosY);
+                sixWay.SetData(store, node);
 
                 UpdateDownstream();
             }
@@ -236,6 +231,7 @@ namespace TechAdjustTool
             numPosX.Value = Clamp(numPosX, node.PosX);
             numPosY.Value = Clamp(numPosY, node.PosY);
             loading = false;
+            sixWay.SetData(store, node);
         }
 
         /// <summary>刷新“下游节点”提示。</summary>
@@ -270,15 +266,24 @@ namespace TechAdjustTool
             cboShape.SelectedIndexChanged += (s, e) => Apply(n => n.Shape = cboShape.SelectedIndex == 1 ? 2 : 1);
             cboCategory.SelectedIndexChanged += (s, e) => Apply(n => n.Category = cboCategory.SelectedItem as string ?? "");
             numCost.ValueChanged += (s, e) => Apply(n => n.Cost = (int)numCost.Value);
-            numMaxLevel.ValueChanged += (s, e) => Apply(n => n.MaxLevel = (int)numMaxLevel.Value);
             cboEffectAttr.TextChanged += (s, e) => Apply(n => n.EffectAttr = cboEffectAttr.Text);
             cboTargetType.SelectedIndexChanged += (s, e) => Apply(n => n.TargetType = cboTargetType.SelectedIndex == 1 ? 1 : 0);
             cboTargetValue.TextChanged += (s, e) => Apply(n => n.TargetValue = cboTargetValue.Text);
-            numValuePerLevel.ValueChanged += (s, e) => Apply(n => n.ValuePerLevel = (int)numValuePerLevel.Value);
+            numValue.ValueChanged += (s, e) => Apply(n => n.Value = (int)numValue.Value);
             numItemId.ValueChanged += (s, e) => Apply(n => n.ItemId = (int)numItemId.Value);
-            txtPrereq.TextChanged += (s, e) => Apply(n => n.Prerequisites = txtPrereq.Text);
             numPosX.ValueChanged += (s, e) => Apply(n => n.PosX = (int)numPosX.Value);
             numPosY.ValueChanged += (s, e) => Apply(n => n.PosY = (int)numPosY.Value);
+            sixWay.Changed += OnSixWayChanged;
+        }
+
+        private void OnSixWayChanged()
+        {
+            if (store == null || node == null)
+                return;
+            lblHeader.Text = string.Format("{0} · {1}", node.Id, node.Name);
+            UpdateDownstream();
+            if (NodeChanged != null)
+                NodeChanged();
         }
 
         private void Apply(Action<TechNode> mutate)
@@ -312,13 +317,11 @@ namespace TechAdjustTool
             cboShape.SelectedIndex = -1;
             cboCategory.SelectedIndex = -1;
             numCost.Value = numCost.Minimum;
-            numMaxLevel.Value = numMaxLevel.Minimum;
             cboEffectAttr.Text = "";
             cboTargetType.SelectedIndex = -1;
             cboTargetValue.Text = "";
-            numValuePerLevel.Value = numValuePerLevel.Minimum;
+            numValue.Value = numValue.Minimum;
             numItemId.Value = numItemId.Minimum;
-            txtPrereq.Text = "";
             numPosX.Value = Clamp(numPosX, 0);
             numPosY.Value = Clamp(numPosY, 0);
         }
@@ -330,13 +333,12 @@ namespace TechAdjustTool
             cboShape.Enabled = enabled;
             cboCategory.Enabled = enabled;
             numCost.Enabled = enabled;
-            numMaxLevel.Enabled = enabled;
             cboEffectAttr.Enabled = enabled;
             cboTargetType.Enabled = enabled;
             cboTargetValue.Enabled = enabled;
-            numValuePerLevel.Enabled = enabled;
+            numValue.Enabled = enabled;
             numItemId.Enabled = enabled;
-            txtPrereq.Enabled = enabled;
+            sixWay.Enabled = enabled;
             numPosX.Enabled = enabled;
             numPosY.Enabled = enabled;
         }

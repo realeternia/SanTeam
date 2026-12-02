@@ -14,11 +14,10 @@ namespace TechAdjustTool
         public int Shape;
         public string Category = "";
         public int Cost;
-        public int MaxLevel;
         public string EffectAttr = "";
         public int TargetType;
         public string TargetValue = "";
-        public int ValuePerLevel;
+        public int Value;
         public int ItemId;
         public string Prerequisites = "";
         public int PosX;

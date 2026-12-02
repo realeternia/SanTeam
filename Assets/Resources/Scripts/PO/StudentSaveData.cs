@@ -1,19 +1,17 @@
 using System;
 using System.Collections.Generic;
 
-/// <summary>场外系统·单个天赋节点的已解锁状态（科技树节点Id + 当前等级）</summary>
+/// <summary>场外系统·单个已学会的科技树节点（仅记录 Id，出现即视为已学会）</summary>
 [System.Serializable]
 public class StudentTalentState
 {
     public int Id;
-    public int Level;
 
     public StudentTalentState() { }
 
-    public StudentTalentState(int id, int level)
+    public StudentTalentState(int id)
     {
         Id = id;
-        Level = level;
     }
 }
 
@@ -36,7 +34,7 @@ public class StudentSaveData
     public int TechPoints;
     /// <summary>累计获得的科技点（用于统计/科技等级）</summary>
     public int TotalTechPointsEarned;
-    /// <summary>已点亮的天赋节点（Id + 等级）</summary>
+    /// <summary>已学会的天赋节点（出现即视为已学会）</summary>
     public List<StudentTalentState> Talents = new List<StudentTalentState>();
     /// <summary>每日答题最近一次作答日期（yyyyMMdd；空=未作答）</summary>
     public string LastQuizDate = "";

@@ -287,11 +287,16 @@ public class StudentTalentPanelControl : MonoBehaviour
             SelectNode(id);
         });
 
-        // 节点中央：圆形显示等级，方形显示“图纸”
-        int lv = Mathf.Min(StudentManager.GetLevel(cfg.Id), cfg.MaxLevel);
-        string center = cfg.Shape == 2 ? "图纸" : string.Format("{0}/{1}", lv, cfg.MaxLevel);
-        var lvText = MakeText(node.transform, "Level", center, cfg.Shape == 2 ? 20 : 26, Color.white, TextAlignmentOptions.Center);
-        Place(lvText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(NodeWidth - 12f, NodeHeight - 26f));
+        // 节点中央：起点 / 已学 / 未学；方形装备显示“图纸”
+        string center;
+        if (cfg.Id == StudentManager.RootTalentId)
+            center = "起点";
+        else if (cfg.Shape == 2)
+            center = "图纸";
+        else
+            center = unlocked ? "已学" : "未学";
+        var stateText = MakeText(node.transform, "State", center, cfg.Shape == 2 ? 20 : 24, Color.white, TextAlignmentOptions.Center);
+        Place(stateText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(NodeWidth - 12f, NodeHeight - 26f));
 
         // 节点下方名称
         Color nameColor = unlocked ? Color.white : SysColor.Theme.DisabledTextColor;
@@ -480,20 +485,24 @@ public class StudentTalentPanelControl : MonoBehaviour
         {
             detailNameText.text = "点击节点查看详情";
             detailCostText.text = "";
-            detailDescText.text = "圆形节点为永久属性天赋（全部生效）；方形节点为装备图纸，点亮后可带入装备（每局最多3件）。";
+            detailDescText.text = "圆形节点为永久属性天赋（学会后永久生效）；方形节点为装备图纸，解锁后可带入装备（每局最多3件）。";
             SetAction("", false, SysColor.UI.BtnClickedGray);
             return;
         }
 
         var cfg = StudentTalentConfig.GetConfig(selectedId);
-        int lv = Mathf.Min(StudentManager.GetLevel(cfg.Id), cfg.MaxLevel);
-        bool unlocked = lv > 0;
+        bool isRoot = cfg.Id == StudentManager.RootTalentId;
+        bool unlocked = StudentManager.IsUnlocked(cfg.Id);
 
-        detailNameText.text = cfg.Name + (cfg.Shape == 2 ? "" : string.Format("（Lv{0}/{1}）", lv, cfg.MaxLevel));
-        detailCostText.text = unlocked ? "已点亮" : string.Format("消耗 {0} 科技点/级", cfg.Cost);
+        detailNameText.text = cfg.Name + (isRoot ? "（起点）" : unlocked ? "（已学会）" : "");
+        detailCostText.text = isRoot ? "无需学习" : unlocked ? "已学会" : string.Format("消耗 {0} 科技点", cfg.Cost);
         detailDescText.text = cfg.Des + BuildPrereqText(cfg);
 
-        if (cfg.Shape == 2)
+        if (isRoot)
+        {
+            SetAction("", false, SysColor.UI.BtnClickedGray);
+        }
+        else if (cfg.Shape == 2)
         {
             if (!unlocked)
             {
@@ -515,15 +524,15 @@ public class StudentTalentPanelControl : MonoBehaviour
         }
         else
         {
-            if (lv >= cfg.MaxLevel)
+            if (unlocked)
             {
-                SetAction("已满级", false, SysColor.UI.BtnClickedGray);
+                SetAction("已学会", false, SysColor.UI.BtnClickedGray);
             }
             else
             {
                 string reason;
                 bool can = StudentManager.CanUnlock(cfg, out reason);
-                SetAction(string.Format("{0}（{1}点）", lv == 0 ? "点亮" : "升级", cfg.Cost), can,
+                SetAction(string.Format("学习（{0}点）", cfg.Cost), can,
                     can ? SysColor.Tech.GetCategoryColor(cfg.Category) : SysColor.UI.BtnClickedGray);
             }
         }
@@ -560,6 +569,8 @@ public class StudentTalentPanelControl : MonoBehaviour
             return;
 
         var cfg = StudentTalentConfig.GetConfig(selectedId);
+        if (cfg.Id == StudentManager.RootTalentId)
+            return;
         string reason;
 
         if (cfg.Shape == 2 && StudentManager.IsUnlocked(cfg.Id))

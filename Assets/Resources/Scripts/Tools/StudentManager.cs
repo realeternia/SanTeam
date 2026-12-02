@@ -22,6 +22,8 @@ public static class StudentManager
     private const int TargetAll = 0;
     /// <summary>作用对象：指定职业</summary>
     private const int TargetJob = 1;
+    /// <summary>科技树中心起点节点（默认已学会，无属性效果，不能重复学习）</summary>
+    public const int RootTalentId = 1301;
     /// <summary>每点累计投入科技点对应的科技等级（影响装备带入槽位开放）</summary>
     private const int PointsPerTechLevel = 15;
     /// <summary>每次考试抽取的题目数量</summary>
@@ -63,7 +65,7 @@ public static class StudentManager
         return data.TotalTechPointsEarned;
     }
 
-    /// <summary>累计投入（已点亮节点等级×消耗之和），用于计算科技等级/装备槽位</summary>
+    /// <summary>累计投入（已学会节点消耗之和），用于计算科技等级/装备槽位</summary>
     public static int GetTotalInvested()
     {
         EnsureLoaded();
@@ -75,7 +77,7 @@ public static class StudentManager
             var state = data.Talents[i];
             if (state == null || !StudentTalentConfig.HasConfig(state.Id))
                 continue;
-            total += state.Level * StudentTalentConfig.GetConfig(state.Id).Cost;
+            total += StudentTalentConfig.GetConfig(state.Id).Cost;
         }
         return total;
     }
@@ -92,18 +94,13 @@ public static class StudentManager
         return Mathf.Clamp(GetTechLevel(), 1, PlayerInfo.StudentEquipClaimSlots);
     }
 
-    /// <summary>指定天赋当前等级（0=未点亮）</summary>
-    public static int GetLevel(int talentId)
-    {
-        EnsureLoaded();
-        var state = data.Find(talentId);
-        return state != null ? state.Level : 0;
-    }
-
-    /// <summary>是否已点亮（等级>0）</summary>
+    /// <summary>是否已学会（中心起点节点默认已学会）</summary>
     public static bool IsUnlocked(int talentId)
     {
-        return GetLevel(talentId) > 0;
+        EnsureLoaded();
+        if (talentId == RootTalentId)
+            return true;
+        return data.Find(talentId) != null;
     }
 
     /// <summary>前置天赋是否全部点亮</summary>
@@ -123,7 +120,7 @@ public static class StudentManager
         return true;
     }
 
-    /// <summary>能否点亮/升级该天赋（不扣费，仅校验）</summary>
+    /// <summary>能否学习该天赋（不扣费，仅校验）</summary>
     public static bool CanUnlock(StudentTalentConfig cfg, out string reason)
     {
         EnsureLoaded();
@@ -132,9 +129,14 @@ public static class StudentManager
             reason = "天赋配置为空";
             return false;
         }
-        if (GetLevel(cfg.Id) >= cfg.MaxLevel)
+        if (cfg.Id == RootTalentId)
         {
-            reason = "该天赋已满级";
+            reason = "起点节点无需学习";
+            return false;
+        }
+        if (IsUnlocked(cfg.Id))
+        {
+            reason = "该天赋已学会";
             return false;
         }
         if (!IsPrerequisiteMet(cfg))
@@ -151,22 +153,17 @@ public static class StudentManager
         return true;
     }
 
-    /// <summary>点亮/升级天赋：扣科技点、等级+1 并写档</summary>
+    /// <summary>学习天赋：扣科技点并记录为已学会（一次性）</summary>
     public static bool Unlock(StudentTalentConfig cfg, out string reason)
     {
         if (!CanUnlock(cfg, out reason))
             return false;
 
         data.TechPoints -= cfg.Cost;
-        var state = data.Find(cfg.Id);
-        if (state == null)
-        {
-            state = new StudentTalentState(cfg.Id, 0);
-            data.Talents.Add(state);
-        }
-        state.Level += 1;
+        if (data.Find(cfg.Id) == null)
+            data.Talents.Add(new StudentTalentState(cfg.Id));
         Save();
-        GameLog.Debug(string.Format("场外天赋点亮：{0}(id={1}) 等级={2}", cfg.Name, cfg.Id, state.Level));
+        GameLog.Debug(string.Format("场外天赋学会：{0}(id={1})", cfg.Name, cfg.Id));
         return true;
     }
 
@@ -191,13 +188,11 @@ public static class StudentManager
         {
             if (cfg == null || cfg.Shape != ShapeCircle)
                 continue;
-            int lv = GetLevel(cfg.Id);
-            if (lv <= 0)
+            if (!IsUnlocked(cfg.Id))
                 continue;
             if (cfg.TargetType == TargetJob && cfg.TargetValue != heroCfg.Job)
                 continue;
-            int value = cfg.ValuePerLevel * lv;
-            ApplyAttr(attr, cfg.EffectAttr, value);
+            ApplyAttr(attr, cfg.EffectAttr, cfg.Value);
         }
     }
 

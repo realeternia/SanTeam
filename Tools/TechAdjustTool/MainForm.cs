@@ -135,7 +135,7 @@ namespace TechAdjustTool
             lblTips.Padding = new Padding(0, 0, 16, 0);
             lblTips.Font = Theme.Small;
             lblTips.ForeColor = Theme.Faint;
-            lblTips.Text = "滚轮缩放 · 拖动空白平移 · 双击空白适应 · 拖动节点改坐标";
+            lblTips.Text = "滚轮缩放 · 拖动空白平移 · 双击空白适应 · 拖动节点吸附格子（目标格有节点则交换）";
             bottom.Controls.Add(lblTips);
 
             // ---------- 左侧节点列表 ----------
@@ -207,6 +207,12 @@ namespace TechAdjustTool
             Controls.Add(top);
 
             ReloadAll(false, 0);
+        }
+
+        protected override void OnShown(EventArgs e)
+        {
+            base.OnShown(e);
+            graph.FitToView();
         }
 
         private int GetSelectedId()
@@ -424,7 +430,7 @@ namespace TechAdjustTool
                     e.Bounds.X + 12, e.Bounds.Y + 3);
 
             string meta = string.Format("{0} · {1}", CategoryText(node.Category),
-                node.Shape == 2 ? "图纸" : "最高 Lv" + node.MaxLevel);
+                node.Shape == 2 ? "图纸" : "学会属性");
             using (var brush = new SolidBrush(Theme.Muted))
                 e.Graphics.DrawString(meta, Theme.Small, brush, e.Bounds.X + 12, e.Bounds.Y + 20);
         }
