@@ -282,6 +282,24 @@ namespace TechAdjustTool
                         g.FillEllipse(brush, rect);
                 }
 
+                bool elite = node.Shape == 1 && !string.IsNullOrEmpty(node.EffectAttr) &&
+                             node.EffectAttr != "atk" && node.EffectAttr != "hp";
+
+                // 贵节点（非攻击/生命属性）暗金描边常驻，选中/连线高亮叠加在其上
+                if (elite)
+                {
+                    using (var pen = new Pen(Theme.EliteBorder, 2.6f))
+                    {
+                        if (node.Shape == 2)
+                        {
+                            using (var path = Theme.RoundRect(rect, 6f * Math.Max(0.6f, zoom)))
+                                g.DrawPath(pen, path);
+                        }
+                        else
+                            g.DrawEllipse(pen, rect);
+                    }
+                }
+
                 if (node == selected)
                 {
                     using (var pen = new Pen(Color.White, 2.6f))
@@ -308,7 +326,7 @@ namespace TechAdjustTool
                             g.DrawEllipse(pen, rect);
                     }
                 }
-                else
+                else if (!elite)
                 {
                     Color border = Theme.Mix(color, Color.Black, 0.45);
                     using (var pen = new Pen(border, 1.2f))
@@ -456,7 +474,8 @@ namespace TechAdjustTool
             float dx = e.X - lastMouse.X;
             float dy = e.Y - lastMouse.Y;
             camX -= dx / zoom;
-            camY -= dy / zoom;
+            // 屏幕 Y 轴向下、世界 Y 轴向上（见 W2S/S2W 的 Height 翻转），纵向平移需与横向反号才能跟手
+            camY += dy / zoom;
             lastMouse = e.Location;
             Invalidate();
         }

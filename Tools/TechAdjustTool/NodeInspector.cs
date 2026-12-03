@@ -14,13 +14,26 @@ namespace TechAdjustTool
             "crit", "mpRegen", "movespeed", "hpRegen"
         };
 
-        private static readonly string[] JobNames =
+        /// <summary>全量职业短名（未知分支时回退使用，保证旧数据仍可编辑）。</summary>
+        private static readonly string[] AllJobs =
         {
-            "", "锤", "枪", "戟", "马", "车", "弩", "炮", "士", "盾",
+            "锤", "枪", "戟", "马", "车", "弓", "弩", "炮", "士", "盾",
             "扇", "相", "鼓", "琴", "医", "棋", "工", "王"
         };
 
         private static readonly string[] Categories = { "Melee", "Defense", "Archer", "Mage", "Soldier", "Support", "Core" };
+
+        /// <summary>分支 -> 该分支可选的职业短名（与 StudentTalentConfig 的分支划分一致）。</summary>
+        private static readonly Dictionary<string, string[]> CategoryJobs = new Dictionary<string, string[]>
+        {
+            { "Melee", new[] { "锤", "枪", "戟", "马", "车" } },
+            { "Defense", new[] { "士", "盾", "王" } },
+            { "Archer", new[] { "弓", "弩", "炮" } },
+            { "Mage", new[] { "扇", "相", "棋", "工" } },
+            { "Support", new[] { "鼓", "琴", "医" } },
+            { "Soldier", new string[0] },
+            { "Core", new string[0] }
+        };
         /// <summary>属性键 -> 中文短名（用于圆形节点自动命名）。</summary>
         private static readonly Dictionary<string, string> AttrNames = new Dictionary<string, string>
         {
@@ -113,9 +126,9 @@ namespace TechAdjustTool
             Place(cboTargetType, y);
             y += 30;
 
-            y = AddCaption("职业短名（全体留空）", y);
+            y = AddCaption("职业短名（全体留空，按分支过滤）", y);
             cboTargetValue = MakeCombo(true);
-            cboTargetValue.Items.AddRange(JobNames);
+            RebuildTargetValueItems(null);
             Place(cboTargetValue, y);
             y += 30;
 
@@ -222,6 +235,8 @@ namespace TechAdjustTool
 
                 EnsureCategory(node.Category);
                 cboCategory.SelectedItem = node.Category;
+                // 职业短名下拉只列当前分支的职业，避免选到其它分支
+                RebuildTargetValueItems(node.Category);
 
                 numCost.Value = Clamp(numCost, node.Cost);
 
@@ -293,7 +308,7 @@ namespace TechAdjustTool
                 });
                 SyncNameDesText();
             };
-            cboCategory.SelectedIndexChanged += (s, e) => Apply(n => n.Category = cboCategory.SelectedItem as string ?? "");
+            cboCategory.SelectedIndexChanged += (s, e) => ChangeCategory(cboCategory.SelectedItem as string ?? "");
             numCost.ValueChanged += (s, e) => Apply(n => n.Cost = (int)numCost.Value);
             cboEffectAttr.TextChanged += (s, e) =>
             {
@@ -346,6 +361,59 @@ namespace TechAdjustTool
             UpdateDownstream();
             if (NodeChanged != null)
                 NodeChanged();
+        }
+
+        /// <summary>切换分支：按新分支重建职业短名下拉，并清掉不属于该分支的旧职业。</summary>
+        private void ChangeCategory(string category)
+        {
+            if (loading || node == null)
+                return;
+
+            string keep = IsJobAllowed(category, node.TargetValue) ? node.TargetValue : "";
+
+            loading = true;
+            RebuildTargetValueItems(category);
+            cboTargetValue.Text = keep;
+            loading = false;
+
+            Apply(n =>
+            {
+                n.Category = category;
+                n.TargetValue = keep;
+                AutoNameCircle(n);
+            });
+            SyncNameDesText();
+        }
+
+        /// <summary>按分支重建“职业短名”下拉：首项为空（全体/士兵），其后只列该分支的职业。</summary>
+        private void RebuildTargetValueItems(string category)
+        {
+            string[] jobs;
+            if (!CategoryJobs.TryGetValue(category ?? "", out jobs))
+                jobs = AllJobs;
+
+            cboTargetValue.BeginUpdate();
+            try
+            {
+                cboTargetValue.Items.Clear();
+                cboTargetValue.Items.Add("");
+                cboTargetValue.Items.AddRange(jobs);
+            }
+            finally
+            {
+                cboTargetValue.EndUpdate();
+            }
+        }
+
+        /// <summary>职业短名是否属于该分支；空值与未知分支不限制。</summary>
+        private static bool IsJobAllowed(string category, string job)
+        {
+            if (string.IsNullOrEmpty(job))
+                return true;
+            string[] jobs;
+            if (!CategoryJobs.TryGetValue(category ?? "", out jobs))
+                return true;
+            return Array.IndexOf(jobs, job) >= 0;
         }
 
         /// <summary>圆形节点：按当前属性/作用对象/数值自动生成名字与描述。</summary>
