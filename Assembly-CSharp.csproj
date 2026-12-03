@@ -246,6 +246,7 @@
     <Compile Include="Assets\Resources\Scripts\Configs\PlayerLevelConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Configs\StudentTalentConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Configs\StudentQuizConfig_s.cs" />
+    <Compile Include="Assets\Resources\Scripts\Configs\EndRewardConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondAttackSpeedAttack.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondInitDecayDef.cs" />
     <Compile Include="Assets\Resources\Scripts\Configs\ItemCombineConfig_s.cs" />

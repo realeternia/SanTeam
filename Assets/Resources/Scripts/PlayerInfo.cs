@@ -1307,6 +1307,10 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         resultText.text = mark.ToString();
         // 玩家等级体系：战斗获胜/失败获得经验（参考金铲铲，节奏放慢一倍：胜利+2，失败+1）
         AddExp(isWin ? GameConst.BattleWinExp : GameConst.BattleLoseExp);
+
+        // 场外：人类玩家每获胜一场获得科技点
+        if (isWin && pid == 0)
+            StudentManager.AwardWinPoint();
     }
 
     /// <summary>PvP 胜率（0~100 整数百分比），无战绩时为 0</summary>

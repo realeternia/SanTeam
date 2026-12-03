@@ -22,16 +22,16 @@ public static class StudentManager
     private const int TargetAll = 0;
     /// <summary>作用对象：指定职业</summary>
     private const int TargetJob = 1;
+    /// <summary>作用对象：士兵（真正的士兵单位，不含英雄与召唤物）</summary>
+    private const int TargetSoldier = 2;
     /// <summary>科技树中心起点节点（默认已学会，无属性效果，不能重复学习）</summary>
-    public const int RootTalentId = 1301;
+    public const int RootTalentId = 7001;
     /// <summary>每点累计投入科技点对应的科技等级（影响装备带入槽位开放）</summary>
     private const int PointsPerTechLevel = 15;
     /// <summary>每次考试抽取的题目数量</summary>
     public const int ExamQuestionCount = 10;
-    /// <summary>对局结算名次奖励：第1名给 RunRewardTopPoints，逐名递减，最低1点</summary>
-    private const int RunRewardTopPoints = 8;
-    /// <summary>结算参与人数（1~8名）</summary>
-    private const int RunPlayerCount = 8;
+    /// <summary>每获胜一场获得的科技点</summary>
+    private const int WinTechPoints = 1;
     /// <summary>最近战绩最多保留条数</summary>
     private const int RecentRunLimit = 5;
 
@@ -190,10 +190,57 @@ public static class StudentManager
                 continue;
             if (!IsUnlocked(cfg.Id))
                 continue;
+            // 士兵天赋不作用于英雄；全体与指定职业天赋才叠加到英雄属性
+            if (cfg.TargetType == TargetSoldier)
+                continue;
             if (cfg.TargetType == TargetJob && cfg.TargetValue != heroCfg.Job)
+                continue;
+            if (cfg.TargetType != TargetAll && cfg.TargetType != TargetJob)
                 continue;
             ApplyAttr(attr, cfg.EffectAttr, cfg.Value);
         }
+    }
+
+    /// <summary>
+    /// 把已点亮的“士兵”天赋叠加到新生成的士兵单位上（仅人类玩家）。
+    /// 只作用于真正的士兵，不含英雄与技能召唤物；需在设置完士兵基础属性、Init 之前调用。
+    /// </summary>
+    public static void ApplySoldierBonuses(PlayerInfo player, Chess unit)
+    {
+        if (player == null || unit == null)
+            return;
+        // 场外只作用于人类玩家，AI 不享受
+        if (player.pid != 0 || player.isAI)
+            return;
+
+        EnsureLoaded();
+        var attr = new AttrInfo();
+        bool any = false;
+        foreach (var cfg in StudentTalentConfig.ConfigList)
+        {
+            if (cfg == null || cfg.Shape != ShapeCircle)
+                continue;
+            if (cfg.TargetType != TargetSoldier)
+                continue;
+            if (!IsUnlocked(cfg.Id))
+                continue;
+            ApplyAttr(attr, cfg.EffectAttr, cfg.Value);
+            any = true;
+        }
+        if (!any)
+            return;
+
+        unit.maxHp += attr.Hp;
+        unit.atk += attr.Atk;
+        unit.ap += attr.Ap;
+        unit.armor += attr.Armor;
+        unit.magicRes += attr.MagicRes;
+        unit.moveSpeed += attr.MoveSpeed;
+        unit.hpRegen += attr.HpRegen;
+        unit.attackSpeedRate += attr.AttackSpeedRate;
+        unit.critRate += attr.CritRate;
+        unit.dodgeRate += attr.DodgeRate;
+        unit.mpRegen += attr.MpRegen;
     }
 
     // 属性键 → AttrInfo 字段（攻速/暴击/回蓝按百分比语义换算）
@@ -212,6 +259,7 @@ public static class StudentManager
             case "hpRegen": attr.HpRegen += value; break;
             case "atkspeed": attr.AttackSpeedRate += value / 100f; break;
             case "crit": attr.CritRate += value / 100f; break;
+            case "dodge": attr.DodgeRate += value / 100f; break;
             case "mpRegen": attr.MpRegen += value; break;
             default:
                 GameLog.Warn("StudentManager.ApplyAttr: 未知属性键 " + key);
@@ -319,17 +367,50 @@ public static class StudentManager
         return true;
     }
 
-    /// <summary>对局结算按名次发放科技点（第1名最多，逐名递减，最低1点）</summary>
+    /// <summary>对局结算按名次发放额外科技点（数值来自 EndRewardConfig，按“第一名…第六名/其他”查表）</summary>
     public static int AwardRunPoints(int rank)
     {
         EnsureLoaded();
-        int clampedRank = Mathf.Clamp(rank, 1, RunPlayerCount);
-        int points = Mathf.Max(1, RunRewardTopPoints - (clampedRank - 1));
+        string rankName = GetRankRewardName(rank);
+        int points = 0;
+        foreach (var reward in EndRewardConfig.ConfigList)
+        {
+            if (reward != null && reward.Name == rankName)
+            {
+                points = reward.TechPoints;
+                break;
+            }
+        }
         data.TechPoints += points;
         data.TotalTechPointsEarned += points;
         Save();
-        GameLog.Debug(string.Format("场外结算：第{0}名，发放科技点{1}，当前{2}", clampedRank, points, data.TechPoints));
+        GameLog.Debug(string.Format("场外结算：第{0}名（{1}），发放额外科技点{2}，当前{3}", rank, rankName, points, data.TechPoints));
         return points;
+    }
+
+    /// <summary>名次对应的结束奖励表名称（第7名及以后统一为“其他”）</summary>
+    private static string GetRankRewardName(int rank)
+    {
+        switch (rank)
+        {
+            case 1: return "第一名";
+            case 2: return "第二名";
+            case 3: return "第三名";
+            case 4: return "第四名";
+            case 5: return "第五名";
+            case 6: return "第六名";
+            default: return "其他";
+        }
+    }
+
+    /// <summary>人类玩家每获胜一场获得科技点</summary>
+    public static int AwardWinPoint()
+    {
+        EnsureLoaded();
+        data.TechPoints += WinTechPoints;
+        data.TotalTechPointsEarned += WinTechPoints;
+        Save();
+        return WinTechPoints;
     }
 
     /// <summary>记录一局结算战绩（供场外首页展示）</summary>

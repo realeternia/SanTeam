@@ -253,7 +253,6 @@ public class StudentTalentPanelControl : MonoBehaviour
     private void CreateNode(StudentTalentConfig cfg)
     {
         bool unlocked = StudentManager.IsUnlocked(cfg.Id);
-        bool preMet = StudentManager.IsPrerequisiteMet(cfg);
 
         var node = new GameObject("Node_" + cfg.Id, typeof(RectTransform), typeof(Image), typeof(Button));
         node.transform.SetParent(content, false);
@@ -267,14 +266,9 @@ public class StudentTalentPanelControl : MonoBehaviour
         img.sprite = cfg.Shape == 2 ? GetWhiteSprite() : GetCircleSprite();
         img.preserveAspect = false;
         img.raycastTarget = true;
-        if (unlocked)
-            img.color = SysColor.Tech.GetCategoryColor(cfg.Category);
-        else if (preMet)
-            img.color = new Color(SysColor.Tech.GetCategoryColor(cfg.Category).r,
-                SysColor.Tech.GetCategoryColor(cfg.Category).g,
-                SysColor.Tech.GetCategoryColor(cfg.Category).b, 0.45f);
-        else
-            img.color = SysColor.Tech.LockedColor;
+        Color baseColor = cfg.Shape == 2 ? SysColor.Tech.EquipmentColor : SysColor.Tech.GetCategoryColor(cfg.Category);
+        // 是否已学只用颜色区分：已学显示分类/装备色，未学（含未学图纸）统一灰色
+        img.color = unlocked ? baseColor : SysColor.Tech.LockedColor;
 
         var btn = node.GetComponent<Button>();
         btn.targetGraphic = img;
@@ -287,21 +281,17 @@ public class StudentTalentPanelControl : MonoBehaviour
             SelectNode(id);
         });
 
-        // 节点中央：起点 / 已学 / 未学；方形装备显示“图纸”
-        string center;
-        if (cfg.Id == StudentManager.RootTalentId)
-            center = "起点";
-        else if (cfg.Shape == 2)
-            center = "图纸";
-        else
-            center = unlocked ? "已学" : "未学";
-        var stateText = MakeText(node.transform, "State", center, cfg.Shape == 2 ? 20 : 24, Color.white, TextAlignmentOptions.Center);
-        Place(stateText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(NodeWidth - 12f, NodeHeight - 26f));
+        // 节点内只显示科技名称（字号加大），是否已学由节点颜色体现
+        var nameText = MakeText(node.transform, "Name", cfg.Name, 28, Color.white, TextAlignmentOptions.Center);
+        Place(nameText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(NodeWidth - 16f, NodeHeight - 20f));
 
-        // 节点下方名称
-        Color nameColor = unlocked ? Color.white : SysColor.Theme.DisabledTextColor;
-        var nameText = MakeText(node.transform, "Name", cfg.Name, 20, nameColor, TextAlignmentOptions.Center);
-        Place(nameText.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0, -4), new Vector2(200, 44));
+        // 贵节点（非攻击/生命属性）常驻暗金色描边，便于识别高价值节点
+        if (cfg.Shape == 1 && !string.IsNullOrEmpty(cfg.EffectAttr) && cfg.EffectAttr != "atk" && cfg.EffectAttr != "hp")
+        {
+            var border = node.AddComponent<Outline>();
+            border.effectColor = SysColor.Tech.EliteBorderColor;
+            border.effectDistance = new Vector2(3f, -3f);
+        }
 
         // 选中高亮：Outline 由 SelectNode 控制
         var outline = node.AddComponent<Outline>();
@@ -508,7 +498,7 @@ public class StudentTalentPanelControl : MonoBehaviour
             {
                 string reason;
                 bool can = StudentManager.CanUnlock(cfg, out reason);
-                SetAction(string.Format("点亮（{0}点）", cfg.Cost), can, can ? SysColor.Tech.EngineeringColor : SysColor.UI.BtnClickedGray);
+                SetAction(string.Format("点亮（{0}点）", cfg.Cost), can, can ? SysColor.Tech.EquipmentColor : SysColor.UI.BtnClickedGray);
             }
             else if (StudentManager.IsEquipClaimed(player, cfg.Id))
             {
@@ -519,7 +509,7 @@ public class StudentTalentPanelControl : MonoBehaviour
                 int claimed = StudentManager.GetClaimedCount(player);
                 int slots = StudentManager.GetEquipSlotCount();
                 bool can = claimed < slots;
-                SetAction(string.Format("领取装备（{0}/{1}）", claimed, slots), can, can ? SysColor.Tech.EngineeringColor : SysColor.UI.BtnClickedGray);
+                SetAction(string.Format("领取装备（{0}/{1}）", claimed, slots), can, can ? SysColor.Tech.EquipmentColor : SysColor.UI.BtnClickedGray);
             }
         }
         else

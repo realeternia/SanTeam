@@ -20,7 +20,15 @@ namespace TechAdjustTool
             "扇", "相", "鼓", "琴", "医", "棋", "工", "王"
         };
 
-        private static readonly string[] Categories = { "Battle", "Development", "Institution", "Engineering" };
+        private static readonly string[] Categories = { "Melee", "Defense", "Archer", "Mage", "Soldier", "Support", "Core" };
+        /// <summary>属性键 -> 中文短名（用于圆形节点自动命名）。</summary>
+        private static readonly Dictionary<string, string> AttrNames = new Dictionary<string, string>
+        {
+            {"atk", "攻击"}, {"ap", "法强"}, {"hp", "生命"}, {"armor", "护甲"}, {"magicres", "魔抗"},
+            {"hpRegen", "回血"}, {"atkspeed", "攻速"}, {"crit", "暴击"}, {"mpRegen", "回蓝"}, {"movespeed", "移速"}
+        };
+        /// <summary>按百分比展示数值的属性。</summary>
+        private static readonly HashSet<string> PercentAttrs = new HashSet<string> { "atkspeed", "crit", "movespeed" };
 
         private TechStore store;
         private TechNode node;
@@ -37,6 +45,7 @@ namespace TechAdjustTool
         private readonly ComboBox cboTargetValue;
         private readonly NumericUpDown numValue;
         private readonly NumericUpDown numItemId;
+        private readonly ComboBox cboItem;
         private readonly SixWayEditor sixWay;
         private readonly NumericUpDown numPosX;
         private readonly NumericUpDown numPosY;
@@ -100,7 +109,7 @@ namespace TechAdjustTool
 
             y = AddCaption("作用对象", y);
             cboTargetType = MakeCombo(false);
-            cboTargetType.Items.AddRange(new object[] { "0 · 全体武将", "1 · 指定职业" });
+            cboTargetType.Items.AddRange(new object[] { "0 · 全体武将", "1 · 指定职业", "2 · 士兵" });
             Place(cboTargetType, y);
             y += 30;
 
@@ -118,6 +127,11 @@ namespace TechAdjustTool
             y = AddCaption("装备道具 Id（方形必填）", y);
             numItemId = MakeNum(0, 999999999);
             Place(numItemId, y);
+            y += 30;
+
+            y = AddCaption("装备下拉（选择后自动改名字与描述）", y);
+            cboItem = MakeCombo(false);
+            Place(cboItem, y);
             y += 30;
 
             y = AddCaption("前后关系（六个方向）", y);
@@ -169,6 +183,12 @@ namespace TechAdjustTool
         public void SetStore(TechStore value)
         {
             store = value;
+            cboItem.Items.Clear();
+            if (value != null)
+            {
+                foreach (ItemInfo item in value.EquipmentItems)
+                    cboItem.Items.Add(item);
+            }
             SetNode(null);
         }
 
@@ -206,10 +226,11 @@ namespace TechAdjustTool
                 numCost.Value = Clamp(numCost, node.Cost);
 
                 cboEffectAttr.Text = node.EffectAttr;
-                cboTargetType.SelectedIndex = node.TargetType == 1 ? 1 : 0;
+                cboTargetType.SelectedIndex = node.TargetType >= 0 && node.TargetType <= 2 ? node.TargetType : 0;
                 cboTargetValue.Text = node.TargetValue;
                 numValue.Value = Clamp(numValue, node.Value);
                 numItemId.Value = Clamp(numItemId, node.ItemId);
+                SelectItem(node.ItemId);
                 numPosX.Value = Clamp(numPosX, node.PosX);
                 numPosY.Value = Clamp(numPosY, node.PosY);
                 sixWay.SetData(store, node);
@@ -263,14 +284,55 @@ namespace TechAdjustTool
         {
             txtName.TextChanged += (s, e) => Apply(n => n.Name = txtName.Text);
             txtDes.TextChanged += (s, e) => Apply(n => n.Des = txtDes.Text);
-            cboShape.SelectedIndexChanged += (s, e) => Apply(n => n.Shape = cboShape.SelectedIndex == 1 ? 2 : 1);
+            cboShape.SelectedIndexChanged += (s, e) =>
+            {
+                Apply(n =>
+                {
+                    n.Shape = cboShape.SelectedIndex == 1 ? 2 : 1;
+                    AutoNameCircle(n);
+                });
+                SyncNameDesText();
+            };
             cboCategory.SelectedIndexChanged += (s, e) => Apply(n => n.Category = cboCategory.SelectedItem as string ?? "");
             numCost.ValueChanged += (s, e) => Apply(n => n.Cost = (int)numCost.Value);
-            cboEffectAttr.TextChanged += (s, e) => Apply(n => n.EffectAttr = cboEffectAttr.Text);
-            cboTargetType.SelectedIndexChanged += (s, e) => Apply(n => n.TargetType = cboTargetType.SelectedIndex == 1 ? 1 : 0);
-            cboTargetValue.TextChanged += (s, e) => Apply(n => n.TargetValue = cboTargetValue.Text);
-            numValue.ValueChanged += (s, e) => Apply(n => n.Value = (int)numValue.Value);
+            cboEffectAttr.TextChanged += (s, e) =>
+            {
+                Apply(n =>
+                {
+                    n.EffectAttr = cboEffectAttr.Text;
+                    AutoNameCircle(n);
+                });
+                SyncNameDesText();
+            };
+            cboTargetType.SelectedIndexChanged += (s, e) =>
+            {
+                Apply(n =>
+                {
+                    n.TargetType = cboTargetType.SelectedIndex < 0 ? 0 : cboTargetType.SelectedIndex;
+                    AutoNameCircle(n);
+                });
+                SyncNameDesText();
+            };
+            cboTargetValue.TextChanged += (s, e) =>
+            {
+                Apply(n =>
+                {
+                    n.TargetValue = cboTargetValue.Text;
+                    AutoNameCircle(n);
+                });
+                SyncNameDesText();
+            };
+            numValue.ValueChanged += (s, e) =>
+            {
+                Apply(n =>
+                {
+                    n.Value = (int)numValue.Value;
+                    AutoNameCircle(n);
+                });
+                SyncNameDesText();
+            };
             numItemId.ValueChanged += (s, e) => Apply(n => n.ItemId = (int)numItemId.Value);
+            cboItem.SelectedIndexChanged += OnItemSelected;
             numPosX.ValueChanged += (s, e) => Apply(n => n.PosX = (int)numPosX.Value);
             numPosY.ValueChanged += (s, e) => Apply(n => n.PosY = (int)numPosY.Value);
             sixWay.Changed += OnSixWayChanged;
@@ -284,6 +346,79 @@ namespace TechAdjustTool
             UpdateDownstream();
             if (NodeChanged != null)
                 NodeChanged();
+        }
+
+        /// <summary>圆形节点：按当前属性/作用对象/数值自动生成名字与描述。</summary>
+        private static void AutoNameCircle(TechNode n)
+        {
+            if (n.Shape != 1)
+                return;
+            string attr;
+            if (string.IsNullOrEmpty(n.EffectAttr) || !AttrNames.TryGetValue(n.EffectAttr, out attr))
+                return;
+
+            string value = n.Value + (PercentAttrs.Contains(n.EffectAttr) ? "%" : "");
+            if (n.TargetType == 1)
+            {
+                if (string.IsNullOrEmpty(n.TargetValue))
+                    return;
+                n.Name = n.TargetValue + "·" + attr;
+                n.Des = n.TargetValue + "职业武将" + attr + " +" + value;
+            }
+            else if (n.TargetType == 2)
+            {
+                n.Name = "士兵·" + attr;
+                n.Des = "士兵" + attr + " +" + value;
+            }
+            else
+            {
+                n.Name = "全体·" + attr;
+                n.Des = "全体武将" + attr + " +" + value;
+            }
+        }
+
+        /// <summary>把自动生成的名字/描述同步到输入框，避免打断当前输入。</summary>
+        private void SyncNameDesText()
+        {
+            if (loading || node == null)
+                return;
+            loading = true;
+            txtName.Text = node.Name;
+            txtDes.Text = node.Des;
+            loading = false;
+        }
+
+        /// <summary>按 ItemId 选中下拉项；找不到则清空选择。</summary>
+        private void SelectItem(int itemId)
+        {
+            cboItem.SelectedIndex = -1;
+            for (int i = 0; i < cboItem.Items.Count; i++)
+            {
+                ItemInfo info = cboItem.Items[i] as ItemInfo;
+                if (info != null && info.Id == itemId)
+                {
+                    cboItem.SelectedIndex = i;
+                    return;
+                }
+            }
+        }
+
+        /// <summary>选择装备后，直接同步科技节点的道具 Id、名字与描述。</summary>
+        private void OnItemSelected(object sender, EventArgs e)
+        {
+            if (loading || node == null)
+                return;
+            ItemInfo item = cboItem.SelectedItem as ItemInfo;
+            if (item == null)
+                return;
+
+            Apply(n =>
+            {
+                n.ItemId = item.Id;
+                n.Name = item.Name + "图纸";
+                n.Des = "解锁后可在局内带入" + item.Name + "(" + item.Des + ")";
+            });
+            ReloadFromNode();
         }
 
         private void Apply(Action<TechNode> mutate)
@@ -322,6 +457,7 @@ namespace TechAdjustTool
             cboTargetValue.Text = "";
             numValue.Value = numValue.Minimum;
             numItemId.Value = numItemId.Minimum;
+            cboItem.SelectedIndex = -1;
             numPosX.Value = Clamp(numPosX, 0);
             numPosY.Value = Clamp(numPosY, 0);
         }
@@ -338,6 +474,7 @@ namespace TechAdjustTool
             cboTargetValue.Enabled = enabled;
             numValue.Enabled = enabled;
             numItemId.Enabled = enabled;
+            cboItem.Enabled = enabled;
             sixWay.Enabled = enabled;
             numPosX.Enabled = enabled;
             numPosY.Enabled = enabled;

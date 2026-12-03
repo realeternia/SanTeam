@@ -11,8 +11,9 @@ namespace TechAdjustTool
     public static class ConfigIO
     {
         private const string ConfigFile = "StudentTalentConfig_s.cs";
+        private const string ItemConfigFile = "ItemConfig_s.cs";
 
-        private static readonly string[] Categories = { "Battle", "Development", "Institution", "Engineering" };
+        private static readonly string[] Categories = { "Melee", "Defense", "Archer", "Mage", "Soldier", "Support", "Core" };
 
         /// <summary>从 exe 目录/当前目录逐级向上查找仓库根（含 Assets/Resources/Scripts/Configs）。</summary>
         public static string LocateRoot()
@@ -79,6 +80,7 @@ namespace TechAdjustTool
                 node.Prerequisites = Unquote(args[11]);
                 node.PosX = ParseInt(args[12]);
                 node.PosY = ParseInt(args[13]);
+                SnapToGrid(node);
 
                 if (store.ById.ContainsKey(node.Id))
                     continue;
@@ -88,7 +90,67 @@ namespace TechAdjustTool
             foreach (TechNode node in store.Nodes)
                 store.ById[node.Id] = node;
 
+            store.EquipmentItems = LoadEquipmentItems(rootDir);
+
             return store;
+        }
+
+        /// <summary>
+        /// 把节点坐标吸附到科技树交错网格（行距 180、列距 220、奇偶行错位 110）。
+        /// 六方向关系依赖精确格子坐标，坐标一旦偏离网格，所有方向都会变成“边界”。
+        /// </summary>
+        public static void SnapToGrid(TechNode node)
+        {
+            if (node == null)
+                return;
+            const int originY = 200;
+            const int stepY = 180;
+            const int evenX = 200;
+            const int oddX = 310;
+            const int stepX = 220;
+
+            int row = (int)Math.Round((node.PosY - originY) / (double)stepY);
+            node.PosY = originY + row * stepY;
+            int parity = ((row % 2) + 2) % 2;
+            int baseX = parity == 0 ? evenX : oddX;
+            int col = (int)Math.Round((node.PosX - baseX) / (double)stepX);
+            node.PosX = baseX + col * stepX;
+        }
+
+        /// <summary>读取 ItemConfig_s.cs 中 Effect=attr 的装备，供方形图纸节点下拉选择。</summary>
+        public static List<ItemInfo> LoadEquipmentItems(string rootDir)
+        {
+            var list = new List<ItemInfo>();
+            if (string.IsNullOrEmpty(rootDir))
+                return list;
+            string path = Path.Combine(rootDir, "Assets", "Resources", "Scripts", "Configs", ItemConfigFile);
+            if (!File.Exists(path))
+                return list;
+
+            string text = ReadText(path);
+            var rx = new Regex(@"config\[[^\]]+\]\s*=\s*new\s+ItemConfig\(([^\r\n]*)\)\s*;");
+            foreach (Match m in rx.Matches(text))
+            {
+                int lineStart = text.LastIndexOf('\n', m.Index) + 1;
+                string prefix = text.Substring(lineStart, m.Index - lineStart);
+                if (prefix.Contains("//"))
+                    continue;
+
+                List<string> args = SplitArgs(m.Groups[1].Value);
+                if (args.Count < 5)
+                    continue;
+                if (Unquote(args[4]) != "attr")
+                    continue;
+
+                list.Add(new ItemInfo
+                {
+                    Id = ParseInt(args[0]),
+                    Name = Unquote(args[1]),
+                    Des = Unquote(args[2])
+                });
+            }
+            list.Sort((a, b) => a.Id.CompareTo(b.Id));
+            return list;
         }
 
         private static string ReadText(string path)
@@ -201,9 +263,9 @@ namespace TechAdjustTool
                 if (node.Shape != 1 && node.Shape != 2)
                     errors.Add(string.Format("Id {0} 形状必须为 1（圆形）或 2（方形）", node.Id));
                 if (Array.IndexOf(Categories, node.Category) < 0)
-                    errors.Add(string.Format("Id {0} 分支非法：{1}（可选 Battle/Development/Institution/Engineering）", node.Id, node.Category));
-                if (node.TargetType != 0 && node.TargetType != 1)
-                    errors.Add(string.Format("Id {0} 作用对象必须为 0 或 1", node.Id));
+                    errors.Add(string.Format("Id {0} 分支非法：{1}（可选 Melee/Defense/Archer/Mage/Soldier/Support/Core）", node.Id, node.Category));
+                if (node.TargetType != 0 && node.TargetType != 1 && node.TargetType != 2)
+                    errors.Add(string.Format("Id {0} 作用对象必须为 0/1/2（全体武将/指定职业/士兵）", node.Id));
                 if (node.Value < 0)
                     errors.Add(string.Format("Id {0} 学会后数值不能为负数", node.Id));
             }

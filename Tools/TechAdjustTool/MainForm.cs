@@ -257,7 +257,7 @@ namespace TechAdjustTool
 
             TechNode select = store.Get(keepId);
             if (select == null)
-                select = store.Get(1301);
+                select = store.Get(7001);
             if (select == null && store.Nodes.Count > 0)
                 select = store.Nodes[0];
             ApplySelection(select);
@@ -421,7 +421,7 @@ namespace TechAdjustTool
             using (var brush = new SolidBrush(back))
                 e.Graphics.FillRectangle(brush, e.Bounds);
 
-            using (var strip = new SolidBrush(Theme.CategoryColor(node.Category)))
+            using (var strip = new SolidBrush(node.Shape == 2 ? Theme.Equipment : Theme.CategoryColor(node.Category)))
                 e.Graphics.FillRectangle(strip, new Rectangle(e.Bounds.X, e.Bounds.Y + 3, 4, e.Bounds.Height - 6));
 
             Color nameColor = selected ? Color.White : Theme.Text;
@@ -439,10 +439,13 @@ namespace TechAdjustTool
         {
             switch (category)
             {
-                case "Battle": return "战斗";
-                case "Development": return "发展";
-                case "Institution": return "学院";
-                case "Engineering": return "工程";
+                case "Melee": return "近战";
+                case "Defense": return "防御";
+                case "Archer": return "弓箭";
+                case "Mage": return "法师";
+                case "Soldier": return "士兵";
+                case "Support": return "辅助";
+                case "Core": return "核心";
                 default: return string.IsNullOrEmpty(category) ? "未分类" : category;
             }
         }

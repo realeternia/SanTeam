@@ -25,8 +25,8 @@ namespace TechAdjustTool
             FormatFlags = StringFormatFlags.NoWrap
         };
 
-        private readonly Font nameFont = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
-        private readonly Font smallFont = new Font("Microsoft YaHei UI", 7.5f);
+        private readonly Font nameFont = new Font("Microsoft YaHei UI", 11f, FontStyle.Bold);
+        private readonly Font smallFont = new Font("Microsoft YaHei UI", 9f);
 
         private TechStore store;
         private float zoom = 0.7f;
@@ -235,7 +235,7 @@ namespace TechAdjustTool
                     PointF tip = new PointF(to.X - ux * (toEdge + 2f), to.Y - uy * (toEdge + 2f));
                     PointF lineEnd = new PointF(tip.X - ux * ArrowLength * zoom, tip.Y - uy * ArrowLength * zoom);
 
-                    Color color = Theme.CategoryColor(node.Category);
+                    Color color = node.Shape == 2 ? Theme.Equipment : Theme.CategoryColor(node.Category);
                     using (var pen = new Pen(Color.FromArgb(190, color), Math.Max(1.2f, 2f * zoom)))
                         g.DrawLine(pen, start, lineEnd);
 
@@ -272,7 +272,7 @@ namespace TechAdjustTool
                 float hw = NodeWidth * 0.5f * zoom;
                 float hh = NodeHeight * 0.5f * zoom;
                 var rect = new RectangleF(c.X - hw, c.Y - hh, hw * 2f, hh * 2f);
-                Color color = Theme.CategoryColor(node.Category);
+                Color color = node.Shape == 2 ? Theme.Equipment : Theme.CategoryColor(node.Category);
 
                 if (node.Shape == 2)
                     Theme.FillRound(g, rect, 6f * Math.Max(0.6f, zoom), color);
@@ -349,11 +349,38 @@ namespace TechAdjustTool
                 g.DrawString(node.Name, zoom < 0.55f ? smallFont : nameFont, nameBrush, textRect, CenterFormat);
             }
 
-            if (node.Shape == 2)
+            // 左下角：从中心起点点亮该节点的累计总花费（多前置按祖先去重）
+            int total = GetTotalCost(store, node);
+            string totalText = "共" + total + "点";
+            using (var totalBrush = new SolidBrush(node.Shape == 2
+                ? Color.FromArgb(230, 20, 20, 20)
+                : Color.FromArgb(215, 255, 255, 255)))
+                g.DrawString(totalText, smallFont, totalBrush, rect.X + 7f, rect.Bottom - smallFont.Height - 3f);
+        }
+
+        /// <summary>从中心起点点亮该节点的总花费：沿全部前置链去重累加（含自身）。</summary>
+        private static int GetTotalCost(TechStore store, TechNode node)
+        {
+            if (store == null || node == null)
+                return 0;
+            var visited = new HashSet<int>();
+            var stack = new Stack<TechNode>();
+            stack.Push(node);
+            int total = 0;
+            while (stack.Count > 0)
             {
-                using (var tagBrush = new SolidBrush(Color.FromArgb(230, 20, 20, 20)))
-                    g.DrawString("图纸", smallFont, tagBrush, rect.X + 7f, rect.Bottom - smallFont.Height - 3f);
+                TechNode cur = stack.Pop();
+                if (cur == null || !visited.Add(cur.Id))
+                    continue;
+                total += cur.Cost;
+                foreach (int preId in cur.GetPrerequisiteIds())
+                {
+                    TechNode pre = store.Get(preId);
+                    if (pre != null)
+                        stack.Push(pre);
+                }
             }
+            return total;
         }
 
         private void DrawLinkHint(Graphics g)

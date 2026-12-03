@@ -933,6 +933,8 @@ public class WorldManager : MonoBehaviour
             chessComponent.hitEffect = soldierConfig.HitEffect;
             chessComponent.soldierId = soldierId;
             chessComponent.playerId = p.pid;
+            // 场外科技树“士兵”天赋：只加真正的士兵，在 Init 记录生命基准前叠加
+            StudentManager.ApplySoldierBonuses(p, chessComponent);
             chessComponent.Init(p.pid, posId, p.lineColor);
         }
         else

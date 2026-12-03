@@ -24,20 +24,27 @@ namespace TechAdjustTool
         public static readonly Font Title = new Font("Microsoft YaHei UI", 11f, FontStyle.Bold);
         public static readonly Font TitleBig = new Font("Microsoft YaHei UI", 13f, FontStyle.Bold);
 
-        public static readonly Color Battle = ColorTranslator.FromHtml("#CC4033");
-        public static readonly Color Development = ColorTranslator.FromHtml("#33A64C");
-        public static readonly Color Institution = ColorTranslator.FromHtml("#4073D9");
-        public static readonly Color Engineering = ColorTranslator.FromHtml("#D9B226");
+        public static readonly Color Core = ColorTranslator.FromHtml("#F2C14E");
+        public static readonly Color Melee = ColorTranslator.FromHtml("#CC4033");
+        public static readonly Color Defense = ColorTranslator.FromHtml("#4073D9");
+        public static readonly Color Archer = ColorTranslator.FromHtml("#33A64C");
+        public static readonly Color Mage = ColorTranslator.FromHtml("#9B59D0");
+        public static readonly Color Soldier = ColorTranslator.FromHtml("#B08D57");
+        public static readonly Color Support = ColorTranslator.FromHtml("#2FB8A8");
+        public static readonly Color Equipment = ColorTranslator.FromHtml("#D9B226");
         public static readonly Color Locked = ColorTranslator.FromHtml("#595959");
 
         public static Color CategoryColor(string category)
         {
             switch (category)
             {
-                case "Battle": return Battle;
-                case "Development": return Development;
-                case "Institution": return Institution;
-                case "Engineering": return Engineering;
+                case "Core": return Core;
+                case "Melee": return Melee;
+                case "Defense": return Defense;
+                case "Archer": return Archer;
+                case "Mage": return Mage;
+                case "Soldier": return Soldier;
+                case "Support": return Support;
                 default: return Locked;
             }
         }

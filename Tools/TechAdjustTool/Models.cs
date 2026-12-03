@@ -4,6 +4,19 @@ using System.Text;
 
 namespace TechAdjustTool
 {
+    /// <summary>ItemConfig_s.cs 中的一件装备（供方形图纸节点下拉选择）。</summary>
+    public sealed class ItemInfo
+    {
+        public int Id;
+        public string Name = "";
+        public string Des = "";
+
+        public override string ToString()
+        {
+            return string.Format("{0} · {1}（{2}）", Id, Name, Des);
+        }
+    }
+
     /// <summary>科技表（StudentTalentConfig_s.cs）中的一个天赋节点。</summary>
     public sealed class TechNode
     {
@@ -55,6 +68,8 @@ namespace TechAdjustTool
         public List<TechNode> Nodes = new List<TechNode>();
         public Dictionary<int, TechNode> ById = new Dictionary<int, TechNode>();
         public HashSet<int> DirtyIds = new HashSet<int>();
+        /// <summary>可选的装备道具（ItemConfig 中 Effect=attr 的条目）。</summary>
+        public List<ItemInfo> EquipmentItems = new List<ItemInfo>();
 
         public bool IsDirty
         {

@@ -215,20 +215,28 @@ public static class SysColor
 
     public static class Tech
     {
-        public static readonly Color BattleColor = new Color(0.8f, 0.25f, 0.2f, 1f);
-        public static readonly Color DevelopmentColor = new Color(0.2f, 0.65f, 0.3f, 1f);
-        public static readonly Color InstitutionColor = new Color(0.25f, 0.45f, 0.85f, 1f);
-        public static readonly Color EngineeringColor = new Color(0.85f, 0.7f, 0.15f, 1f);
+        public static readonly Color CoreColor = new Color(0.95f, 0.76f, 0.31f, 1f);     // 核心起点-金
+        public static readonly Color MeleeColor = new Color(0.8f, 0.25f, 0.2f, 1f);      // 近战攻击-红
+        public static readonly Color DefenseColor = new Color(0.25f, 0.45f, 0.85f, 1f);  // 防御-蓝
+        public static readonly Color ArcherColor = new Color(0.2f, 0.65f, 0.3f, 1f);     // 弓箭-绿
+        public static readonly Color MageColor = new Color(0.61f, 0.35f, 0.82f, 1f);     // 法师-紫
+        public static readonly Color SoldierColor = new Color(0.69f, 0.55f, 0.34f, 1f);  // 士兵-青铜
+        public static readonly Color SupportColor = new Color(0.18f, 0.72f, 0.66f, 1f);  // 辅助-青
+        public static readonly Color EquipmentColor = new Color(0.85f, 0.7f, 0.15f, 1f); // 装备图纸-黄
         public static readonly Color LockedColor = new Color(0.35f, 0.35f, 0.35f, 1f);
+        public static readonly Color EliteBorderColor = new Color(0.72f, 0.53f, 0.04f, 1f); // 贵节点（特殊属性）-暗金描边
 
         public static Color GetCategoryColor(string category)
         {
             switch (category)
             {
-                case "Battle": return BattleColor;
-                case "Development": return DevelopmentColor;
-                case "Institution": return InstitutionColor;
-                case "Engineering": return EngineeringColor;
+                case "Core": return CoreColor;
+                case "Melee": return MeleeColor;
+                case "Defense": return DefenseColor;
+                case "Archer": return ArcherColor;
+                case "Mage": return MageColor;
+                case "Soldier": return SoldierColor;
+                case "Support": return SupportColor;
                 default: return LockedColor;
             }
         }
