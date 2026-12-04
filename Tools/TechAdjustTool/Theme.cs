@@ -33,7 +33,7 @@ namespace TechAdjustTool
         public static readonly Color Support = ColorTranslator.FromHtml("#2FB8A8");
         public static readonly Color Equipment = ColorTranslator.FromHtml("#D9B226");
         public static readonly Color Locked = ColorTranslator.FromHtml("#595959");
-        /// <summary>贵节点（非攻击/生命属性）暗金描边，与游戏内 Tech.EliteBorderColor 保持一致。</summary>
+        /// <summary>贵节点（非攻击/生命/护甲属性）暗金描边，与游戏内 Tech.EliteBorderColor 保持一致。</summary>
         public static readonly Color EliteBorder = ColorTranslator.FromHtml("#B8860B");
 
         public static Color CategoryColor(string category)

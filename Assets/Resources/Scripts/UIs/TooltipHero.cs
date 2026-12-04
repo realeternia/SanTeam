@@ -247,6 +247,8 @@ public class TooltipHero : BaseTooltip
 
         // 属性列表：英雄卡专用，显示全部8项（攻/法/命/攻速/护甲/魔抗/移速/射程，无双已并入攻）
         bool isHero = ConfigManager.IsHeroCard(heroId);
+        // 科技树已点亮天赋覆盖的属性键：对应属性图标加金色底图作为区分（每个职业+属性最多一次）
+        var talentAttrs = isHero ? StudentManager.GetHeroTalentAttrs(player, heroId) : null;
 
         // 装备加成汇总：已装备物品（最多3槽）的属性总和（攻/法/命/护甲/魔抗/攻速比例）；
         // 无装备或无玩家上下文（商店/排行榜）时全为0。装备行内容与基础属性数值调整都依赖该汇总
@@ -299,6 +301,7 @@ public class TooltipHero : BaseTooltip
                 var attrCfg = HeroAttrConfig.GetConfigByname(attrKeys[i]);
                 string attrIcon = string.IsNullOrEmpty(attrCfg.Icon) ? "attrhp" : attrCfg.Icon;
                 attrCells[i].SetAttr(attrIcon, attrVals[i]);
+                attrCells[i].SetTechBonus(talentAttrs != null && talentAttrs.Contains(attrKeys[i]));
                 shownAttr++;
                 lastShownRow = i / 2;
             }

@@ -285,8 +285,8 @@ public class StudentTalentPanelControl : MonoBehaviour
         var nameText = MakeText(node.transform, "Name", cfg.Name, 28, Color.white, TextAlignmentOptions.Center);
         Place(nameText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(NodeWidth - 16f, NodeHeight - 20f));
 
-        // 贵节点（非攻击/生命属性）常驻暗金色描边，便于识别高价值节点
-        if (cfg.Shape == 1 && !string.IsNullOrEmpty(cfg.EffectAttr) && cfg.EffectAttr != "atk" && cfg.EffectAttr != "hp")
+        // 贵节点（非攻击/生命/护甲属性）常驻暗金色描边，便于识别高价值节点
+        if (cfg.Shape == 1 && !string.IsNullOrEmpty(cfg.EffectAttr) && cfg.EffectAttr != "atk" && cfg.EffectAttr != "hp" && cfg.EffectAttr != "armor")
         {
             var border = node.AddComponent<Outline>();
             border.effectColor = SysColor.Tech.EliteBorderColor;

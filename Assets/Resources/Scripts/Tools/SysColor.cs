@@ -224,7 +224,7 @@ public static class SysColor
         public static readonly Color SupportColor = new Color(0.18f, 0.72f, 0.66f, 1f);  // 辅助-青
         public static readonly Color EquipmentColor = new Color(0.85f, 0.7f, 0.15f, 1f); // 装备图纸-黄
         public static readonly Color LockedColor = new Color(0.35f, 0.35f, 0.35f, 1f);
-        public static readonly Color EliteBorderColor = new Color(0.72f, 0.53f, 0.04f, 1f); // 贵节点（特殊属性）-暗金描边
+        public static readonly Color EliteBorderColor = new Color(0.72f, 0.53f, 0.04f, 1f); // 贵节点（特殊属性，不含攻击/生命/护甲）-暗金描边
 
         public static Color GetCategoryColor(string category)
         {

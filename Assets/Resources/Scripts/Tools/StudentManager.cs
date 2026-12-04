@@ -168,8 +168,9 @@ public static class StudentManager
     }
 
     /// <summary>
-    /// 把已点亮的圆形属性天赋叠加到指定英雄的最终属性上（仅人类玩家生效）。
-    /// 由 HeroSelectionTool.GetCardAttr 统一调用，战斗与 Tooltip 自动一致。
+    /// 把已点亮的圆形属性天赋按百分比叠加到指定英雄的最终属性上（仅人类玩家生效）。
+    /// 天赋 Value 统一为百分比点数（5=+5%）；由 HeroSelectionTool.GetCardAttr 统一调用，
+    /// 战斗、卡片商店与 Bag/排行榜 Tooltip 因此自动一致。
     /// </summary>
     public static void ApplyHeroBonuses(PlayerInfo player, int heroId, AttrInfo attr)
     {
@@ -184,6 +185,8 @@ public static class StudentManager
         var heroCfg = HeroConfig.GetConfig(heroId);
         EnsureLoaded();
 
+        TalentPercents pct = default(TalentPercents);
+        var applied = new HashSet<string>();
         foreach (var cfg in StudentTalentConfig.ConfigList)
         {
             if (cfg == null || cfg.Shape != ShapeCircle)
@@ -197,12 +200,38 @@ public static class StudentManager
                 continue;
             if (cfg.TargetType != TargetAll && cfg.TargetType != TargetJob)
                 continue;
-            ApplyAttr(attr, cfg.EffectAttr, cfg.Value);
+            // 同一「职业（或全体）+ 属性」只计算一次，避免多分支重复节点叠加
+            if (!applied.Add(TalentKey(cfg)))
+                continue;
+            pct.Add(cfg.EffectAttr, cfg.Value);
         }
+        if (pct.IsEmpty)
+            return;
+        ApplyHeroPercents(pct, heroCfg, attr);
+    }
+
+    /// <summary>把百分比加点折算到英雄属性：四主属性直接放大，次级属性按职业基准折算为附加值。</summary>
+    private static void ApplyHeroPercents(TalentPercents pct, HeroConfig heroCfg, AttrInfo attr)
+    {
+        // 四主属性：按百分比放大英雄面板值（含星级成长）
+        attr.Atk = GrowPercent(attr.Atk, pct.Atk);
+        attr.Ap = GrowPercent(attr.Ap, pct.Ap);
+        attr.Hp = GrowPercent(attr.Hp, pct.Hp);
+        // 攻速/暴击是比例属性：百分比点直接叠加到比例（0.05 = +5%）
+        if (pct.AtkSpeed != 0)
+            attr.AttackSpeedRate += pct.AtkSpeed / 100f;
+        if (pct.Crit != 0)
+            attr.CritRate += pct.Crit / 100f;
+        // 次级属性：战斗与 Tooltip 都按「职业基准 + attr 附加值」计算，这里把基准的百分比折算成附加值
+        attr.Armor += GrowPercent(heroCfg.Armor, pct.Armor) - heroCfg.Armor;
+        attr.MagicRes += GrowPercent(heroCfg.MagicRes, pct.MagicRes) - heroCfg.MagicRes;
+        attr.MoveSpeed += GrowPercent(heroCfg.MoveSpeed, pct.MoveSpeed) - heroCfg.MoveSpeed;
+        attr.HpRegen += GrowPercent(heroCfg.HpRegen, pct.HpRegen) - heroCfg.HpRegen;
+        attr.MpRegen += GrowPercent(heroCfg.MpRegen, pct.MpRegen) - heroCfg.MpRegen;
     }
 
     /// <summary>
-    /// 把已点亮的“士兵”天赋叠加到新生成的士兵单位上（仅人类玩家）。
+    /// 把已点亮的“士兵”天赋按百分比叠加到新生成的士兵单位上（仅人类玩家）。
     /// 只作用于真正的士兵，不含英雄与技能召唤物；需在设置完士兵基础属性、Init 之前调用。
     /// </summary>
     public static void ApplySoldierBonuses(PlayerInfo player, Chess unit)
@@ -214,8 +243,8 @@ public static class StudentManager
             return;
 
         EnsureLoaded();
-        var attr = new AttrInfo();
-        bool any = false;
+        TalentPercents pct = default(TalentPercents);
+        var applied = new HashSet<string>();
         foreach (var cfg in StudentTalentConfig.ConfigList)
         {
             if (cfg == null || cfg.Shape != ShapeCircle)
@@ -224,46 +253,129 @@ public static class StudentManager
                 continue;
             if (!IsUnlocked(cfg.Id))
                 continue;
-            ApplyAttr(attr, cfg.EffectAttr, cfg.Value);
-            any = true;
+            // 士兵每种属性只计算一次
+            if (!applied.Add(TalentKey(cfg)))
+                continue;
+            pct.Add(cfg.EffectAttr, cfg.Value);
         }
-        if (!any)
+        if (pct.IsEmpty)
             return;
 
-        unit.maxHp += attr.Hp;
-        unit.atk += attr.Atk;
-        unit.ap += attr.Ap;
-        unit.armor += attr.Armor;
-        unit.magicRes += attr.MagicRes;
-        unit.moveSpeed += attr.MoveSpeed;
-        unit.hpRegen += attr.HpRegen;
-        unit.attackSpeedRate += attr.AttackSpeedRate;
-        unit.critRate += attr.CritRate;
-        unit.dodgeRate += attr.DodgeRate;
-        unit.mpRegen += attr.MpRegen;
+        // 数值型属性按基础值百分比放大；攻速/暴击/闪避属于比例属性，直接叠加百分比点
+        unit.maxHp = GrowPercent(unit.maxHp, pct.Hp);
+        unit.atk = GrowPercent(unit.atk, pct.Atk);
+        unit.ap = GrowPercent(unit.ap, pct.Ap);
+        unit.armor = GrowPercent(unit.armor, pct.Armor);
+        unit.magicRes = GrowPercent(unit.magicRes, pct.MagicRes);
+        if (pct.MoveSpeed != 0)
+            unit.moveSpeed *= 1f + pct.MoveSpeed / 100f;
+        if (pct.HpRegen != 0)
+            unit.hpRegen *= 1f + pct.HpRegen / 100f;
+        if (pct.MpRegen != 0)
+            unit.mpRegen *= 1f + pct.MpRegen / 100f;
+        if (pct.AtkSpeed != 0)
+            unit.attackSpeedRate += pct.AtkSpeed / 100f;
+        if (pct.Crit != 0)
+            unit.critRate += pct.Crit / 100f;
+        if (pct.Dodge != 0)
+            unit.dodgeRate += pct.Dodge / 100f;
     }
 
-    // 属性键 → AttrInfo 字段（攻速/暴击/回蓝按百分比语义换算）
-    private static void ApplyAttr(AttrInfo attr, string key, int value)
+    /// <summary>
+    /// 该英雄当前已点亮天赋覆盖的属性键集合（全体/指定职业，按「职业+属性」去重）。
+    /// 卡片 Tooltip 用它对对应属性图标加金色底图；AI 或未点亮时返回空集合。
+    /// </summary>
+    public static HashSet<string> GetHeroTalentAttrs(PlayerInfo player, int heroId)
     {
-        if (string.IsNullOrEmpty(key) || value == 0)
-            return;
-        switch (key)
+        var attrs = new HashSet<string>();
+        if (player == null || player.pid != 0 || player.isAI)
+            return attrs;
+        if (!HeroConfig.HasConfig(heroId))
+            return attrs;
+
+        var heroCfg = HeroConfig.GetConfig(heroId);
+        EnsureLoaded();
+
+        foreach (var cfg in StudentTalentConfig.ConfigList)
         {
-            case "atk": attr.Atk += value; break;
-            case "ap": attr.Ap += value; break;
-            case "hp": attr.Hp += value; break;
-            case "armor": attr.Armor += value; break;
-            case "magicres": attr.MagicRes += value; break;
-            case "movespeed": attr.MoveSpeed += value; break;
-            case "hpRegen": attr.HpRegen += value; break;
-            case "atkspeed": attr.AttackSpeedRate += value / 100f; break;
-            case "crit": attr.CritRate += value / 100f; break;
-            case "dodge": attr.DodgeRate += value / 100f; break;
-            case "mpRegen": attr.MpRegen += value; break;
-            default:
-                GameLog.Warn("StudentManager.ApplyAttr: 未知属性键 " + key);
-                break;
+            if (cfg == null || cfg.Shape != ShapeCircle)
+                continue;
+            if (!IsUnlocked(cfg.Id))
+                continue;
+            if (cfg.TargetType == TargetSoldier)
+                continue;
+            if (cfg.TargetType == TargetJob && cfg.TargetValue != heroCfg.Job)
+                continue;
+            if (cfg.TargetType != TargetAll && cfg.TargetType != TargetJob)
+                continue;
+            if (string.IsNullOrEmpty(cfg.EffectAttr))
+                continue;
+            attrs.Add(cfg.EffectAttr);
+        }
+        return attrs;
+    }
+
+    /// <summary>天赋去重键：同一「作用对象 + 属性」只计算一次。</summary>
+    private static string TalentKey(StudentTalentConfig cfg)
+    {
+        string target = cfg.TargetType == TargetJob ? cfg.TargetValue : "*";
+        return target + "|" + cfg.EffectAttr;
+    }
+
+    /// <summary>数值按百分比放大：pct 为百分比点数（5=+5%），四舍五入取整。</summary>
+    private static int GrowPercent(int baseValue, int pct)
+    {
+        if (baseValue == 0 || pct == 0)
+            return baseValue;
+        return (int)Math.Round(baseValue * (1f + pct / 100f), MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>科技树圆形天赋的百分比加点累加器（键 → 百分比点数，5=+5%）。</summary>
+    private struct TalentPercents
+    {
+        public int Atk;
+        public int Ap;
+        public int Hp;
+        public int Armor;
+        public int MagicRes;
+        public int MoveSpeed;
+        public int HpRegen;
+        public int MpRegen;
+        public int AtkSpeed;
+        public int Crit;
+        public int Dodge;
+
+        public bool IsEmpty
+        {
+            get
+            {
+                return Atk == 0 && Ap == 0 && Hp == 0 && Armor == 0 && MagicRes == 0
+                    && MoveSpeed == 0 && HpRegen == 0 && MpRegen == 0
+                    && AtkSpeed == 0 && Crit == 0 && Dodge == 0;
+            }
+        }
+
+        public void Add(string key, int value)
+        {
+            if (string.IsNullOrEmpty(key) || value == 0)
+                return;
+            switch (key)
+            {
+                case "atk": Atk += value; break;
+                case "ap": Ap += value; break;
+                case "hp": Hp += value; break;
+                case "armor": Armor += value; break;
+                case "magicres": MagicRes += value; break;
+                case "movespeed": MoveSpeed += value; break;
+                case "hpRegen": HpRegen += value; break;
+                case "mpRegen": MpRegen += value; break;
+                case "atkspeed": AtkSpeed += value; break;
+                case "crit": Crit += value; break;
+                case "dodge": Dodge += value; break;
+                default:
+                    GameLog.Warn("StudentManager.TalentPercents: 未知属性键 " + key);
+                    break;
+            }
         }
     }
 

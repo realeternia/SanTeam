@@ -2,18 +2,30 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.IO;
 using System.Windows.Forms;
 
 namespace TechAdjustTool
 {
     /// <summary>
     /// 科技树画布：按 PosX/PosY 绘制节点与前置连线（箭头指向被解锁节点）。
-    /// 节点位置固定不可拖动（坐标在右侧属性面板修改）；拖动空白平移、滚轮缩放；连线模式下点起点再点终点建立前后关系。
+    /// 拖动空白平移、滚轮缩放；拖动节点到另一个节点上松开可交换两者配置（Id/坐标/前置关系不变）；连线模式下点起点再点终点建立前后关系。
     /// </summary>
     public sealed class TechGraphView : Control
     {
         private const float NodeWidth = 160f;
         private const float NodeHeight = 100f;
+
+        // 职业短名 → 职业技能图标文件（Textures/SkillPic，取自职业技能 Icon）
+        private static readonly Dictionary<string, string> JobIconFiles = new Dictionary<string, string>
+        {
+            { "王", "shuai" }, { "马", "ma" }, { "车", "che" }, { "弓", "gong" }, { "弩", "nu" }, { "炮", "pao" },
+            { "士", "shi" }, { "盾", "dun" }, { "扇", "shan" }, { "相", "xiang" }, { "棋", "mou" }, { "鼓", "gu" },
+            { "琴", "song" }, { "医", "heal" }, { "锤", "dao" }, { "枪", "qiang" }, { "戟", "ji" }, { "工", "gong3" }
+        };
+
+        // 已加载的职业图标缓存（按文件名；null 表示缺失，避免重复读盘）
+        private readonly Dictionary<string, Image> jobIconCache = new Dictionary<string, Image>();
         private const float ArrowLength = 26f;
         private const float ArrowHalf = 7f;
 
@@ -41,6 +53,13 @@ namespace TechAdjustTool
 
         private bool panning;
         private Point lastMouse;
+
+        // 节点拖拽交换：按住节点拖到另一个节点上松开，交换两者配置（Id/坐标/前置关系保留）
+        private const int DragThreshold = 4;
+        private TechNode dragSource;
+        private bool draggingNode;
+        private Point dragStart;
+        private TechNode swapTarget;
 
         public event Action<TechNode> NodeSelected;
         public event Action<TechNode> NodeDataChanged;
@@ -283,9 +302,9 @@ namespace TechAdjustTool
                 }
 
                 bool elite = node.Shape == 1 && !string.IsNullOrEmpty(node.EffectAttr) &&
-                             node.EffectAttr != "atk" && node.EffectAttr != "hp";
+                             node.EffectAttr != "atk" && node.EffectAttr != "hp" && node.EffectAttr != "armor";
 
-                // 贵节点（非攻击/生命属性）暗金描边常驻，选中/连线高亮叠加在其上
+                // 贵节点（非攻击/生命/护甲属性）暗金描边常驻，选中/连线高亮叠加在其上
                 if (elite)
                 {
                     using (var pen = new Pen(Theme.EliteBorder, 2.6f))
@@ -303,6 +322,20 @@ namespace TechAdjustTool
                 if (node == selected)
                 {
                     using (var pen = new Pen(Color.White, 2.6f))
+                    {
+                        if (node.Shape == 2)
+                        {
+                            using (var path = Theme.RoundRect(rect, 6f * Math.Max(0.6f, zoom)))
+                                g.DrawPath(pen, path);
+                        }
+                        else
+                            g.DrawEllipse(pen, rect);
+                    }
+                }
+                else if (node == swapTarget)
+                {
+                    // 拖拽悬停的交换目标：橙色粗描边
+                    using (var pen = new Pen(Theme.Accent, 3.5f))
                     {
                         if (node.Shape == 2)
                         {
@@ -344,11 +377,72 @@ namespace TechAdjustTool
                 if (zoom < 0.32f)
                     continue;
 
+                DrawJobBadge(g, node, rect);
+
                 GraphicsState state = g.Save();
                 g.SetClip(rect);
                 DrawNodeText(g, node, rect);
                 g.Restore(state);
             }
+        }
+
+        /// <summary>职业天赋节点右上角绘制职业图标徽章（士兵/全体节点不画）。</summary>
+        private void DrawJobBadge(Graphics g, TechNode node, RectangleF rect)
+        {
+            if (node.TargetType != 1)
+                return;
+            Image icon = GetJobIcon(node.TargetValue);
+            if (icon == null)
+                return;
+
+            float size = Math.Max(32f, 60f * zoom);
+            float x = rect.Right - size * 0.55f;
+            float y = rect.Top - size * 0.45f;
+            var badge = new RectangleF(x, y, size, size);
+
+            Color accent = node.Shape == 2 ? Theme.Equipment : Theme.CategoryColor(node.Category);
+            using (var bg = new SolidBrush(Color.FromArgb(235, 30, 34, 42)))
+                g.FillEllipse(bg, badge);
+            using (var pen = new Pen(accent, 2f))
+                g.DrawEllipse(pen, badge);
+
+            var imgRect = new RectangleF(x + 4f, y + 4f, size - 8f, size - 8f);
+            InterpolationMode oldInterp = g.InterpolationMode;
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(icon, imgRect);
+            g.InterpolationMode = oldInterp;
+        }
+
+        /// <summary>按职业短名加载职业技能图标（Textures/SkillPic/&lt;拼音&gt;.png），结果缓存。</summary>
+        private Image GetJobIcon(string job)
+        {
+            if (store == null || string.IsNullOrEmpty(job))
+                return null;
+            string file;
+            if (!JobIconFiles.TryGetValue(job, out file))
+                return null;
+
+            Image cached;
+            if (jobIconCache.TryGetValue(file, out cached))
+                return cached;
+
+            Image icon = null;
+            try
+            {
+                string path = Path.Combine(store.RootDir ?? "", "Assets", "Resources", "Textures", "SkillPic", file + ".png");
+                if (File.Exists(path))
+                {
+                    using (var stream = new FileStream(path, FileMode.Open, FileAccess.Read))
+                    using (var source = Image.FromStream(stream))
+                        icon = new Bitmap(source);
+                }
+            }
+            catch
+            {
+                icon = null;
+            }
+            jobIconCache[file] = icon;
+            return icon;
         }
 
         private void DrawNodeText(Graphics g, TechNode node, RectangleF rect)
@@ -452,14 +546,21 @@ namespace TechAdjustTool
                 return;
             }
 
-            // 节点禁止拖动：只做选中；连线模式下点按节点直接建立前后关系。
+            // 节点：选中；连线模式下点按节点直接建立前后关系，否则按住可拖拽到另一个节点交换配置。
             selected = node;
             viewInitialized = true;
             Invalidate();
             if (NodeSelected != null)
                 NodeSelected(node);
             if (linkMode)
+            {
                 HandleLinkClick(node);
+                return;
+            }
+            dragSource = node;
+            draggingNode = false;
+            dragStart = e.Location;
+            Capture = true;
         }
 
         protected override void OnMouseMove(MouseEventArgs e)
@@ -467,6 +568,26 @@ namespace TechAdjustTool
             base.OnMouseMove(e);
             if (store == null)
                 return;
+
+            if (dragSource != null)
+            {
+                if (!draggingNode)
+                {
+                    if (Math.Abs(e.X - dragStart.X) + Math.Abs(e.Y - dragStart.Y) <= DragThreshold)
+                        return;
+                    draggingNode = true;
+                    Cursor = Cursors.Hand;
+                }
+
+                TechNode hit = HitNode(e.Location);
+                TechNode target = hit != null && hit != dragSource ? hit : null;
+                if (target != swapTarget)
+                {
+                    swapTarget = target;
+                    Invalidate();
+                }
+                return;
+            }
 
             if (!panning)
                 return;
@@ -483,6 +604,23 @@ namespace TechAdjustTool
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+
+            if (dragSource != null)
+            {
+                TechNode source = dragSource;
+                TechNode target = swapTarget;
+                dragSource = null;
+                swapTarget = null;
+                draggingNode = false;
+                Capture = false;
+                Cursor = Cursors.Default;
+                if (target != null)
+                    SwapConfig(source, target);
+                else
+                    Invalidate();
+                return;
+            }
+
             panning = false;
             Capture = false;
             Cursor = Cursors.Default;
@@ -494,6 +632,9 @@ namespace TechAdjustTool
             if (Capture)
                 return;
             panning = false;
+            dragSource = null;
+            swapTarget = null;
+            draggingNode = false;
             Cursor = Cursors.Default;
         }
 
@@ -737,6 +878,35 @@ namespace TechAdjustTool
             float dx = p.X - q.X;
             float dy = p.Y - q.Y;
             return (float)Math.Sqrt(dx * dx + dy * dy);
+        }
+
+        /// <summary>交换两个节点的科技配置：只换内容字段，Id/坐标/前置关系保留在各自槽位。</summary>
+        private void SwapConfig(TechNode a, TechNode b)
+        {
+            if (a == null || b == null || a == b)
+                return;
+
+            string aName = a.Name;
+            string bName = b.Name;
+
+            string name = a.Name; a.Name = b.Name; b.Name = name;
+            string des = a.Des; a.Des = b.Des; b.Des = des;
+            int shape = a.Shape; a.Shape = b.Shape; b.Shape = shape;
+            string category = a.Category; a.Category = b.Category; b.Category = category;
+            int cost = a.Cost; a.Cost = b.Cost; b.Cost = cost;
+            string effectAttr = a.EffectAttr; a.EffectAttr = b.EffectAttr; b.EffectAttr = effectAttr;
+            int targetType = a.TargetType; a.TargetType = b.TargetType; b.TargetType = targetType;
+            string targetValue = a.TargetValue; a.TargetValue = b.TargetValue; b.TargetValue = targetValue;
+            int value = a.Value; a.Value = b.Value; b.Value = value;
+            int itemId = a.ItemId; a.ItemId = b.ItemId; b.ItemId = itemId;
+
+            store.MarkDirty(a.Id);
+            store.MarkDirty(b.Id);
+            selected = a;
+            Invalidate();
+            if (NodeDataChanged != null)
+                NodeDataChanged(a);
+            Report(string.Format("已交换「{0}」与「{1}」的配置（Id/坐标/前置关系不变）", aName, bName));
         }
 
         private void Report(string message)

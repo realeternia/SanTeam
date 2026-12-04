@@ -40,8 +40,6 @@ namespace TechAdjustTool
             {"atk", "攻击"}, {"ap", "法强"}, {"hp", "生命"}, {"armor", "护甲"}, {"magicres", "魔抗"},
             {"hpRegen", "回血"}, {"atkspeed", "攻速"}, {"crit", "暴击"}, {"mpRegen", "回蓝"}, {"movespeed", "移速"}
         };
-        /// <summary>按百分比展示数值的属性。</summary>
-        private static readonly HashSet<string> PercentAttrs = new HashSet<string> { "atkspeed", "crit", "movespeed" };
 
         private TechStore store;
         private TechNode node;
@@ -132,7 +130,7 @@ namespace TechAdjustTool
             Place(cboTargetValue, y);
             y += 30;
 
-            y = AddCaption("学会后数值（攻速/暴击按百分比填）", y);
+            y = AddCaption("学会后数值（百分比点数，5 = +5%）", y);
             numValue = MakeNum(0, 999999);
             Place(numValue, y);
             y += 30;
@@ -179,7 +177,8 @@ namespace TechAdjustTool
             hint.Font = Theme.Small;
             hint.ForeColor = Theme.Faint;
             hint.Text = "提示：六方向按钮直接切换相邻格的前后关系与箭头朝向；"
-                + "节点在画布上固定不可拖动，坐标请直接修改下方布局 X/Y。"
+                + "按住节点拖到另一个节点上松开可交换两者配置（Id/坐标/前置关系不变）；"
+                + "坐标也可直接修改下方布局 X/Y。"
                 + "非相邻关系可在画布右键连线删除。";
             Controls.Add(hint);
 
@@ -425,7 +424,7 @@ namespace TechAdjustTool
             if (string.IsNullOrEmpty(n.EffectAttr) || !AttrNames.TryGetValue(n.EffectAttr, out attr))
                 return;
 
-            string value = n.Value + (PercentAttrs.Contains(n.EffectAttr) ? "%" : "");
+            string value = n.Value + "%";
             if (n.TargetType == 1)
             {
                 if (string.IsNullOrEmpty(n.TargetValue))
