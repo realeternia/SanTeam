@@ -2202,7 +2202,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8f923d3a1320399488d0cc112fb86132, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
-  textTemplate: {fileID: 7664578600974652046}
   techPointsText: {fileID: 4355119866281441198}
   techLevelText: {fileID: 1553839506165661919}
   totalText: {fileID: 5373926232483817904}
@@ -3629,8 +3628,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
-  m_AnchoredPosition: {x: 30, y: -180}
-  m_SizeDelta: {x: 800, y: 250}
+  m_AnchoredPosition: {x: 867, y: -67}
+  m_SizeDelta: {x: 500, y: 250}
   m_Pivot: {x: 0, y: 1}
 --- !u!222 &8836030809641837499
 CanvasRenderer:

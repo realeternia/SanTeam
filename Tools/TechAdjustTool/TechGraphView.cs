@@ -24,6 +24,14 @@ namespace TechAdjustTool
             { "琴", "song" }, { "医", "heal" }, { "锤", "dao" }, { "枪", "qiang" }, { "戟", "ji" }, { "工", "gong3" }
         };
 
+        // 属性键 → 中文名（与游戏 HeroAttrConfig.Cname 一致）
+        private static readonly Dictionary<string, string> AttrNames = new Dictionary<string, string>
+        {
+            { "atk", "攻击" }, { "ap", "法强" }, { "hp", "生命" }, { "armor", "护甲" }, { "magicres", "魔抗" },
+            { "atkspeed", "攻速" }, { "crit", "暴击" }, { "hpRegen", "回血" }, { "mpRegen", "回蓝" },
+            { "movespeed", "移速" }, { "dodge", "闪避" }
+        };
+
         // 已加载的职业图标缓存（按文件名；null 表示缺失，避免重复读盘）
         private readonly Dictionary<string, Image> jobIconCache = new Dictionary<string, Image>();
         private const float ArrowLength = 26f;
@@ -301,10 +309,10 @@ namespace TechAdjustTool
                         g.FillEllipse(brush, rect);
                 }
 
-                bool elite = node.Shape == 1 && !string.IsNullOrEmpty(node.EffectAttr) &&
-                             node.EffectAttr != "atk" && node.EffectAttr != "hp" && node.EffectAttr != "armor";
+                bool elite = node.Shape == 2 || (node.Shape == 1 && !string.IsNullOrEmpty(node.EffectAttr) &&
+                             node.EffectAttr != "atk" && node.EffectAttr != "hp" && node.EffectAttr != "armor");
 
-                // 贵节点（非攻击/生命/护甲属性）暗金描边常驻，选中/连线高亮叠加在其上
+                // 贵节点（非攻击/生命/护甲属性）与方形图纸节点暗金描边常驻，选中/连线高亮叠加在其上
                 if (elite)
                 {
                     using (var pen = new Pen(Theme.EliteBorder, 2.6f))
@@ -377,8 +385,6 @@ namespace TechAdjustTool
                 if (zoom < 0.32f)
                     continue;
 
-                DrawJobBadge(g, node, rect);
-
                 GraphicsState state = g.Save();
                 g.SetClip(rect);
                 DrawNodeText(g, node, rect);
@@ -386,31 +392,21 @@ namespace TechAdjustTool
             }
         }
 
-        /// <summary>职业天赋节点右上角绘制职业图标徽章（士兵/全体节点不画）。</summary>
-        private void DrawJobBadge(Graphics g, TechNode node, RectangleF rect)
+        /// <summary>职业节点左侧绘制职业图标，返回图标右边界（无图标返回节点左边界）。</summary>
+        private float DrawJobIconInline(Graphics g, TechNode node, RectangleF rect)
         {
-            if (node.TargetType != 1)
-                return;
             Image icon = GetJobIcon(node.TargetValue);
             if (icon == null)
-                return;
+                return rect.X;
 
-            float size = Math.Max(32f, 60f * zoom);
-            float x = rect.Right - size * 0.55f;
-            float y = rect.Top - size * 0.45f;
-            var badge = new RectangleF(x, y, size, size);
-
-            Color accent = node.Shape == 2 ? Theme.Equipment : Theme.CategoryColor(node.Category);
-            using (var bg = new SolidBrush(Color.FromArgb(235, 30, 34, 42)))
-                g.FillEllipse(bg, badge);
-            using (var pen = new Pen(accent, 2f))
-                g.DrawEllipse(pen, badge);
-
-            var imgRect = new RectangleF(x + 4f, y + 4f, size - 8f, size - 8f);
+            float size = rect.Height * 0.46f;
+            float x = rect.X + rect.Width * 0.10f;
+            float y = rect.Y + (rect.Height - size) * 0.5f;
             InterpolationMode oldInterp = g.InterpolationMode;
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(icon, imgRect);
+            g.DrawImage(icon, new RectangleF(x, y, size, size));
             g.InterpolationMode = oldInterp;
+            return x + size;
         }
 
         /// <summary>按职业短名加载职业技能图标（Textures/SkillPic/&lt;拼音&gt;.png），结果缓存。</summary>
@@ -455,10 +451,26 @@ namespace TechAdjustTool
             using (var costBrush = new SolidBrush(Color.FromArgb(215, 255, 255, 255)))
                 g.DrawString(cost, smallFont, costBrush, rect.Right - costSize.Width - 6f, rect.Bottom - costSize.Height - 3f);
 
+            bool isJobNode = node.Shape == 1 && node.TargetType == 1 && !string.IsNullOrEmpty(node.TargetValue);
             using (var nameBrush = new SolidBrush(Color.White))
             {
-                var textRect = new RectangleF(rect.X + 6f, rect.Y + rect.Height * 0.30f, rect.Width - 12f, rect.Height * 0.42f);
-                g.DrawString(node.Name, zoom < 0.55f ? smallFont : nameFont, nameBrush, textRect, CenterFormat);
+                Font font = zoom < 0.55f ? smallFont : nameFont;
+                if (isJobNode)
+                {
+                    // 职业节点：左侧职业图标 + 右侧属性名（如 车图标 + 攻击）
+                    float iconRight = DrawJobIconInline(g, node, rect);
+                    string label;
+                    if (!AttrNames.TryGetValue(node.EffectAttr ?? "", out label))
+                        label = node.EffectAttr ?? "";
+                    var textRect = new RectangleF(iconRight + 4f, rect.Y + rect.Height * 0.30f,
+                                                  rect.Right - iconRight - 12f, rect.Height * 0.42f);
+                    g.DrawString(label, font, nameBrush, textRect, CenterFormat);
+                }
+                else
+                {
+                    var textRect = new RectangleF(rect.X + 6f, rect.Y + rect.Height * 0.30f, rect.Width - 12f, rect.Height * 0.42f);
+                    g.DrawString(node.Name, font, nameBrush, textRect, CenterFormat);
+                }
             }
 
             // 左下角：从中心起点点亮该节点的累计总花费（多前置按祖先去重）

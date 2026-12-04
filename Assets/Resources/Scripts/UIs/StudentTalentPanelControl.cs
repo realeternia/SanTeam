@@ -281,12 +281,25 @@ public class StudentTalentPanelControl : MonoBehaviour
             SelectNode(id);
         });
 
-        // 节点内只显示科技名称（字号加大），是否已学由节点颜色体现
-        var nameText = MakeText(node.transform, "Name", cfg.Name, 28, Color.white, TextAlignmentOptions.Center);
-        Place(nameText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(NodeWidth - 16f, NodeHeight - 20f));
+        // 职业节点：左侧职业图标 + 右侧属性名（如 车图标 + 攻击）
+        // 图纸节点：左侧道具图标 + 右侧“图纸”；其它节点仍显示名称
+        bool isJobNode = cfg.Shape == 1 && cfg.TargetType == 1 && !string.IsNullOrEmpty(cfg.TargetValue);
+        if (isJobNode)
+        {
+            CreateIconTextContent(node.transform, GetJobIcon(cfg.TargetValue), GetAttrDisplayName(cfg.EffectAttr));
+        }
+        else if (cfg.Shape == 2)
+        {
+            CreateIconTextContent(node.transform, GetItemIcon(cfg.ItemId), "图纸");
+        }
+        else
+        {
+            var nameText = MakeText(node.transform, "Name", cfg.Name, 28, Color.white, TextAlignmentOptions.Center);
+            Place(nameText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(NodeWidth - 16f, NodeHeight - 20f));
+        }
 
-        // 贵节点（非攻击/生命/护甲属性）常驻暗金色描边，便于识别高价值节点
-        if (cfg.Shape == 1 && !string.IsNullOrEmpty(cfg.EffectAttr) && cfg.EffectAttr != "atk" && cfg.EffectAttr != "hp" && cfg.EffectAttr != "armor")
+        // 贵节点（非攻击/生命/护甲属性）与方形图纸节点常驻暗金色描边，便于识别
+        if (cfg.Shape == 2 || (cfg.Shape == 1 && !string.IsNullOrEmpty(cfg.EffectAttr) && cfg.EffectAttr != "atk" && cfg.EffectAttr != "hp" && cfg.EffectAttr != "armor"))
         {
             var border = node.AddComponent<Outline>();
             border.effectColor = SysColor.Tech.EliteBorderColor;
@@ -299,6 +312,63 @@ public class StudentTalentPanelControl : MonoBehaviour
         outline.effectDistance = new Vector2(3f, -3f);
         outline.enabled = false;
         nodeOutlines[cfg.Id] = outline;
+    }
+
+    /// <summary>节点内容：左侧图标 + 右侧文本（职业节点=职业图标+属性名；图纸节点=道具图标+“图纸”）。</summary>
+    private void CreateIconTextContent(Transform parent, Sprite icon, string label)
+    {
+        if (icon != null)
+        {
+            var iconObj = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            iconObj.transform.SetParent(parent, false);
+            var iconRt = iconObj.GetComponent<RectTransform>();
+            iconRt.anchorMin = iconRt.anchorMax = new Vector2(0.5f, 0.5f);
+            iconRt.pivot = new Vector2(0.5f, 0.5f);
+            iconRt.anchoredPosition = new Vector2(-44f, 0f);
+            iconRt.sizeDelta = new Vector2(48f, 48f);
+
+            var iconImg = iconObj.GetComponent<Image>();
+            iconImg.sprite = icon;
+            iconImg.preserveAspect = true;
+            iconImg.raycastTarget = false;
+        }
+        else
+        {
+            GameLog.Warn("StudentTalentPanelControl: 科技节点图标缺失 " + label);
+        }
+
+        var labelText = MakeText(parent, "Label", label, 26, Color.white, TextAlignmentOptions.Center);
+        Place(labelText.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(28f, 0f), new Vector2(76f, NodeHeight - 20f));
+    }
+
+    /// <summary>职业图标：职业技能 Icon → Textures/SkillPic。</summary>
+    private static Sprite GetJobIcon(string jobName)
+    {
+        var jobCfg = ConfigManager.GetJobConfig(jobName);
+        if (jobCfg == null)
+            return null;
+        var skillCfg = ConfigManager.GetSkillConfig(jobCfg.NameS, 1);
+        if (skillCfg == null || string.IsNullOrEmpty(skillCfg.Icon))
+            return null;
+        return Resources.Load<Sprite>("Textures/SkillPic/" + skillCfg.Icon);
+    }
+
+    /// <summary>图纸节点的道具图标：ItemConfig.Icon。</summary>
+    private static Sprite GetItemIcon(int itemId)
+    {
+        var itemCfg = ItemConfig.GetConfig(itemId);
+        if (itemCfg == null || string.IsNullOrEmpty(itemCfg.Icon))
+            return null;
+        return ItemIconLoader.Load(itemCfg.Icon);
+    }
+
+    /// <summary>属性键转中文名（HeroAttrConfig.Cname），缺失时回退原键。</summary>
+    private static string GetAttrDisplayName(string key)
+    {
+        if (string.IsNullOrEmpty(key))
+            return "";
+        var cfg = HeroAttrConfig.GetConfigByname(key);
+        return cfg != null && !string.IsNullOrEmpty(cfg.Cname) ? cfg.Cname : key;
     }
 
     // ---------------- 详情 tips ----------------
