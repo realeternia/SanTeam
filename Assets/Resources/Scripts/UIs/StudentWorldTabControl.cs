@@ -11,9 +11,7 @@ public class StudentWorldTabControl : MonoBehaviour
 {
     private bool buttonsBound;
 
-    [SerializeField] private TMP_Text techPointsText;
-    [SerializeField] private TMP_Text techLevelText;
-    [SerializeField] private TMP_Text totalText;
+    [SerializeField] private TMP_Text infoText;
     [SerializeField] private TMP_Text recentText;
     [SerializeField] private Button starMapBtn;
     [SerializeField] private Button quizBtn;
@@ -75,13 +73,10 @@ public class StudentWorldTabControl : MonoBehaviour
     /// <summary>刷新首页信息（科技点/等级/战绩）</summary>
     public void RefreshInfo()
     {
-        if (techPointsText != null)
-            techPointsText.text = "科技点：" + StudentManager.TechPoints;
-        if (techLevelText != null)
-            techLevelText.text = string.Format("科技等级：Lv{0}    装备带入槽位：{1}/{2}",
+        if (infoText != null)
+            infoText.text = string.Format("科技点：{0}    累计获得科技点：{1}\n科技等级：Lv{2}    装备带入槽位：{3}/{4}",
+                StudentManager.TechPoints, StudentManager.GetTotalTechPointsEarned(),
                 StudentManager.GetTechLevel(), StudentManager.GetEquipSlotCount(), PlayerInfo.StudentEquipClaimSlots);
-        if (totalText != null)
-            totalText.text = "累计获得科技点：" + StudentManager.GetTotalTechPointsEarned();
         if (recentText != null)
             recentText.text = BuildRecentText();
     }
