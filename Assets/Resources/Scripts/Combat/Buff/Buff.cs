@@ -36,7 +36,11 @@ public class Buff
         this.caster = caster;
         owner = unit;
         buffCfg = BuffConfig.GetConfig(id);
-        skillCfg = SkillConfig.GetConfig(skillId);
+        // 优先取施法者实际使用的技能配置：个人技能在换技能后是按当前英雄烘焙的克隆，
+        // 保证 Buff 的伤害/治疗等数值随当前英雄而非技能原拥有者；施法者未拥有该技能时回退全局配置
+        skillCfg = caster != null ? caster.GetOwnedSkillConfig(skillId) : null;
+        if (skillCfg == null)
+            skillCfg = SkillConfig.GetConfig(skillId);
         endTime = Time.time + lastTime;
 
         if (buffCfg != null && !string.IsNullOrEmpty(buffCfg.BuffAttrDynamic))

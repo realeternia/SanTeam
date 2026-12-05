@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using CommonConfig;
 using UnityEngine;
 
@@ -41,6 +42,9 @@ public static class HeroScenario
     private static Dictionary<int, HeroInfo> heroInfos = new Dictionary<int, HeroInfo>();
     private static Dictionary<int, BaseHeroPanel> baseHeroPanels = new Dictionary<int, BaseHeroPanel>();
     private static List<BaseSkillStrength> baseSkillStrengths = new List<BaseSkillStrength>();
+    // 按技能行 Id 快速查基础强度（换技能/界面展示按当前英雄重算时使用）
+    private static Dictionary<int, BaseSkillStrength> baseSkillStrengthById = new Dictionary<int, BaseSkillStrength>();
+    private static readonly MethodInfo memberwiseCloneMethod = typeof(object).GetMethod("MemberwiseClone", BindingFlags.Instance | BindingFlags.NonPublic);
 
     /// <summary>当前剧本Id（0 = 老存档）</summary>
     public static int CurrentId { get { return currentId; } }
@@ -68,6 +72,7 @@ public static class HeroScenario
         heroInfos.Clear();
         baseHeroPanels.Clear();
         baseSkillStrengths.Clear();
+        baseSkillStrengthById.Clear();
     }
 
     /// <summary>切换当前剧本，并按新剧本品质重算英雄面板与专属技能强度</summary>
@@ -193,6 +198,41 @@ public static class HeroScenario
         data.heal = heal;
         data.factor = factor;
         baseSkillStrengths.Add(data);
+        baseSkillStrengthById[cfg.Id] = data;
+    }
+
+    /// <summary>
+    /// 为指定英雄生成一份专属技能配置克隆：伤害/治疗按「当前剧本品质 × MP消耗系数 × 该英雄法术倍率」重算。
+    /// 换技能后仍按当前英雄的数值结算，多个英雄同时使用同一技能行时互不影响。
+    /// 未登记基础强度时返回原配置（避免对已烘焙值重复叠乘）。
+    /// </summary>
+    public static SkillConfig BuildHeroSkillConfig(int heroId, SkillConfig source)
+    {
+        if (source == null)
+            return null;
+        if (!baseSkillStrengthById.TryGetValue(source.Id, out var baseData))
+        {
+            GameLog.Warn(string.Format("HeroScenario.BuildHeroSkillConfig: 技能[{0}]行[{1}]未登记基础强度，沿用配置原值", source.Sname, source.Id));
+            return source;
+        }
+        if (!HeroConfig.HasConfig(heroId))
+        {
+            GameLog.Error(string.Format("HeroScenario.BuildHeroSkillConfig: 英雄Id[{0}]在HeroConfig中不存在", heroId));
+            return source;
+        }
+
+        var heroCfg = HeroConfig.GetConfig(heroId);
+        var jobCfg = ConfigManager.GetJobConfig(heroCfg.Job);
+        float magicRate = Mathf.Approximately(heroCfg.MagicRate, 0f) && jobCfg != null ? jobCfg.MagicRate : heroCfg.MagicRate;
+        float mpFactor = Mathf.Clamp(source.MpCost / CombatConst.SkillMpStandard,
+            CombatConst.SkillMpFactorMin, CombatConst.SkillMpFactorMax);
+        float factor = mpFactor * magicRate;
+        int q = Mathf.Clamp(GetQuality(heroId), 1, CombatConst.QualitySkillDamageFactors.Length) - 1;
+
+        var clone = (SkillConfig)memberwiseCloneMethod.Invoke(source, null);
+        clone.DamageStrength = baseData.damage * CombatConst.QualitySkillDamageFactors[q] * factor;
+        clone.HealStrength = baseData.heal * CombatConst.QualitySkillHealFactors[q] * factor;
+        return clone;
     }
 
     // 按当前剧本品质重算英雄主属性面板与专属技能强度

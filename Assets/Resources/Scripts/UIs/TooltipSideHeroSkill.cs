@@ -18,8 +18,8 @@ public class TooltipSideHeroSkill : BaseTooltip
             graphics[i].raycastTarget = false;
     }
 
-    // 显示单个技能的 tips（等级按卡片等级，超过 5 级沿用最高级）
-    public void ShowSkill(SkillConfig cfg, int level)
+    // 显示单个技能的 tips（等级按卡片等级，超过 5 级沿用最高级）；heroId 用于按当前英雄重算数值
+    public void ShowSkill(SkillConfig cfg, int level, int heroId)
     {
         if (cfg == null)
         {
@@ -34,7 +34,8 @@ public class TooltipSideHeroSkill : BaseTooltip
 
         int lv = Mathf.Clamp(level, 1, 5);
         var lvCfg = ConfigManager.GetSkillConfig(cfg.Sname, lv) ?? cfg;
-        string text = cfg.Name + ConfigManager.GetSkillDescript(lvCfg, true);
+        // 换技能后按当前英雄的品质/法术倍率重算展示数值，与战斗结算一致
+        string text = cfg.Name + ConfigManager.GetHeroSkillDescript(lvCfg, heroId, true);
         row.SetSkill(text, cfg.Type, cfg.Icon, lv);
         rect.sizeDelta = new Vector2(TooltipHeroSkill.RowMinWidth, 100f);
         Show();

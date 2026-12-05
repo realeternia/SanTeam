@@ -1,4 +1,4 @@
-// ============================================================
+﻿// ============================================================
 // 战斗模拟器 · 程序入口
 // 启动方式（均无需传参，配置入口见下）：
 //   无参数            打开 GDI+ 主窗体（seed / 双方阵容在窗体中配置）
@@ -12,6 +12,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 using CommonConfig;
 using UnityEngine;
@@ -24,6 +25,15 @@ static class Program
         if (args.Any(a => a == "--cli"))
         {
             CliRunner.Run();
+            return;
+        }
+
+        // 技能切换/剧本品质验证：无需界面，打印各剧本下诸葛亮自身技能与借用钟会技能的数值、tips 与战斗内配置
+        if (args.Any(a => a == "--verify-skills"))
+        {
+            UnityEngine.Application.SetPersistentDataPath(Path.Combine(Path.GetTempPath(), "bs_headless_logs"));
+            ConfigManager.Init();
+            VerifySkillSwitch();
             return;
         }
 
@@ -64,7 +74,7 @@ static class Program
             }
             string eqDesc = string.Join(",", equips.Select(e => e.pid + ":" + e.heroId + ":" + e.itemId));
             if (equips.Count > 0)
-                Console.WriteLine("装备注入: " + eqDesc);
+                Utf8Console.WriteLine("装备注入: " + eqDesc);
             CliRunner.RunBattle(seed, teamA, teamB, soldier, testMp, equips);
             return;
         }
@@ -74,4 +84,154 @@ static class Program
         System.Windows.Forms.Application.SetCompatibleTextRenderingDefault(false);
         System.Windows.Forms.Application.Run(new MainForm());
     }
+
+    // 验证：各剧本品质下“自身技能 vs 借用技能”的烘焙数值、tips 描述，以及战斗内技能实例配置
+    private static void VerifySkillSwitch()
+    {
+        const int zhugeliangId = 101004;
+        const int zhonghuiId = 105005;
+        const string ownSname = "诸葛亮";
+        const string swapSname = "钟会";
+
+        var ownRow = ConfigManager.GetSkillConfig(ownSname, 1);
+        var swapRow = ConfigManager.GetSkillConfig(swapSname, 1);
+        if (ownRow == null || swapRow == null)
+        {
+            Utf8Console.WriteLine("[FAIL] 未找到技能配置 诸葛亮/钟会");
+            return;
+        }
+
+        Utf8Console.WriteLine("初始全局值 诸葛亮[" + ownRow.Name + "] 伤害=" + ownRow.DamageStrength + " 治疗=" + ownRow.HealStrength);
+        Utf8Console.WriteLine("初始全局值 钟会[" + swapRow.Name + "] 伤害=" + swapRow.DamageStrength + " 治疗=" + swapRow.HealStrength);
+
+        foreach (int scenario in new[] { 1, 2, 3 })
+        {
+            HeroScenario.SetCurrent(scenario);
+            int qz = HeroScenario.GetQuality(zhugeliangId);
+            int qh = HeroScenario.GetQuality(zhonghuiId);
+            var zOwn = HeroScenario.BuildHeroSkillConfig(zhugeliangId, ownRow);
+            var zSwap = HeroScenario.BuildHeroSkillConfig(zhugeliangId, swapRow);
+            var hOwn = HeroScenario.BuildHeroSkillConfig(zhonghuiId, swapRow);
+
+            Utf8Console.WriteLine("");
+            Utf8Console.WriteLine("=== 剧本" + scenario + "（" + HeroScenario.GetScenarioName(scenario) + "）诸葛亮品质=" + qz + " 钟会品质=" + qh + " ===");
+            Utf8Console.WriteLine("诸葛亮 自己[" + ownRow.Name + "] 伤害=" + zOwn.DamageStrength.ToString("F1") + " 治疗=" + zOwn.HealStrength.ToString("F1"));
+            Utf8Console.WriteLine("诸葛亮 借用[" + swapRow.Name + "] 伤害=" + zSwap.DamageStrength.ToString("F1") + " 治疗=" + zSwap.HealStrength.ToString("F1"));
+            Utf8Console.WriteLine("钟会   自己[" + swapRow.Name + "] 伤害=" + hOwn.DamageStrength.ToString("F1") + " 治疗=" + hOwn.HealStrength.ToString("F1"));
+            Utf8Console.WriteLine("tips 诸葛亮(自己): " + StripRich(ConfigManager.GetHeroSkillDescript(ownRow, zhugeliangId, true)));
+            Utf8Console.WriteLine("tips 诸葛亮(借用): " + StripRich(ConfigManager.GetHeroSkillDescript(swapRow, zhugeliangId, true)));
+        }
+
+        // 找一个不同剧本品质不同的英雄，验证同一技能行在不同剧本下按当前剧本品质重算
+        HeroConfig varied = null;
+        int v1 = 0, v2 = 0, v3 = 0;
+        foreach (var h in HeroConfig.ConfigList)
+        {
+            if (string.IsNullOrEmpty(h.Skill1))
+                continue;
+            int q1 = HeroScenario.GetQuality(h.Id, 1);
+            int q2 = HeroScenario.GetQuality(h.Id, 2);
+            int q3 = HeroScenario.GetQuality(h.Id, 3);
+            if (q1 != q2 || q2 != q3)
+            {
+                varied = h; v1 = q1; v2 = q2; v3 = q3;
+                break;
+            }
+        }
+        if (varied != null)
+        {
+            var variedRow = ConfigManager.GetSkillConfig(varied.Skill1, 1);
+            Utf8Console.WriteLine("");
+            Utf8Console.WriteLine("=== 剧本品质不同的英雄：" + varied.Name + "（品质 剧本1=" + v1 + " 剧本2=" + v2 + " 剧本3=" + v3 + "）===");
+            foreach (int s in new[] { 1, 2, 3 })
+            {
+                HeroScenario.SetCurrent(s);
+                var cfg = HeroScenario.BuildHeroSkillConfig(varied.Id, variedRow);
+                Utf8Console.WriteLine("剧本" + s + " 品质=" + HeroScenario.GetQuality(varied.Id)
+                    + " 技能[" + variedRow.Name + "]伤害=" + cfg.DamageStrength.ToString("F1")
+                    + " tips: " + StripRich(ConfigManager.GetHeroSkillDescript(variedRow, varied.Id, true)));
+            }
+        }
+
+        // 战斗内验证：甲=诸葛亮（切换为钟会技能），乙=钟会（原技能），同技能行应因英雄不同而数值不同
+        HeroScenario.SetCurrent(2);
+        float expectZ = HeroScenario.BuildHeroSkillConfig(zhugeliangId, swapRow).DamageStrength;
+        float expectH = HeroScenario.BuildHeroSkillConfig(zhonghuiId, swapRow).DamageStrength;
+
+        var battle = new BattleSim();
+        battle.Setup(new List<int> { zhugeliangId }, new List<int> { zhonghuiId }, 0);
+        battle.Game.players[0].heroSkillChoices[zhugeliangId] = swapSname;
+        battle.Start(2026);
+
+        Utf8Console.WriteLine("");
+        Utf8Console.WriteLine("=== 战斗内个人技能配置（剧本2）===");
+        foreach (var c in battle.World.chessList)
+        {
+            if (c == null || !c.isHero)
+                continue;
+            foreach (var sk in c.skills)
+            {
+                if (sk == null || sk.skillCfg == null)
+                    continue;
+                if (sk.skillCfg.Sname != ownSname && sk.skillCfg.Sname != swapSname)
+                    continue;
+                Utf8Console.WriteLine((c.side == 1 ? "甲" : "乙") + " " + HeroConfig.GetConfig(c.heroId).Name
+                    + " 技能[" + sk.skillCfg.Name + "] id=" + sk.skillCfg.Id
+                    + " 伤害=" + sk.skillCfg.DamageStrength.ToString("F1")
+                    + " 治疗=" + sk.skillCfg.HealStrength.ToString("F1") + " Level=" + sk.Level);
+            }
+        }
+
+        float actualZ = GetHeroSkillDamage(battle, zhugeliangId, swapSname);
+        float actualH = GetHeroSkillDamage(battle, zhonghuiId, swapSname);
+        Utf8Console.WriteLine("校验 诸葛亮借用技能伤害=" + actualZ.ToString("F1") + " 期望=" + expectZ.ToString("F1")
+            + " -> " + (Math.Abs(actualZ - expectZ) < 0.01f ? "PASS" : "FAIL"));
+        Utf8Console.WriteLine("校验 钟会自己技能伤害=" + actualH.ToString("F1") + " 期望=" + expectH.ToString("F1")
+            + " -> " + (Math.Abs(actualH - expectH) < 0.01f ? "PASS" : "FAIL"));
+        Utf8Console.WriteLine("校验 同技能行不同英雄数值不同 -> " + (Math.Abs(actualZ - actualH) > 0.01f ? "PASS" : "FAIL"));
+
+        // 强制满 MP 后跑一小段，确认替换后的技能实际释放
+        foreach (var c in battle.World.chessList)
+        {
+            if (c == null || !c.isHero)
+                continue;
+            foreach (var sk in c.skills)
+            {
+                if (sk != null && sk.skillCfg != null && sk.skillCfg.MpCost > 0)
+                    sk.mp = sk.skillCfg.MpCost;
+            }
+        }
+        int steps = 0;
+        while (!battle.IsFinished && steps < 600)
+        {
+            battle.Step(0.05f);
+            steps++;
+        }
+        var hits = battle.HitFx.FindAll(h => h.skillName == swapRow.Name && h.attackerName == "诸葛亮");
+        Utf8Console.WriteLine("诸葛亮释放替换技能[" + swapRow.Name + "]命中 " + hits.Count + " 次，样例伤害(已减抗)="
+            + string.Join(",", hits.Take(5).Select(h => h.damage)));
+    }
+
+    private static float GetHeroSkillDamage(BattleSim battle, int heroId, string sname)
+    {
+        foreach (var c in battle.World.chessList)
+        {
+            if (c == null || !c.isHero || c.heroId != heroId)
+                continue;
+            foreach (var sk in c.skills)
+            {
+                if (sk != null && sk.skillCfg != null && sk.skillCfg.Sname == sname)
+                    return sk.skillCfg.DamageStrength;
+            }
+        }
+        return -1f;
+    }
+
+    // 去掉富文本颜色标签，便于控制台阅读
+    private static string StripRich(string text)
+    {
+        return string.IsNullOrEmpty(text) ? "" : Regex.Replace(text, "<[^>]+>", "");
+    }
 }
+
+

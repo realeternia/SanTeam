@@ -15,10 +15,11 @@ public class TooltipHeroSkill : MonoBehaviour
 
     // 英雄特化技能图标（Textures/SkillHero）：jpg 默认按纹理导入，运行时转 Sprite 并缓存
     private static readonly Dictionary<string, Sprite> skillHeroIconCache = new Dictionary<string, Sprite>();
-    // 技能分类描边：程序生成的粗内描边方框，按分类颜色着色后叠在图标之上
-    private static Sprite skillBorderSprite;
+    // 技能分类描边：程序生成的内描边方框，按分类颜色着色后叠在图标之上
+    // 按显示尺寸缓存，保证 tooltip(60)、选项(72)、侧边栏主图标(80) 的描边像素宽度一致
+    private static readonly Dictionary<int, Sprite> skillBorderCache = new Dictionary<int, Sprite>();
     private const int SkillBorderTextureSize = 64;
-    private const int SkillBorderThickness = 8;
+    private const int SkillBorderThickness = 4;
 
     // 行最小宽度（预制体宽度）与文字排布：文字左边缘 86，右侧留白 14
     public const float RowMinWidth = 500f;
@@ -56,7 +57,7 @@ public class TooltipHeroSkill : MonoBehaviour
 
         if (imgBorder != null)
         {
-            var borderSprite = GetSkillBorderSprite();
+            var borderSprite = GetSkillBorderSprite(60);
             imgBorder.sprite = borderSprite;
             imgBorder.color = SysColor.GetSkillTypeColor(skillType);
             imgBorder.gameObject.SetActive(iconSprite != null && borderSprite != null);
@@ -88,30 +89,32 @@ public class TooltipHeroSkill : MonoBehaviour
         return sprite;
     }
 
-    // 技能分类描边图：生成粗内描边方框（白色，外部按分类色着色），描边画在图标内侧
-    public static Sprite GetSkillBorderSprite()
+    // 技能分类描边图：生成内描边方框（白色，外部按分类色着色），描边像素宽度固定，不随图标尺寸变粗
+    public static Sprite GetSkillBorderSprite(int displaySize = SkillBorderTextureSize)
     {
-        if (skillBorderSprite != null)
-            return skillBorderSprite;
+        int size = Mathf.Max(SkillBorderThickness + 1, displaySize);
+        if (skillBorderCache.TryGetValue(size, out var cached))
+            return cached;
 
-        var tex = new Texture2D(SkillBorderTextureSize, SkillBorderTextureSize, TextureFormat.RGBA32, false);
+        var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
         tex.filterMode = FilterMode.Bilinear;
         tex.wrapMode = TextureWrapMode.Clamp;
-        var pixels = new Color32[SkillBorderTextureSize * SkillBorderTextureSize];
+        var pixels = new Color32[size * size];
         Color32 border = new Color32(255, 255, 255, 255);
         Color32 clear = new Color32(255, 255, 255, 0);
-        for (int y = 0; y < SkillBorderTextureSize; y++)
+        for (int y = 0; y < size; y++)
         {
-            for (int x = 0; x < SkillBorderTextureSize; x++)
+            for (int x = 0; x < size; x++)
             {
-                int edge = Mathf.Min(Mathf.Min(x, SkillBorderTextureSize - 1 - x), Mathf.Min(y, SkillBorderTextureSize - 1 - y));
-                pixels[y * SkillBorderTextureSize + x] = edge < SkillBorderThickness ? border : clear;
+                int edge = Mathf.Min(Mathf.Min(x, size - 1 - x), Mathf.Min(y, size - 1 - y));
+                pixels[y * size + x] = edge < SkillBorderThickness ? border : clear;
             }
         }
         tex.SetPixels32(pixels);
         tex.Apply();
-        skillBorderSprite = Sprite.Create(tex, new Rect(0f, 0f, SkillBorderTextureSize, SkillBorderTextureSize), new Vector2(0.5f, 0.5f), 100f);
-        return skillBorderSprite;
+        var sprite = Sprite.Create(tex, new Rect(0f, 0f, size, size), new Vector2(0.5f, 0.5f), 100f);
+        skillBorderCache[size] = sprite;
+        return sprite;
     }
 
     // 好友组/职业技能：图标 + 技能描述(最多2行) + 人员列表(1行带底色)；

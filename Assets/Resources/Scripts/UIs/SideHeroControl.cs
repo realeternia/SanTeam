@@ -148,7 +148,7 @@ public class SideHeroControl : MonoBehaviour
 
         if (heroSkillBorder != null)
         {
-            heroSkillBorder.sprite = TooltipHeroSkill.GetSkillBorderSprite();
+            heroSkillBorder.sprite = TooltipHeroSkill.GetSkillBorderSprite(80);
             heroSkillBorder.color = SysColor.GetSkillTypeColor(cfg.Type);
             heroSkillBorder.gameObject.SetActive(sprite != null);
         }
@@ -175,7 +175,7 @@ public class SideHeroControl : MonoBehaviour
             GameLog.Error($"SideHeroControl.OnHeroSkillClick: 技能[{sname}]未在SkillConfig中配置");
             return;
         }
-        PanelManager.Instance.GetTooltip<TooltipSideHeroSkill>()?.ShowSkill(cfg, lv);
+        PanelManager.Instance.GetTooltip<TooltipSideHeroSkill>()?.ShowSkill(cfg, lv, heroCfg.Id);
 
         var options = ConfigManager.GetHeroSkillChooseOptions(heroCfg);
         bool canSwitch = player != null && !player.isAI && options != null && options.Count > 1;
@@ -229,7 +229,7 @@ public class SideHeroControl : MonoBehaviour
             icon.enabled = sprite != null;
             if (border != null)
             {
-                border.sprite = TooltipHeroSkill.GetSkillBorderSprite();
+                border.sprite = TooltipHeroSkill.GetSkillBorderSprite(72);
                 border.color = SysColor.GetSkillTypeColor(cfg.Type);
                 border.gameObject.SetActive(sprite != null);
             }
@@ -276,7 +276,7 @@ public class SideHeroControl : MonoBehaviour
         int lv = GetHeroSkillLevel(player);
         var cfg = ConfigManager.GetSkillConfig(sname, Mathf.Clamp(lv, 1, 5)) ?? ConfigManager.GetSkillConfig(sname, 1);
         if (cfg != null)
-            PanelManager.Instance.GetTooltip<TooltipSideHeroSkill>()?.ShowSkill(cfg, lv);
+            PanelManager.Instance.GetTooltip<TooltipSideHeroSkill>()?.ShowSkill(cfg, lv, heroCfg.Id);
     }
 
     void OnDisable()

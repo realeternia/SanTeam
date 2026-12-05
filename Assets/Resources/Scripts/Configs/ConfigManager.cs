@@ -14,6 +14,8 @@ public static class ConfigManager
     private static Dictionary<int, Dictionary<int, string>> heroFriendSkillDict = new Dictionary<int, Dictionary<int, string>>();
     // 英雄可切换技能：heroId -> 选项列表（首项固定为 HeroConfig.Skill1），PostModify 中构建
     private static Dictionary<int, List<string>> heroSkillChooseDict = new Dictionary<int, List<string>>();
+    // 英雄专属技能描述缓存：key = 技能行Id_heroId_withNext_剧本Id；配置重载时清空，剧本切换靠 key 隔离
+    private static Dictionary<string, string> heroSkillDescriptCache = new Dictionary<string, string>();
     private static Dictionary<int, Dictionary<int, string>> heroFriendColorDict = new Dictionary<int, Dictionary<int, string>>();
     private static Dictionary<string, JobConfig> jobDict = new Dictionary<string, JobConfig>();
     private static Dictionary<string, SkillConfig> skillDict = new Dictionary<string, SkillConfig>();
@@ -64,6 +66,7 @@ public static class ConfigManager
     public static void PostModify()
     {
         HeroScenario.Reset();
+        heroSkillDescriptCache.Clear();
         ApplySkillBase();
         foreach (var jobCfg in JobConfig.ConfigList)
         {
@@ -583,6 +586,36 @@ public static class ConfigManager
         // 当前等级展示 = 模板(内联字段引用)替换为本级字段值；withNext 时带下一级比较
         var nextCfg = withNext ? GetSkillConfig(cfg.Sname, cfg.Lv + 1) : null;
         return SubstituteFieldRefs(templateCfg.Descript, cfg, nextCfg);
+    }
+
+    // 英雄专属技能描述：数值按当前英雄（含换技能后借用他人技能）的品质/法术倍率重算，
+    // 当前级与下一级都按同一英雄重算，避免借用技能时括号内下一级沿用原拥有者的数值。
+    public static string GetHeroSkillDescript(SkillConfig cfg, int heroId, bool withNext = false)
+    {
+        if (cfg == null)
+            return "";
+        var templateCfg = cfg;
+        if (string.IsNullOrEmpty(cfg.Descript))
+            templateCfg = GetSkillConfig(cfg.Sname, 1) ?? cfg;
+        if (templateCfg == null || string.IsNullOrEmpty(templateCfg.Descript))
+            return "";
+
+        // 一局内剧本固定，描述（含下一级括号值）按「技能行 + 英雄 + 剧本」缓存，避免 tooltip 反复克隆/替换
+        string cacheKey = string.Concat(cfg.Id, "_", heroId, "_", withNext ? "1" : "0", "_", HeroScenario.CurrentId);
+        if (heroSkillDescriptCache.TryGetValue(cacheKey, out string cached))
+            return cached;
+
+        var displayCfg = HeroScenario.BuildHeroSkillConfig(heroId, cfg);
+        SkillConfig nextDisplay = null;
+        if (withNext)
+        {
+            var nextCfg = GetSkillConfig(cfg.Sname, cfg.Lv + 1);
+            if (nextCfg != null)
+                nextDisplay = HeroScenario.BuildHeroSkillConfig(heroId, nextCfg);
+        }
+        var text = SubstituteFieldRefs(templateCfg.Descript, displayCfg, nextDisplay);
+        heroSkillDescriptCache[cacheKey] = text;
+        return text;
     }
 
     // 把 Descript(内联字段引用)中的 "/字段名" 动态引用替换为 cfg 对应字段的数值（字段名大小写不敏感）；非字母开头的斜杠(如/1 /2)不动

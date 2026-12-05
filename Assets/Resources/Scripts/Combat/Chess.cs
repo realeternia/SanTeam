@@ -231,9 +231,13 @@ public class Chess : MonoBehaviour
                 var skill = SkillManager.CreateSkill(skillCfg.Id, this);
                 if (skillCfg.Sname != jobSkillSname)
                     skill.SetLevel(level);
-                // 个人技能继承英雄专有色；职业/羁绊/兵种技能不染色
+                // 个人技能继承英雄专有色，并按当前英雄（非技能原拥有者）的品质/法术倍率烘焙独立配置：
+                // 换技能后数值随当前英雄走，多个英雄同时使用同一技能行也互不影响
                 if (skillCfg.Sname == personalSkillSname)
+                {
+                    skill.skillCfg = HeroScenario.BuildHeroSkillConfig(heroCfg.Id, skill.skillCfg);
                     skill.effectTint = heroEffectColor;
+                }
                 skills.Add(skill);
             }
 
@@ -1576,6 +1580,20 @@ public class Chess : MonoBehaviour
         if (level > 0)
             skillAdd.SetLevel(level);
         skills.Add(skillAdd);
+    }
+
+    /// <summary>
+    /// 按技能行Id取该单位实际使用的技能配置：个人技能返回按当前英雄烘焙的克隆（换技能后数值随当前英雄），
+    /// 未拥有该技能时返回 null（调用方回退全局配置）。
+    /// </summary>
+    public SkillConfig GetOwnedSkillConfig(int skillId)
+    {
+        foreach (var skill in skills)
+        {
+            if (skill.id == skillId || skill.skillCfg.Id == skillId)
+                return skill.skillCfg;
+        }
+        return null;
     }
 
 

@@ -53,9 +53,11 @@ public class PlayerInfo
             playerConfig = PlayerConfig.GetConfig(pid1);
     }
 
-    // 取英雄当前选择的专属技能缩写：模拟器不切换，始终返回默认（HeroConfig.Skill1）
+    // 取英雄当前选择的专属技能缩写：有选择则用选择，否则回退 Skill1（与游戏内 PlayerInfo 一致）
     public string GetHeroSkillSname(int heroId, string defaultSname)
     {
+        if (heroSkillChoices != null && heroSkillChoices.TryGetValue(heroId, out string sname) && !string.IsNullOrEmpty(sname))
+            return sname;
         return defaultSname;
     }
 

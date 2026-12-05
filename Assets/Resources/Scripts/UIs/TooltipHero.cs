@@ -406,7 +406,8 @@ public class TooltipHero : BaseTooltip
                     // withNext=true 使每个参数位附上下一级数值变动（括号内、淡绿色），与职业/好友行口径一致
                     int skillLv = player != null ? Mathf.Min(cardLv, 5) : 1;
                     var skillLvCfg = ConfigManager.GetSkillConfig(skillConfig.Sname, skillLv) ?? skillConfig;
-                    skillText = skillConfig.Name + ConfigManager.GetSkillDescript(skillLvCfg, true); //富文本
+                    // 按当前英雄（含换技能后借用他人技能）的品质/法术倍率重算展示数值，与战斗结算一致
+                    skillText = skillConfig.Name + ConfigManager.GetHeroSkillDescript(skillLvCfg, heroCfg.Id, true); //富文本
                     row.SetSkill(skillText, skillConfig.Type, skillConfig.Icon, skillLv);
                 }
 
