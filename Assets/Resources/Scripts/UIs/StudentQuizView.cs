@@ -9,10 +9,14 @@ using UnityEngine.UI;
 /// <summary>
 /// 每日考试视图（语文/数学等，每次从 StudentQuizConfig 抽 10 题，4 选 1）。
 /// 全屏面板，静态布局来自 Resources/Prefabs/UIs/StudentQuizPanel.prefab（可在 Inspector 调整）。
-/// 每天一次，每题答对 +1 科技点。
+/// 每天一次：语文/数学等从 StudentQuizConfig 抽 10 题（每答对 2 题 +1 科技点）；
+/// 七巧板当天随机抽 2 题（每完成 1 题 +3 科技点），与答题共用每日一次。
 /// </summary>
 public class StudentQuizView : MonoBehaviour
 {
+    /// <summary>科目选择中的七巧板入口（每日考试的一种，与答题共用每日次数）</summary>
+    private const string TangramCategory = "七巧板";
+
     private static StudentQuizView instance;
 
     private Action onClosed;
@@ -39,6 +43,7 @@ public class StudentQuizView : MonoBehaviour
     [SerializeField] private Button examFinishBtn;
     [SerializeField] private Button[] examOptionButtons = new Button[4];
     [SerializeField] private TMP_Text[] examOptionLabels = new TMP_Text[4];
+    public Button gmResetBtn;
 
     /// <summary>打开考试全屏面板。parent 为所在面板根节点；onClosed 在关闭时回调。</summary>
     public static void Show(Transform parent, Action onClosed)
@@ -102,19 +107,23 @@ public class StudentQuizView : MonoBehaviour
         }
         if (categoryButtonTemplate != null)
             categoryButtonTemplate.gameObject.SetActive(false);
+        if (gmResetBtn != null)
+        {
+            gmResetBtn.gameObject.SetActive(Debug.isDebugBuild);
+            gmResetBtn.onClick.AddListener(OnGmReset);
+        }
+    }
+
+    private void OnGmReset()
+    {
+        StudentManager.ResetQuizToday();
+        SystemTip.Show("已重置今日考试次数");
     }
 
     // ---------------- 科目选择 ----------------
 
     private void ShowCategorySelect()
     {
-        if (StudentManager.HasAnsweredQuizToday())
-        {
-            SystemTip.Show("今日已考过，明天再来");
-            CloseSelf();
-            return;
-        }
-
         var categories = new List<string>();
         foreach (var cfg in StudentQuizConfig.ConfigList)
         {
@@ -123,6 +132,9 @@ public class StudentQuizView : MonoBehaviour
             if (!categories.Contains(cfg.Category))
                 categories.Add(cfg.Category);
         }
+        // 七巧板也是每日考试的一种，与答题共用每日一次
+        if (!categories.Contains(TangramCategory))
+            categories.Add(TangramCategory);
         if (categories.Count == 0)
         {
             GameLog.Error("StudentQuizView.ShowCategorySelect: StudentQuizConfig 题目为空");
@@ -159,7 +171,15 @@ public class StudentQuizView : MonoBehaviour
                 rt.anchoredPosition = new Vector2(-totalWidth * 0.5f + 110f + i * 260f, -40f);
                 var label = btn.GetComponentInChildren<TMP_Text>();
                 if (label != null)
+                {
                     label.text = category;
+                    // 七巧板是随机抽题，按钮上显示题库的难度范围
+                    if (category == TangramCategory)
+                    {
+                        label.text = TangramCategory + " 难度" + TangramDifficultyRange() + "星";
+                        label.fontSize = 24f;
+                    }
+                }
                 btn.onClick.AddListener(() => StartExam(category));
             }
         }
@@ -167,8 +187,39 @@ public class StudentQuizView : MonoBehaviour
 
     // ---------------- 考试 ----------------
 
+    /// <summary>七巧板题库的难度范围，如 "2-4"；各题难度相同时只返回一个数。</summary>
+    private static string TangramDifficultyRange()
+    {
+        int min = int.MaxValue, max = int.MinValue;
+        foreach (var cfg in GameTangramConfig.ConfigList)
+        {
+            if (cfg == null)
+                continue;
+            min = Mathf.Min(min, cfg.Difficulty);
+            max = Mathf.Max(max, cfg.Difficulty);
+        }
+        if (min == int.MaxValue)
+        {
+            GameLog.Error("StudentQuizView: GameTangramConfig 题库为空");
+            return "0";
+        }
+        return min == max ? min.ToString() : min + "-" + max;
+    }
+
     private void StartExam(string category)
     {
+        if (StudentManager.HasAnsweredQuizToday())
+        {
+            SystemTip.Show("今日已考过，明天再来");
+            return;
+        }
+
+        if (category == TangramCategory)
+        {
+            OpenTangram();
+            return;
+        }
+
         var pool = new List<StudentQuizConfig>();
         foreach (var cfg in StudentQuizConfig.ConfigList)
         {
@@ -207,6 +258,18 @@ public class StudentQuizView : MonoBehaviour
                 examOptionButtons[i].gameObject.SetActive(true);
         }
         RenderQuestion();
+    }
+
+    private void OpenTangram()
+    {
+        if (categoryPanel != null)
+            categoryPanel.SetActive(false);
+        Transform parent = PanelManager.Instance != null ? PanelManager.Instance.transform : transform.parent;
+        StudentTangramView.Show(parent, () =>
+        {
+            if (this != null && categoryPanel != null)
+                categoryPanel.SetActive(true);
+        });
     }
 
     private void RenderQuestion()
@@ -285,8 +348,8 @@ public class StudentQuizView : MonoBehaviour
         if (examFeedbackText != null)
         {
             examFeedbackText.text = points > 0
-                ? string.Format("获得科技点 +{0}", points)
-                : "今日已考过，本次不计奖励";
+                ? string.Format("获得科技点 +{0}（每答对2题得1点）", points)
+                : "每答对2题得1点，本次未获得科技点";
             examFeedbackText.color = SysColor.UI.NextLv;
         }
 

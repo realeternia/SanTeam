@@ -199,6 +199,9 @@
     <Compile Include="Assets\Resources\Scripts\UIs\StudentTalentPanelControl.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\StudentWorldTabControl.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\StudentQuizView.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\StudentTangramView.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\TangramPieceView.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\TangramPolygonGraphic.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffHpRegenAdd.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffDecayDef.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondKillGain.cs" />
@@ -246,6 +249,7 @@
     <Compile Include="Assets\Resources\Scripts\Configs\PlayerLevelConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Configs\StudentTalentConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Configs\StudentQuizConfig_s.cs" />
+    <Compile Include="Assets\Resources\Scripts\Configs\GameTangramConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Configs\EndRewardConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondAttackSpeedAttack.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondInitDecayDef.cs" />

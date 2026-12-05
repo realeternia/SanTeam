@@ -30,14 +30,15 @@ public class StudentTalentPanelControl : MonoBehaviour
     [SerializeField] private RectTransform content;
     [SerializeField] private TMP_Text techInfoText;
     [SerializeField] private TMP_Text detailNameText;
-    [SerializeField] private TMP_Text detailCostText;
     [SerializeField] private TMP_Text detailDescText;
     [SerializeField] private Button actionBtn;
-    [SerializeField] private Image actionImg;
     [SerializeField] private TMP_Text actionLabel;
     [SerializeField] private Button closeBtn;
     [SerializeField] private Button zoomInBtn;
     [SerializeField] private Button zoomOutBtn;
+
+    public Button GmAddTechPointBtn;
+    public Button GmClearTechPointBtn;
     private bool buttonsBound;
 
     private int selectedId;
@@ -57,7 +58,6 @@ public class StudentTalentPanelControl : MonoBehaviour
         player = GameManager.Instance != null ? GameManager.Instance.GetPlayer(0) : null;
         BindButtons();
         SetupDetailPanel();
-        MoveTechInfoUnderTitle();
         ExpandGraph();
         OverlayHeaderOnGraph();
         RefreshAll();
@@ -86,6 +86,18 @@ public class StudentTalentPanelControl : MonoBehaviour
         if (zoomOutBtn != null) zoomOutBtn.onClick.AddListener(() => ChangeZoom(-0.15f));
         if (actionBtn != null) actionBtn.onClick.AddListener(OnActionClick);
 
+        // GM 按钮仅在调试构建（含编辑器）中显示
+        if (GmAddTechPointBtn != null)
+        {
+            GmAddTechPointBtn.onClick.AddListener(OnGmAddTechPoint);
+            GmAddTechPointBtn.gameObject.SetActive(Debug.isDebugBuild);
+        }
+        if (GmClearTechPointBtn != null)
+        {
+            GmClearTechPointBtn.onClick.AddListener(OnGmClearTechPoint);
+            GmClearTechPointBtn.gameObject.SetActive(Debug.isDebugBuild);
+        }
+
         // 旧 prefab 里可能保存了字体不支持的“＋/－”，运行时统一改成 ASCII
         SetButtonLabel(zoomInBtn, "+");
         SetButtonLabel(zoomOutBtn, "-");
@@ -98,6 +110,24 @@ public class StudentTalentPanelControl : MonoBehaviour
         var label = btn.GetComponentInChildren<TMP_Text>();
         if (label != null)
             label.text = text;
+    }
+
+    /// <summary>GM：每次点击增加 50 科技点</summary>
+    private void OnGmAddTechPoint()
+    {
+        StudentManager.AddTechPoints(50);
+        RefreshTop();
+        UpdateDetail();
+        GameLog.Info("GM：科技点 +50，当前 " + StudentManager.TechPoints);
+    }
+
+    /// <summary>GM：清空已学科技并重置科技点</summary>
+    private void OnGmClearTechPoint()
+    {
+        StudentManager.ResetTalents();
+        selectedId = 0;
+        RefreshAll();
+        HideDetail();
     }
 
     private void ChangeZoom(float delta)
@@ -120,7 +150,7 @@ public class StudentTalentPanelControl : MonoBehaviour
     {
         if (techInfoText == null)
             return;
-        techInfoText.text = string.Format("科技点：{0}", StudentManager.TechPoints);
+        techInfoText.text = string.Format("科技点 {0,3}", StudentManager.TechPoints);
     }
 
     private void RebuildGraph()
@@ -399,40 +429,12 @@ public class StudentTalentPanelControl : MonoBehaviour
         if (detailPanelRt == null)
             return;
 
+        // 面板尺寸与子控件布局由 prefab 决定，运行时只负责按节点位置移动面板
         detailPanelRt.anchorMin = new Vector2(0.5f, 0.5f);
         detailPanelRt.anchorMax = new Vector2(0.5f, 0.5f);
         detailPanelRt.pivot = new Vector2(0f, 0.5f);
-        detailPanelRt.sizeDelta = new Vector2(760f, 230f);
-        detailPanelRt.anchoredPosition = Vector2.zero;
-
-        if (detailNameText != null)
-            Place(detailNameText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -14), new Vector2(480, 40));
-        if (detailCostText != null)
-            Place(detailCostText.rectTransform, new Vector2(1, 1), new Vector2(1, 1), new Vector2(-24, -14), new Vector2(240, 40));
-        if (detailDescText != null)
-            Place(detailDescText.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(24, -58), new Vector2(456, 110));
-        if (actionBtn != null)
-        {
-            var rt = actionBtn.GetComponent<RectTransform>();
-            rt.anchorMin = rt.anchorMax = new Vector2(1f, 0.5f);
-            rt.pivot = new Vector2(1f, 0.5f);
-            rt.sizeDelta = new Vector2(240f, 60f);
-            rt.anchoredPosition = new Vector2(-24f, 0f);
-        }
 
         detailPanelObj.SetActive(false);
-    }
-
-    private void MoveTechInfoUnderTitle()
-    {
-        if (techInfoText == null)
-            return;
-        var rt = techInfoText.rectTransform;
-        rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-        rt.pivot = new Vector2(0f, 1f);
-        rt.anchoredPosition = new Vector2(40f, -168f);
-        rt.sizeDelta = new Vector2(500f, 40f);
-        techInfoText.alignment = TextAlignmentOptions.Left;
     }
 
     // 绘制区域铺满面板，四周只留 10px，标题/科技点浮在图上
@@ -544,9 +546,8 @@ public class StudentTalentPanelControl : MonoBehaviour
         if (selectedId <= 0 || !StudentTalentConfig.HasConfig(selectedId))
         {
             detailNameText.text = "点击节点查看详情";
-            detailCostText.text = "";
             detailDescText.text = "圆形节点为永久属性天赋（学会后永久生效）；方形节点为装备图纸，解锁后可带入装备（每局最多3件）。";
-            SetAction("", false, SysColor.UI.BtnClickedGray);
+            SetAction("");
             return;
         }
 
@@ -554,73 +555,45 @@ public class StudentTalentPanelControl : MonoBehaviour
         bool isRoot = cfg.Id == StudentManager.RootTalentId;
         bool unlocked = StudentManager.IsUnlocked(cfg.Id);
 
-        detailNameText.text = cfg.Name + (isRoot ? "（起点）" : unlocked ? "（已学会）" : "");
-        detailCostText.text = isRoot ? "无需学习" : unlocked ? "已学会" : string.Format("消耗 {0} 科技点", cfg.Cost);
-        detailDescText.text = cfg.Des + BuildPrereqText(cfg);
+        detailNameText.text = isRoot ? cfg.Name + "（起点）" : cfg.Name;
+        detailDescText.text = cfg.Des;
 
         if (isRoot)
         {
-            SetAction("", false, SysColor.UI.BtnClickedGray);
+            SetAction("");
         }
         else if (cfg.Shape == 2)
         {
             if (!unlocked)
             {
-                string reason;
-                bool can = StudentManager.CanUnlock(cfg, out reason);
-                SetAction(string.Format("点亮（{0}点）", cfg.Cost), can, can ? SysColor.Tech.EquipmentColor : SysColor.UI.BtnClickedGray);
+                // 不可点亮时也保持可点击，点击后由 OnActionClick 统一弹出原因提示
+                SetAction(string.Format("点亮{0}", cfg.Cost));
             }
             else if (StudentManager.IsEquipClaimed(player, cfg.Id))
             {
-                SetAction("本局已领取", false, SysColor.UI.BtnClickedGray);
+                SetAction("本局已领取");
             }
             else
             {
                 int claimed = StudentManager.GetClaimedCount(player);
                 int slots = StudentManager.GetEquipSlotCount();
-                bool can = claimed < slots;
-                SetAction(string.Format("领取装备（{0}/{1}）", claimed, slots), can, can ? SysColor.Tech.EquipmentColor : SysColor.UI.BtnClickedGray);
+                SetAction(string.Format("领取装备（{0}/{1}）", claimed, slots));
             }
         }
         else
         {
-            if (unlocked)
-            {
-                SetAction("已学会", false, SysColor.UI.BtnClickedGray);
-            }
-            else
-            {
-                string reason;
-                bool can = StudentManager.CanUnlock(cfg, out reason);
-                SetAction(string.Format("学习（{0}点）", cfg.Cost), can,
-                    can ? SysColor.Tech.GetCategoryColor(cfg.Category) : SysColor.UI.BtnClickedGray);
-            }
+            SetAction(unlocked ? "已学会" : string.Format("点亮{0}", cfg.Cost));
         }
     }
 
-    private string BuildPrereqText(StudentTalentConfig cfg)
-    {
-        if (string.IsNullOrEmpty(cfg.Prerequisites))
-            return "";
-        var names = new List<string>();
-        foreach (int id in ParseIds(cfg.Prerequisites))
-        {
-            if (StudentTalentConfig.HasConfig(id))
-                names.Add(StudentTalentConfig.GetConfig(id).Name);
-        }
-        return names.Count > 0 ? "\n前置：" + string.Join("、", names) : "";
-    }
-
-    private void SetAction(string label, bool interactable, Color color)
+    private void SetAction(string label)
     {
         if (actionBtn == null)
             return;
         actionBtn.gameObject.SetActive(!string.IsNullOrEmpty(label));
-        actionBtn.interactable = interactable;
+        actionBtn.interactable = true;
         if (actionLabel != null)
             actionLabel.text = label;
-        if (actionImg != null)
-            actionImg.color = color;
     }
 
     private void OnActionClick()
@@ -652,6 +625,9 @@ public class StudentTalentPanelControl : MonoBehaviour
             SystemTip.Show(reason);
             return;
         }
+        // 点亮成功音效
+        if (GameManager.Instance != null)
+            GameManager.Instance.PlaySound("Sounds/gold");
         RefreshAll();
     }
 

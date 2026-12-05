@@ -168,8 +168,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 1, y: 1}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: 13.5, y: -19}
-  m_SizeDelta: {x: 24, y: 24}
+  m_AnchoredPosition: {x: 13.5, y: -16.8}
+  m_SizeDelta: {x: 32, y: 32}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &7009718735111331380
 CanvasRenderer:
@@ -199,7 +199,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 21300000, guid: 2ae623c6edac443db17337f364a332d7, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 31a88b3ba1f50b7438077fea67c1f4e2, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -595,8 +595,12 @@ MonoBehaviour:
   gold: 0
   winCount: 0
   loseCount: 0
+  pvpWinCount: 0
+  pvpLoseCount: 0
+  recentBattleResults: 00000000000000000000000000000000000000000000000000000000000000000000000000000000
   lastBattleLose: 0
   mark: 0
+  isEliminated: 0
   items: []
   battleCards: 
   isAI: 0
@@ -613,15 +617,15 @@ MonoBehaviour:
   playerId: 0
   lineColor: {r: 0, g: 0, b: 0, a: 0}
   likeCount: 2
+  wishHeroes: 000000000000000000000000
+  studentEquipClaims: 000000000000000000000000
   battleSide: 0
   nextSkip: 0
-  aiShopSellCount: 0
-  sodatk: 0
-  sodhp: 0
   soldierLevel: 1
   goldCostHero: 0
   goldCostItem: 0
   lastFightMark: 0
+  lastDamage: 0
   castleHUD: {fileID: 0}
 --- !u!1 &6727466574539407974
 GameObject:

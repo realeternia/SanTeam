@@ -281,4 +281,20 @@ public static class SysColor
     {
         public static readonly Color DeadBg = new Color(0.1f, 0.1f, 0.1f, 0.8f); // 淘汰玩家头像底色（闪烁终止色）
     }
+
+    // 七巧板小游戏配色
+    public static class Tangram
+    {
+        public static readonly Color Background = new Color(0.03f, 0.04f, 0.06f, 0.98f);   // 全屏背景
+        public static readonly Color BoardBg = new Color(0.09f, 0.11f, 0.15f, 1f);         // 拼图区底色
+        public static readonly Color Ghost = new Color(0.85f, 0.85f, 0.85f, 0.20f);        // 目标轮廓
+        public static readonly Color LargePiece = new Color(0.95f, 0.35f, 0.35f, 1f);      // 大三角-红
+        public static readonly Color MediumPiece = new Color(0.35f, 0.75f, 0.45f, 1f);     // 中三角-绿
+        public static readonly Color SmallPiece = new Color(0.35f, 0.6f, 0.95f, 1f);       // 小三角-蓝
+        public static readonly Color SquarePiece = new Color(0.95f, 0.8f, 0.3f, 1f);       // 正方形-黄
+        public static readonly Color ParallelogramPiece = new Color(0.7f, 0.5f, 0.95f, 1f); // 平行四边形-紫
+        public static readonly Color PiecePlaced = new Color(0.65f, 0.65f, 0.65f, 1f);     // 已放置遮罩
+        public static readonly Color Text = new Color(0.8f, 0.85f, 0.9f, 1f);              // 进度等正文
+        public static readonly Color Tip = new Color(0.75f, 0.8f, 0.85f, 1f);              // 操作提示
+    }
 }

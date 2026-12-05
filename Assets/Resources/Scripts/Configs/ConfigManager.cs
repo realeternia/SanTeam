@@ -51,6 +51,7 @@ public static class ConfigManager
         EffectConfig.Load();
         StudentTalentConfig.Load();
         StudentQuizConfig.Load();
+        GameTangramConfig.Load();
         EndRewardConfig.Load();
 
         ConfigManager.PostModify();      

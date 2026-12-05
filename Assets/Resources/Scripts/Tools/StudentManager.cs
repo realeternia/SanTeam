@@ -30,6 +30,10 @@ public static class StudentManager
     private const int PointsPerTechLevel = 15;
     /// <summary>每次考试抽取的题目数量</summary>
     public const int ExamQuestionCount = 10;
+    /// <summary>每日七巧板考试抽取的题目数量</summary>
+    public const int TangramPuzzleCount = 2;
+    /// <summary>七巧板每完成一题获得的科技点</summary>
+    public const int TangramPointsPerPuzzle = 3;
     /// <summary>每获胜一场获得的科技点</summary>
     private const int WinTechPoints = 1;
     /// <summary>最近战绩最多保留条数</summary>
@@ -165,6 +169,24 @@ public static class StudentManager
         Save();
         GameLog.Debug(string.Format("场外天赋学会：{0}(id={1})", cfg.Name, cfg.Id));
         return true;
+    }
+
+    /// <summary>GM：直接增加可用科技点（仅调试用）</summary>
+    public static void AddTechPoints(int amount)
+    {
+        EnsureLoaded();
+        data.TechPoints += amount;
+        Save();
+    }
+
+    /// <summary>GM：清空已学天赋并把科技点重置为 0（累计获得统计保留，仅调试用）</summary>
+    public static void ResetTalents()
+    {
+        EnsureLoaded();
+        data.Talents.Clear();
+        data.TechPoints = 0;
+        Save();
+        GameLog.Info("场外科技已重置：天赋已清空，科技点归零");
     }
 
     /// <summary>
@@ -556,7 +578,7 @@ public static class StudentManager
     }
 
     /// <summary>
-    /// 提交每日考试结果：每天只能考一次，每题答对发 1 科技点。返回本次获得的科技点。
+    /// 提交每日考试结果：每天只能考一次，每答对 2 题发 1 科技点。返回本次获得的科技点。
     /// </summary>
     public static int SubmitExam(int correctCount)
     {
@@ -565,7 +587,7 @@ public static class StudentManager
             return 0;
 
         data.LastQuizDate = TodayKey();
-        int points = Mathf.Clamp(correctCount, 0, ExamQuestionCount);
+        int points = Mathf.Clamp(correctCount, 0, ExamQuestionCount) / 2;
         if (points > 0)
         {
             data.TechPoints += points;
@@ -573,6 +595,36 @@ public static class StudentManager
         }
         Save();
         GameLog.Debug(string.Format("场外答题：答对{0}/{1}，获得科技点{2}", correctCount, ExamQuestionCount, points));
+        return points;
+    }
+
+    /// <summary>GM：重置今日考试记录（仅调试用），重置后可再次参加每日答题 / 七巧板</summary>
+    public static void ResetQuizToday()
+    {
+        EnsureLoaded();
+        data.LastQuizDate = "";
+        Save();
+        GameLog.Debug("GM：已重置今日考试次数");
+    }
+
+    /// <summary>
+    /// 提交每日七巧板考试结果：每天只能考一次，每完成 1 题发 3 科技点。返回本次获得的科技点。
+    /// </summary>
+    public static int SubmitTangram(int solvedCount)
+    {
+        EnsureLoaded();
+        if (HasAnsweredQuizToday())
+            return 0;
+
+        data.LastQuizDate = TodayKey();
+        int points = Mathf.Clamp(solvedCount, 0, TangramPuzzleCount) * TangramPointsPerPuzzle;
+        if (points > 0)
+        {
+            data.TechPoints += points;
+            data.TotalTechPointsEarned += points;
+        }
+        Save();
+        GameLog.Debug(string.Format("场外七巧板：完成{0}/{1}，获得科技点{2}", solvedCount, TangramPuzzleCount, points));
         return points;
     }
 
