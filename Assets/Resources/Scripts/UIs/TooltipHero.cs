@@ -407,7 +407,7 @@ public class TooltipHero : BaseTooltip
                     int skillLv = player != null ? Mathf.Min(cardLv, 5) : 1;
                     var skillLvCfg = ConfigManager.GetSkillConfig(skillConfig.Sname, skillLv) ?? skillConfig;
                     skillText = skillConfig.Name + ConfigManager.GetSkillDescript(skillLvCfg, true); //富文本
-                    row.SetSkill(skillText, GetClassIcon(skillConfig.Type) ?? skillConfig.Icon, skillLv);
+                    row.SetSkill(skillText, skillConfig.Type, skillConfig.Icon, skillLv);
                 }
 
                 // 每行记录，待最终行宽确定后统一排列（行高固定100）

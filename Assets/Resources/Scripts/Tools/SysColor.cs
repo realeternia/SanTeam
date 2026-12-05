@@ -1,5 +1,6 @@
 using UnityEngine;
 using CommonConfig;
+using System.Collections.Generic;
 
 public static class SysColor
 {
@@ -48,6 +49,33 @@ public static class SysColor
     public static Color GetSkillAttrColor(bool isMagic)
     {
         return isMagic ? new Color(0.55f, 0.55f, 1f, 0.6f) : new Color(0.7f, 0.8f, 0.3f, 0.6f);
+    }
+
+    // 技能分类颜色（来源 SkillConfig.Type 字段的颜色规则，如 单伤:#8F3A34,群伤:#B84A40）
+    private static Dictionary<string, Color> skillTypeColors;
+
+    public static Color GetSkillTypeColor(string skillType)
+    {
+        if (skillTypeColors == null)
+        {
+            skillTypeColors = new Dictionary<string, Color>();
+            if (SkillConfig.FieldMeta.TryGetValue("Type", out var meta) && !string.IsNullOrEmpty(meta.fieldRule))
+            {
+                foreach (var pair in meta.fieldRule.Split(','))
+                {
+                    int split = pair.IndexOf(':');
+                    if (split <= 0)
+                        continue;
+                    string type = pair.Substring(0, split).Trim();
+                    string hex = pair.Substring(split + 1).Trim();
+                    if (ColorUtility.TryParseHtmlString(hex, out var color))
+                        skillTypeColors[type] = color;
+                }
+            }
+        }
+        if (!string.IsNullOrEmpty(skillType) && skillTypeColors.TryGetValue(skillType, out var result))
+            return result;
+        return Color.white;
     }
 
     public static Color GetColorByValue(string attrName, int value)

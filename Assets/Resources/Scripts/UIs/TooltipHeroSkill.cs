@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
+using System.Collections.Generic;
 
 // 技能/好友行控件：承载 ToolTipHeroSkill.prefab
 // 技能行 = 图标 + 技能文字(最多3行)；好友组 = 图标 + 技能描述(最多2行) + 人员列表(1行，带底色)
@@ -8,8 +9,16 @@ public class TooltipHeroSkill : MonoBehaviour
 {
     public TMP_Text textSkill;
     public Image img;
+    public Image imgBorder;
     public TMP_Text textFriend;
     public TMP_Text textSkillLv;
+
+    // 英雄特化技能图标（Textures/SkillHero）：jpg 默认按纹理导入，运行时转 Sprite 并缓存
+    private static readonly Dictionary<string, Sprite> skillHeroIconCache = new Dictionary<string, Sprite>();
+    // 技能分类描边：程序生成的粗内描边方框，按分类颜色着色后叠在图标之上
+    private static Sprite skillBorderSprite;
+    private const int SkillBorderTextureSize = 64;
+    private const int SkillBorderThickness = 8;
 
     // 行最小宽度（预制体宽度）与文字排布：文字左边缘 86，右侧留白 14
     public const float RowMinWidth = 500f;
@@ -33,13 +42,26 @@ public class TooltipHeroSkill : MonoBehaviour
     // 预制体基准字号（避免每次显示累乘缩小）
     private float skillFontBase = -1f;
 
-    // 技能行：图标 + 文本（行高度固定100，由外部排列），描述可占满整行显示3行；level<=0 时文字置灰（显示未激活的1级效果）
-    // 无图标（如未配图的个人技能）时隐藏图标，避免残留上次的图或空图
-    public void SetSkill(string text, string icon, int level = 1)
+    // 技能行：底图(SkillHero 技能图标) + 分类色描边 + 文本（行高度固定100，由外部排列），描述可占满整行显示3行；level<=0 时文字置灰（显示未激活的1级效果）
+    // 先铺满技能图标作为底图，再把空心方框按 SkillConfig.Type 分类色叠在其上做内描边（不是外圈底色）
+    public void SetSkill(string text, string skillType, string icon, int level = 1)
     {
-        img.gameObject.SetActive(!string.IsNullOrEmpty(icon));
-        if (!string.IsNullOrEmpty(icon))
-            img.sprite = Resources.Load<Sprite>("Textures/SkillPic/" + icon);
+        // img 同时是描边层容器（imgBorder 为其子节点），底图直接画在 img 上
+        bool hasIcon = !string.IsNullOrEmpty(icon);
+        var iconSprite = hasIcon ? LoadSkillHeroIcon(icon) : null;
+        img.gameObject.SetActive(true);
+        img.enabled = iconSprite != null;
+        img.sprite = iconSprite;
+        img.color = Color.white;
+
+        if (imgBorder != null)
+        {
+            var borderSprite = GetSkillBorderSprite();
+            imgBorder.sprite = borderSprite;
+            imgBorder.color = SysColor.GetSkillTypeColor(skillType);
+            imgBorder.gameObject.SetActive(iconSprite != null && borderSprite != null);
+        }
+
         textSkill.text = text;
         ApplyStyle(textSkill, ref skillFontBase, SkillTextHeight);
         // 技能行无人员列表，隐藏旧列表/底色残留
@@ -47,6 +69,49 @@ public class TooltipHeroSkill : MonoBehaviour
         if (friendListBg != null)
             friendListBg.gameObject.SetActive(false);
         SetLevel(level);
+    }
+
+    // 加载英雄特化技能图标：SkillHero 下按纹理导入（jpg），运行时创建 Sprite 并缓存
+    private static Sprite LoadSkillHeroIcon(string icon)
+    {
+        if (skillHeroIconCache.TryGetValue(icon, out var cached))
+            return cached;
+        var tex = Resources.Load<Texture2D>("Textures/SkillHero/" + icon);
+        if (tex == null)
+        {
+            GameLog.Warn("TooltipHeroSkill 技能图标加载失败: Textures/SkillHero/" + icon);
+            skillHeroIconCache[icon] = null;
+            return null;
+        }
+        var sprite = Sprite.Create(tex, new Rect(0f, 0f, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f);
+        skillHeroIconCache[icon] = sprite;
+        return sprite;
+    }
+
+    // 技能分类描边图：生成粗内描边方框（白色，外部按分类色着色），描边画在图标内侧
+    private static Sprite GetSkillBorderSprite()
+    {
+        if (skillBorderSprite != null)
+            return skillBorderSprite;
+
+        var tex = new Texture2D(SkillBorderTextureSize, SkillBorderTextureSize, TextureFormat.RGBA32, false);
+        tex.filterMode = FilterMode.Bilinear;
+        tex.wrapMode = TextureWrapMode.Clamp;
+        var pixels = new Color32[SkillBorderTextureSize * SkillBorderTextureSize];
+        Color32 border = new Color32(255, 255, 255, 255);
+        Color32 clear = new Color32(255, 255, 255, 0);
+        for (int y = 0; y < SkillBorderTextureSize; y++)
+        {
+            for (int x = 0; x < SkillBorderTextureSize; x++)
+            {
+                int edge = Mathf.Min(Mathf.Min(x, SkillBorderTextureSize - 1 - x), Mathf.Min(y, SkillBorderTextureSize - 1 - y));
+                pixels[y * SkillBorderTextureSize + x] = edge < SkillBorderThickness ? border : clear;
+            }
+        }
+        tex.SetPixels32(pixels);
+        tex.Apply();
+        skillBorderSprite = Sprite.Create(tex, new Rect(0f, 0f, SkillBorderTextureSize, SkillBorderTextureSize), new Vector2(0.5f, 0.5f), 100f);
+        return skillBorderSprite;
     }
 
     // 好友组/职业技能：图标 + 技能描述(最多2行) + 人员列表(1行带底色)；
@@ -83,9 +148,16 @@ public class TooltipHeroSkill : MonoBehaviour
             friendListBg.gameObject.SetActive(false);
         }
 
+        // 羁绊/职业技能保持原逻辑：只用单层技能图标，不使用底图+描边
+        if (imgBorder != null)
+            imgBorder.gameObject.SetActive(false);
+        img.color = Color.white;
+
         // 图标：无图标（无连接技能）时隐藏；带路径的图标（如国家 Textures/Icons/xxx）直接加载，否则按技能图标 SkillPic/ 前缀
-        img.gameObject.SetActive(!string.IsNullOrEmpty(icon));
-        if (!string.IsNullOrEmpty(icon))
+        bool hasIcon = !string.IsNullOrEmpty(icon);
+        img.gameObject.SetActive(hasIcon);
+        img.enabled = hasIcon;
+        if (hasIcon)
             img.sprite = Resources.Load<Sprite>(icon.Contains("/") ? icon : "Textures/SkillPic/" + icon);
 
         SetLevel(level);
