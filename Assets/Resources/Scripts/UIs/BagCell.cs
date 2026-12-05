@@ -321,7 +321,7 @@ public class BagCell : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragH
         {
             var heroCfg = HeroConfig.GetConfig(cardId);
             var friendInfo = ConfigManager.GetHeroFriendInfo(cardId);
-            PanelManager.Instance.GetTooltip<TooltipHero>().ShowTooltip(ConfigManager.GetHeroSkillConfigs(heroCfg), friendInfo, cardId, player);
+            PanelManager.Instance.GetTooltip<TooltipHero>().ShowTooltip(ConfigManager.GetHeroSkillConfigs(heroCfg, player), friendInfo, cardId, player);
         }
         else
         {

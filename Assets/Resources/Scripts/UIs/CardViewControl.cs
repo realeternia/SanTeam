@@ -90,7 +90,7 @@ public class CardViewControl : MonoBehaviour, IPointerDownHandler, IPointerUpHan
             var heroCfg = HeroConfig.GetConfig(cardId);
             var friendInfo = ConfigManager.GetHeroFriendInfo(cardId);
             // 商店牌：职业技能默认显示1级
-            PanelManager.Instance.GetTooltip<TooltipHero>()?.ShowTooltip(ConfigManager.GetHeroSkillConfigs(heroCfg), friendInfo, cardId, player, true);
+            PanelManager.Instance.GetTooltip<TooltipHero>()?.ShowTooltip(ConfigManager.GetHeroSkillConfigs(heroCfg, player), friendInfo, cardId, player, true);
         }
         else
         {

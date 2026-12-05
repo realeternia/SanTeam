@@ -154,6 +154,7 @@
     <Compile Include="Assets\Resources\Scripts\UIs\SideItemControl.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffMoveSpeedAdd.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\TooltipHeroSkill.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\TooltipSideHeroSkill.cs" />
     <Compile Include="Assets\Resources\Scripts\Tools\HeroScenario.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageLineLaser.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffEvasion.cs" />

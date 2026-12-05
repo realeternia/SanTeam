@@ -57,6 +57,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     public bool isEliminated;
     [CustomSerializeField]
     public Dictionary<int, int> cards = new Dictionary<int, int>(); // cardid - > exp（仅英雄卡）
+    // 英雄技能选择：heroId -> 所选技能缩写 Sname；无记录=使用 HeroConfig.Skill1；AI 不写入
+    [CustomSerializeField]
+    public Dictionary<int, string> heroSkillChoices = new Dictionary<int, string>();
     [CustomSerializeField]
     public List<SerializableItemSlot> items = new List<SerializableItemSlot>(); // 物品实例列表：每件物品一条记录(ItemId + HeroId)，HeroId=0表示在背包未装备，非0表示装备在该英雄上；多个同 id 物品各自一条
     [CustomSerializeField]
@@ -153,6 +156,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         lastBattleLose = false;
 
         cards.Clear();
+        heroSkillChoices.Clear();
         items.Clear();
         battleCards = new int[GameConst.PlayerMaxSlot];
         level = 1;
@@ -177,6 +181,42 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         EnsureSoldierCells();
         UpdateView();
         GameLog.Debug($"玩家{pid} 已重置为新游戏初始状态");
+    }
+
+    // 取英雄当前选择的专属技能缩写：无记录返回默认（HeroConfig.Skill1）
+    public string GetHeroSkillSname(int heroId, string defaultSname)
+    {
+        if (heroSkillChoices != null && heroSkillChoices.TryGetValue(heroId, out var sname) && !string.IsNullOrEmpty(sname))
+            return sname;
+        return defaultSname;
+    }
+
+    // 记录英雄选择的专属技能：AI 拒绝；切回默认技能（sname 为空或等于 Skill1）时移除记录
+    public bool SetHeroSkillChoice(int heroId, string sname)
+    {
+        if (isAI)
+        {
+            GameLog.Warn($"AI玩家{pid}不允许切换英雄技能");
+            return false;
+        }
+        var heroCfg = HeroConfig.GetConfig(heroId);
+        if (heroCfg == null)
+        {
+            GameLog.Error($"SetHeroSkillChoice: HeroConfig 不存在 heroId={heroId}");
+            return false;
+        }
+        if (string.IsNullOrEmpty(sname) || sname == heroCfg.Skill1)
+        {
+            heroSkillChoices.Remove(heroId);
+            return true;
+        }
+        if (sname.Contains(",") || sname.Contains(":") || sname.Contains(";"))
+        {
+            GameLog.Error($"SetHeroSkillChoice: 技能缩写[{sname}]包含存档分隔符，拒绝写入");
+            return false;
+        }
+        heroSkillChoices[heroId] = sname;
+        return true;
     }
 
     public void FirstRound()
@@ -1728,6 +1768,16 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
                             }
                             stringValue = string.Join(",", dictEntries);
                         }
+                        else if (fieldValue is Dictionary<int, string>)
+                        {
+                            Dictionary<int, string> dict = (Dictionary<int, string>)fieldValue;
+                            List<string> dictEntries = new List<string>();
+                            foreach (var kvp in dict)
+                            {
+                                dictEntries.Add(kvp.Key + ":" + kvp.Value);
+                            }
+                            stringValue = string.Join(",", dictEntries);
+                        }
                         else if (fieldValue is Dictionary<int, AttrInfo>)
                         {
                             Dictionary<int, AttrInfo> dict = (Dictionary<int, AttrInfo>)fieldValue;
@@ -1802,6 +1852,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             isOnTurn = false;
             battleSide = 0;
             castleHUD = null;
+            heroSkillChoices = new Dictionary<int, string>();
             // 旧存档没有 PvP 战绩字段时使用空记录
             ResetPvpHistory();
             
@@ -1880,6 +1931,23 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
                                     dict[key] = value;
                                 }
                             }
+                        }
+                        field.SetValue(this, dict);
+                    }
+                    else if (field.FieldType == typeof(Dictionary<int,string>))
+                    {
+                        var dict = new Dictionary<int, string>();
+                        string[] entries = stringValue.Split(',');
+                        foreach (string entry in entries)
+                        {
+                            if (string.IsNullOrEmpty(entry))
+                                continue;
+                            int colonIndex = entry.IndexOf(':');
+                            if (colonIndex <= 0 || !int.TryParse(entry.Substring(0, colonIndex), out int key))
+                                continue;
+                            string value = entry.Substring(colonIndex + 1).Trim();
+                            if (!string.IsNullOrEmpty(value))
+                                dict[key] = value;
                         }
                         field.SetValue(this, dict);
                     }

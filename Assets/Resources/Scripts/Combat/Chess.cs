@@ -221,16 +221,18 @@ public class Chess : MonoBehaviour
             if (EffectTintColor.TryParseHex(heroCfg.EffectColor, out var heroColor))
                 heroEffectColor = heroColor;
             var playerInfo = GameManager.Instance.GetPlayer(playerId);
+            // 当前个人专属技能（玩家可切换；AI/无记录回退 Skill1）
+            string personalSkillSname = ConfigManager.GetHeroSkillSname(heroCfg, playerInfo);
             // 初始化技能：默认取1级行创建，随后按来源修正等级——
             // 个人技能(Skill1)等级 = 卡片等级（即单位等级 level，正常对局与调试阵容同源）；兵种技能为占位技能(Dumb)，职业被动加成由 JobLinkManager 按同职业英雄数直接施加；
             // 好友特殊技能由 FriendLineManager 按在场好友数计算。
-            foreach (var skillCfg in ConfigManager.GetHeroSkillConfigs(heroCfg))
+            foreach (var skillCfg in ConfigManager.GetHeroSkillConfigs(heroCfg, playerInfo))
             {
                 var skill = SkillManager.CreateSkill(skillCfg.Id, this);
                 if (skillCfg.Sname != jobSkillSname)
                     skill.SetLevel(level);
-                // 个人技能(Skill1)继承英雄专有色；职业/羁绊/兵种技能不染色
-                if (skillCfg.Sname == heroCfg.Skill1)
+                // 个人技能继承英雄专有色；职业/羁绊/兵种技能不染色
+                if (skillCfg.Sname == personalSkillSname)
                     skill.effectTint = heroEffectColor;
                 skills.Add(skill);
             }

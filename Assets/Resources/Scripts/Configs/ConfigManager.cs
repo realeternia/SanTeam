@@ -12,6 +12,8 @@ public static class ConfigManager
     private static Dictionary<int, HashSet<int>> heroFriendInfoDict = new Dictionary<int, HashSet<int>>(); // heroId, heroId, level
     // 好友连锁·特殊：英雄 -> (好友 -> 关联技能缩写Sname / 连线颜色)，仅在关系配置了 SkillId(非空) 时记录
     private static Dictionary<int, Dictionary<int, string>> heroFriendSkillDict = new Dictionary<int, Dictionary<int, string>>();
+    // 英雄可切换技能：heroId -> 选项列表（首项固定为 HeroConfig.Skill1），PostModify 中构建
+    private static Dictionary<int, List<string>> heroSkillChooseDict = new Dictionary<int, List<string>>();
     private static Dictionary<int, Dictionary<int, string>> heroFriendColorDict = new Dictionary<int, Dictionary<int, string>>();
     private static Dictionary<string, JobConfig> jobDict = new Dictionary<string, JobConfig>();
     private static Dictionary<string, SkillConfig> skillDict = new Dictionary<string, SkillConfig>();
@@ -123,6 +125,9 @@ public static class ConfigManager
                 HeroScenario.RegisterBaseSkillStrength(heroCfg.Id, skillCfg, skillCfg.DamageStrength, skillCfg.HealStrength, mpFactor * magicRate);
             }
         }
+
+        // 构建英雄可切换技能列表（含 Skill1），并登记为专属技能（不重复烘焙强度）
+        BuildHeroSkillChooseCache();
 
         // 按当前剧本烘焙英雄面板与专属技能强度（新游戏/读档切换剧本时由 HeroScenario.SetCurrent 再次调用）
         HeroScenario.SetCurrent(HeroScenario.CurrentId);
@@ -342,12 +347,108 @@ public static class ConfigManager
     // 配置中未登记的缩写（如技能表缺失）跳过并告警，避免绑定固定Id时抛异常。
     public static List<SkillConfig> GetHeroSkillConfigs(HeroConfig heroCfg)
     {
+        return GetHeroSkillConfigs(heroCfg, null);
+    }
+
+    // 指定玩家上下文：个人技能使用该玩家当前选择的技能（AI/无记录回退 Skill1）
+    public static List<SkillConfig> GetHeroSkillConfigs(HeroConfig heroCfg, PlayerInfo player)
+    {
         var list = new List<SkillConfig>();
         var jobCfg = GetJobConfig(heroCfg.Job);
         if (jobCfg != null)
             AddHeroSkillCfg(list, jobCfg.NameS);
-        AddHeroSkillCfg(list, heroCfg.Skill1);
+        AddHeroSkillCfg(list, GetHeroSkillSname(heroCfg, player));
         return list;
+    }
+
+    // 英雄当前使用的专属技能缩写：玩家有合法选择则用选择，否则回退 Skill1
+    public static string GetHeroSkillSname(HeroConfig heroCfg, PlayerInfo player)
+    {
+        if (heroCfg == null)
+            return null;
+        if (player == null || player.isAI)
+            return heroCfg.Skill1;
+        string chosen = player.GetHeroSkillSname(heroCfg.Id, heroCfg.Skill1);
+        if (string.IsNullOrEmpty(chosen) || chosen == heroCfg.Skill1)
+            return heroCfg.Skill1;
+        if (!IsHeroSkillChooseOption(heroCfg, chosen))
+        {
+            GameLog.Warn($"ConfigManager.GetHeroSkillSname: 英雄[{heroCfg.Name}]选择的技能[{chosen}]已不在SkillChoose中，回退Skill1");
+            return heroCfg.Skill1;
+        }
+        return chosen;
+    }
+
+    // 英雄可切换技能列表（首项为 Skill1）；未构建缓存时返回只含 Skill1 的列表
+    public static List<string> GetHeroSkillChooseOptions(HeroConfig heroCfg)
+    {
+        if (heroCfg == null)
+            return new List<string>();
+        if (heroSkillChooseDict.TryGetValue(heroCfg.Id, out var options))
+            return options;
+        return new List<string> { heroCfg.Skill1 };
+    }
+
+    // 是否为该英雄的可切换技能选项
+    public static bool IsHeroSkillChooseOption(HeroConfig heroCfg, string sname)
+    {
+        if (heroCfg == null || string.IsNullOrEmpty(sname))
+            return false;
+        return GetHeroSkillChooseOptions(heroCfg).Contains(sname);
+    }
+
+    // 构建可切换技能缓存：Skill1 + SkillChoose（去重、校验配置），并登记为英雄专属技能
+    private static void BuildHeroSkillChooseCache()
+    {
+        heroSkillChooseDict.Clear();
+        var ownedSnames = new HashSet<string>();
+        foreach (var heroCfg in HeroConfig.ConfigList)
+        {
+            if (!string.IsNullOrEmpty(heroCfg.Skill1))
+                ownedSnames.Add(heroCfg.Skill1);
+        }
+
+        foreach (var heroCfg in HeroConfig.ConfigList)
+        {
+            var options = new List<string>();
+            AddHeroSkillChooseOption(options, heroCfg.Skill1, heroCfg);
+            if (!string.IsNullOrEmpty(heroCfg.SkillChoose))
+            {
+                foreach (var raw in heroCfg.SkillChoose.Split(new[] { ',', '，', ';', '；' }, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string sname = raw.Trim();
+                    if (sname == heroCfg.Skill1)
+                        continue;
+                    if (!AddHeroSkillChooseOption(options, sname, heroCfg))
+                        continue;
+                    if (!ownedSnames.Contains(sname))
+                        GameLog.Warn($"HeroConfig[{heroCfg.Name}] 的 SkillChoose 技能[{sname}]不是任何英雄的 Skill1，将不会按英雄品质烘焙伤害/治疗");
+                }
+            }
+            heroSkillChooseDict[heroCfg.Id] = options;
+            foreach (var sname in options)
+                HeroScenario.RegisterExclusiveSkillSname(sname);
+        }
+    }
+
+    // 校验并加入一个可切换技能选项；非法（缺失配置/职业/连接/道具技能）记录告警
+    private static bool AddHeroSkillChooseOption(List<string> options, string sname, HeroConfig heroCfg)
+    {
+        if (string.IsNullOrEmpty(sname) || options.Contains(sname))
+            return false;
+        var cfg = GetSkillConfig(sname, 1);
+        if (cfg == null)
+        {
+            GameLog.Warn($"HeroConfig[{heroCfg.Name}] 的技能[{sname}]未在SkillConfig中配置，已跳过");
+            return false;
+        }
+        if (cfg.Type == "职业" || cfg.Type == "连接" || cfg.Type == "道具")
+        {
+            GameLog.Warn($"HeroConfig[{heroCfg.Name}] 的技能[{sname}]类型为[{cfg.Type}]，不能作为可切换专属技能");
+            return false;
+        }
+        options.Add(sname);
+        return true;
     }
 
     private static void AddHeroSkillCfg(List<SkillConfig> list, string sname)

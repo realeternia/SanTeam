@@ -60,14 +60,18 @@ public class PanelManager : MonoBehaviour
         {
             if (tooltip != null)
                 tooltip.HideTooltip();
-            tooltip = CreateTooltip(typeof(T) == typeof(TooltipFriend) ? "ToolTipFriend" : (typeof(T) == typeof(TooltipItem) ? "ToolTipItem" : "ToolTipHero"));
+            tooltip = CreateTooltip(typeof(T));
         }
         return tooltip as T;
     }
 
-    // 加载指定 Tooltip 预制体并实例化到 tipNode 下
-    private BaseTooltip CreateTooltip(string prefabName)
+    // 加载指定 Tooltip 预制体并实例化到 tipNode 下；预制体缺少对应 Tooltip 组件时运行时挂载
+    private BaseTooltip CreateTooltip(System.Type tooltipType)
     {
+        string prefabName = tooltipType == typeof(TooltipFriend) ? "ToolTipFriend"
+            : tooltipType == typeof(TooltipItem) ? "ToolTipItem"
+            : tooltipType == typeof(TooltipSideHeroSkill) ? "ToolTipHeroSkill"
+            : "ToolTipHero";
         if (tipNode == null)
         {
             GameLog.Error("PanelManager tipNode 未在场景中配置");
@@ -82,7 +86,21 @@ public class PanelManager : MonoBehaviour
         var go = Instantiate(prefab, tipNode.transform);
         var comp = go.GetComponent<BaseTooltip>();
         if (comp == null)
-            GameLog.Error($"PanelManager {prefabName} 预制体上缺少 Tooltip 组件");
+        {
+            if (!typeof(BaseTooltip).IsAssignableFrom(tooltipType))
+            {
+                GameLog.Error($"PanelManager {prefabName} 无法创建 Tooltip 类型 {tooltipType.Name}");
+                Destroy(go);
+                return null;
+            }
+            comp = (BaseTooltip)go.AddComponent(tooltipType);
+        }
+        else if (!tooltipType.IsInstanceOfType(comp))
+        {
+            GameLog.Error($"PanelManager {prefabName} 已存在其他 Tooltip 组件，无法创建 {tooltipType.Name}");
+            Destroy(go);
+            return null;
+        }
         return comp;
     }
 

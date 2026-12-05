@@ -165,11 +165,27 @@ public class BagControl : MonoBehaviour, IPanelEvent
 
     public void OnShow()
     {
+        DebugAddZhugeliang();
+
         var currentPlayer = CardShopManager.Instance.GetCurrentPlayer();
         if (!currentPlayer.isAI)
             Bind(currentPlayer);
         else
             Bind(GameManager.Instance.GetPlayer(0));
+    }
+
+    // 调试：打开背包时确保人类玩家拥有诸葛亮(101004)，便于测试英雄技能切换
+    private void DebugAddZhugeliang()
+    {
+        if (!Debug.isDebugBuild)
+            return;
+
+        var human = GameManager.Instance.GetPlayer(0);
+        if (human == null || human.cards == null || human.cards.ContainsKey(103025))
+            return;
+
+        human.cards[103025] = 1;
+        GameLog.Debug("调试：背包打开时发放诸葛亮(103025)");
     }
 
     public void OnHide()

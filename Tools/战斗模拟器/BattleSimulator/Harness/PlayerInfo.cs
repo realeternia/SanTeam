@@ -16,6 +16,7 @@ public class PlayerInfo
     public bool isEliminated;
 
     public Dictionary<int, int> cards = new Dictionary<int, int>();   // 英雄卡 id → exp
+    public Dictionary<int, string> heroSkillChoices = new Dictionary<int, string>(); // 英雄技能选择（模拟器不切换）
     public List<SerializableItemSlot> items = new List<SerializableItemSlot>();
     public int[] battleCards = new int[GameConst.PlayerMaxSlot];    // 25 格布阵
     public Dictionary<int, AttrInfo> attrAddons = new Dictionary<int, AttrInfo>();
@@ -50,6 +51,12 @@ public class PlayerInfo
         isAI = id > 0;
         if (playerConfig == null)
             playerConfig = PlayerConfig.GetConfig(pid1);
+    }
+
+    // 取英雄当前选择的专属技能缩写：模拟器不切换，始终返回默认（HeroConfig.Skill1）
+    public string GetHeroSkillSname(int heroId, string defaultSname)
+    {
+        return defaultSname;
     }
 
     // 布阵英雄列表：按 battleCards 返回长度 25 的列表（索引=格子，null=空位）

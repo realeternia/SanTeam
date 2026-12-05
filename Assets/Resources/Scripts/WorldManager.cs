@@ -2464,8 +2464,6 @@ public class WorldManager : MonoBehaviour
         int screenWidth = Screen.width;
         int screenHeight = Screen.height;
 
-        GameLog.Debug($"screenWidth:{screenWidth} screenHeight:{screenHeight}");
-
         // 假设设计分辨率为 1920x1080，可根据实际项目修改
         const float designWidth = 2048f;
         const float designHeight = 1536f;

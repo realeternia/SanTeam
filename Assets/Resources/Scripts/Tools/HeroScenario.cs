@@ -173,6 +173,13 @@ public static class HeroScenario
         return !string.IsNullOrEmpty(sname) && heroExclusiveSkillSnames.Contains(sname);
     }
 
+    /// <summary>登记英雄专属技能缩写（不做品质强度烘焙，仅用于 Buff 品质系数识别）</summary>
+    public static void RegisterExclusiveSkillSname(string sname)
+    {
+        if (!string.IsNullOrEmpty(sname))
+            heroExclusiveSkillSnames.Add(sname);
+    }
+
     /// <summary>登记品质无关的专属技能强度（PostModify 中调用）</summary>
     public static void RegisterBaseSkillStrength(int heroId, SkillConfig cfg, float damage, float heal, float factor)
     {

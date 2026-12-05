@@ -11,8 +11,22 @@ public class SideHeroControl : MonoBehaviour
     public TMP_Text textHeroName;
     public Image heroBigImage; // 英雄大图（Textures/SkinsBig，按 HeroConfig.Icon 取）
     public Image[] equipImages; // 大图下方一行最多 3 个装备图标，按槽位顺序
+    public Image heroSkillImage; // 英雄技能图标（Textures/qrborder，按分类着色着色后叠加在底图之上）
+    public Image heroSkillBorder; // 技能分类色内描边（叠加在技能图标之上）
+    public Button heroSkillButton; // 技能图标按钮：显示 tips / 展开可切换技能
+    public GameObject skillChooseRoot; // 可切换技能图标容器
+    public GameObject skillChooseItemTemplate; // 可切换技能图标模板（Image + Button + Border）
     public Button unwearAllButton;
     public Button sellButton;
+
+    // 可切换技能图标布局：从正上方开始自左向右，每行 3 个；列间距 20、行间距 10（图标 72x72）
+    private const int ChooseColumns = 3;
+    private const float ChooseItemStepX = 92f;
+    private const float ChooseStartOffsetY = 82f;
+    private const float ChooseRowStepY = 82f;
+
+    private readonly List<GameObject> skillChooseItems = new List<GameObject>();
+    private bool skillChooseOpen;
 
     private static int currentPid;
     private static int currentHeroId;
@@ -39,6 +53,10 @@ public class SideHeroControl : MonoBehaviour
             unwearAllButton.onClick.AddListener(OnUnwearAll);
         if (sellButton != null)
             sellButton.onClick.AddListener(OnSell);
+        if (heroSkillButton != null)
+            heroSkillButton.onClick.AddListener(OnHeroSkillClick);
+        if (skillChooseRoot != null)
+            skillChooseRoot.SetActive(false);
 
         RefreshView();
     }
@@ -92,6 +110,179 @@ public class SideHeroControl : MonoBehaviour
         {
             unwearAllButton.interactable = hasEquip;
         }
+
+        RefreshHeroSkill(player, heroCfg);
+    }
+
+    // 当前英雄卡等级（个人技能等级与卡片等级一致）
+    private int GetHeroSkillLevel(PlayerInfo player)
+    {
+        if (player == null || player.cards == null)
+            return 1;
+        if (!player.cards.TryGetValue(currentHeroId, out int exp))
+            return 1;
+        return HeroSelectionTool.GetCardLevel(exp, ConfigManager.IsHeroCard(currentHeroId));
+    }
+
+    // 刷新主技能图标：底图 = 当前所选技能图标，上层 = 分类色内描边
+    private void RefreshHeroSkill(PlayerInfo player, HeroConfig heroCfg)
+    {
+        if (heroSkillImage == null)
+            return;
+
+        string sname = ConfigManager.GetHeroSkillSname(heroCfg, player);
+        var cfg = ConfigManager.GetSkillConfig(sname, 1);
+        if (cfg == null)
+        {
+            GameLog.Error($"SideHeroControl.RefreshHeroSkill: 技能[{sname}]未在SkillConfig中配置");
+            heroSkillImage.enabled = false;
+            if (heroSkillBorder != null)
+                heroSkillBorder.gameObject.SetActive(false);
+            return;
+        }
+
+        var sprite = TooltipHeroSkill.LoadSkillHeroIcon(cfg.Icon);
+        heroSkillImage.sprite = sprite;
+        heroSkillImage.enabled = sprite != null;
+        heroSkillImage.raycastTarget = true;
+
+        if (heroSkillBorder != null)
+        {
+            heroSkillBorder.sprite = TooltipHeroSkill.GetSkillBorderSprite();
+            heroSkillBorder.color = SysColor.GetSkillTypeColor(cfg.Type);
+            heroSkillBorder.gameObject.SetActive(sprite != null);
+        }
+    }
+
+    // 点击技能图标：始终显示当前技能 tips；玩家有可切换技能时展开/收起选项
+    private void OnHeroSkillClick()
+    {
+        GameManager.Instance.PlaySound("Sounds/click");
+
+        var player = GameManager.Instance.GetPlayer(currentPid);
+        var heroCfg = HeroConfig.GetConfig(currentHeroId);
+        if (heroCfg == null)
+        {
+            GameLog.Error($"SideHeroControl.OnHeroSkillClick: HeroConfig 不存在 heroId={currentHeroId}");
+            return;
+        }
+
+        string sname = ConfigManager.GetHeroSkillSname(heroCfg, player);
+        int lv = GetHeroSkillLevel(player);
+        var cfg = ConfigManager.GetSkillConfig(sname, Mathf.Clamp(lv, 1, 5)) ?? ConfigManager.GetSkillConfig(sname, 1);
+        if (cfg == null)
+        {
+            GameLog.Error($"SideHeroControl.OnHeroSkillClick: 技能[{sname}]未在SkillConfig中配置");
+            return;
+        }
+        PanelManager.Instance.GetTooltip<TooltipSideHeroSkill>()?.ShowSkill(cfg, lv);
+
+        var options = ConfigManager.GetHeroSkillChooseOptions(heroCfg);
+        bool canSwitch = player != null && !player.isAI && options != null && options.Count > 1;
+        skillChooseOpen = canSwitch && !skillChooseOpen;
+        RefreshSkillChoose(player, heroCfg, sname, options);
+    }
+
+    // 刷新可切换技能图标：主图标右侧排列，当前选中项放大
+    private void RefreshSkillChoose(PlayerInfo player, HeroConfig heroCfg, string selected, List<string> options)
+    {
+        if (skillChooseRoot == null)
+            return;
+
+        skillChooseRoot.SetActive(skillChooseOpen);
+        if (!skillChooseOpen)
+            return;
+        if (skillChooseItemTemplate == null || options == null)
+        {
+            GameLog.Warn("SideHeroControl.RefreshSkillChoose: 选项模板或选项列表为空");
+            return;
+        }
+
+        while (skillChooseItems.Count < options.Count)
+        {
+            var go = Instantiate(skillChooseItemTemplate, skillChooseRoot.transform);
+            go.name = "SkillChooseItem_" + skillChooseItems.Count;
+            skillChooseItems.Add(go);
+        }
+
+        for (int i = 0; i < skillChooseItems.Count; i++)
+        {
+            var item = skillChooseItems[i];
+            bool used = i < options.Count;
+            item.SetActive(used);
+            if (!used)
+                continue;
+
+            string sname = options[i];
+            var cfg = ConfigManager.GetSkillConfig(sname, 1);
+            var icon = item.GetComponent<Image>();
+            var border = item.transform.Find("Border")?.GetComponent<Image>();
+            var button = item.GetComponent<Button>();
+            if (cfg == null || icon == null || button == null)
+            {
+                item.SetActive(false);
+                continue;
+            }
+
+            var sprite = TooltipHeroSkill.LoadSkillHeroIcon(cfg.Icon);
+            icon.sprite = sprite;
+            icon.enabled = sprite != null;
+            if (border != null)
+            {
+                border.sprite = TooltipHeroSkill.GetSkillBorderSprite();
+                border.color = SysColor.GetSkillTypeColor(cfg.Type);
+                border.gameObject.SetActive(sprite != null);
+            }
+
+            item.transform.localScale = sname == selected ? Vector3.one * 1.12f : Vector3.one;
+            int row = i / ChooseColumns;
+            int col = i % ChooseColumns;
+            var rt = (RectTransform)item.transform;
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            rt.anchoredPosition = new Vector2(
+                col * ChooseItemStepX,
+                ChooseStartOffsetY + row * ChooseRowStepY);
+
+            string choice = sname;
+            button.onClick.RemoveAllListeners();
+            button.onClick.AddListener(() => OnChooseSkill(choice));
+        }
+    }
+
+    // 选中可切换技能：写入玩家选择、存档并刷新显示
+    private void OnChooseSkill(string sname)
+    {
+        var player = GameManager.Instance.GetPlayer(currentPid);
+        if (player == null || player.isAI)
+            return;
+
+        var heroCfg = HeroConfig.GetConfig(currentHeroId);
+        if (heroCfg == null || !ConfigManager.IsHeroSkillChooseOption(heroCfg, sname))
+        {
+            GameLog.Warn($"SideHeroControl.OnChooseSkill: 技能[{sname}]不在英雄[{currentHeroId}]的可切换列表");
+            return;
+        }
+        if (!player.SetHeroSkillChoice(currentHeroId, sname))
+            return;
+
+        GameManager.Instance.PlaySound("Sounds/click");
+        GameManager.Instance.SaveToFile();
+
+        skillChooseOpen = false;
+        RefreshView();
+        if (skillChooseRoot != null)
+            skillChooseRoot.SetActive(false);
+
+        int lv = GetHeroSkillLevel(player);
+        var cfg = ConfigManager.GetSkillConfig(sname, Mathf.Clamp(lv, 1, 5)) ?? ConfigManager.GetSkillConfig(sname, 1);
+        if (cfg != null)
+            PanelManager.Instance.GetTooltip<TooltipSideHeroSkill>()?.ShowSkill(cfg, lv);
+    }
+
+    void OnDisable()
+    {
+        if (PanelManager.Instance != null)
+            PanelManager.Instance.GetTooltip<BaseTooltip>()?.HideTooltip();
     }
 
     // 脱下所有装备：先收起侧边栏，再由背包执行卸装并播放装备飞回物品区的动画

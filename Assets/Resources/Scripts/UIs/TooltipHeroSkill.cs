@@ -72,7 +72,7 @@ public class TooltipHeroSkill : MonoBehaviour
     }
 
     // 加载英雄特化技能图标：SkillHero 下按纹理导入（jpg），运行时创建 Sprite 并缓存
-    private static Sprite LoadSkillHeroIcon(string icon)
+    public static Sprite LoadSkillHeroIcon(string icon)
     {
         if (skillHeroIconCache.TryGetValue(icon, out var cached))
             return cached;
@@ -89,7 +89,7 @@ public class TooltipHeroSkill : MonoBehaviour
     }
 
     // 技能分类描边图：生成粗内描边方框（白色，外部按分类色着色），描边画在图标内侧
-    private static Sprite GetSkillBorderSprite()
+    public static Sprite GetSkillBorderSprite()
     {
         if (skillBorderSprite != null)
             return skillBorderSprite;
