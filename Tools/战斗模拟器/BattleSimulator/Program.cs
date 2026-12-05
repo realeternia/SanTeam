@@ -210,6 +210,14 @@ static class Program
         var hits = battle.HitFx.FindAll(h => h.skillName == swapRow.Name && h.attackerName == "诸葛亮");
         Utf8Console.WriteLine("诸葛亮释放替换技能[" + swapRow.Name + "]命中 " + hits.Count + " 次，样例伤害(已减抗)="
             + string.Join(",", hits.Take(5).Select(h => h.damage)));
+
+        Utf8Console.WriteLine("");
+        Utf8Console.WriteLine("=== 可切换技能选项 ===");
+        foreach (int id in new[] { 101005, 102003, 102026, 103007, 105002 })
+        {
+            var h = HeroConfig.GetConfig(id);
+            Utf8Console.WriteLine(h.Name + "[" + h.Id + "] -> " + string.Join(",", ConfigManager.GetHeroSkillChooseOptions(h)));
+        }
     }
 
     private static float GetHeroSkillDamage(BattleSim battle, int heroId, string sname)
