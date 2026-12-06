@@ -30,10 +30,6 @@ public static class StudentManager
     private const int PointsPerTechLevel = 15;
     /// <summary>每次考试抽取的题目数量</summary>
     public const int ExamQuestionCount = 10;
-    /// <summary>每日七巧板考试抽取的题目数量</summary>
-    public const int TangramPuzzleCount = 2;
-    /// <summary>七巧板每完成一题获得的科技点</summary>
-    public const int TangramPointsPerPuzzle = 3;
     /// <summary>每获胜一场获得的科技点</summary>
     private const int WinTechPoints = 1;
     /// <summary>最近战绩最多保留条数</summary>
@@ -253,19 +249,19 @@ public static class StudentManager
     }
 
     /// <summary>
-    /// 把已点亮的“士兵”天赋按百分比叠加到新生成的士兵单位上（仅人类玩家）。
-    /// 只作用于真正的士兵，不含英雄与技能召唤物；需在设置完士兵基础属性、Init 之前调用。
+    /// 取已点亮“士兵”天赋的百分比加点（仅人类玩家；AI/空玩家返回全 0）。
+    /// 战斗加成与界面展示共用这一套统计，保证显示值与实战值一致。
     /// </summary>
-    public static void ApplySoldierBonuses(PlayerInfo player, Chess unit)
+    public static TalentPercents GetSoldierTalentPercents(PlayerInfo player)
     {
-        if (player == null || unit == null)
-            return;
+        TalentPercents pct = default(TalentPercents);
+        if (player == null)
+            return pct;
         // 场外只作用于人类玩家，AI 不享受
         if (player.pid != 0 || player.isAI)
-            return;
+            return pct;
 
         EnsureLoaded();
-        TalentPercents pct = default(TalentPercents);
         var applied = new HashSet<string>();
         foreach (var cfg in StudentTalentConfig.ConfigList)
         {
@@ -280,6 +276,19 @@ public static class StudentManager
                 continue;
             pct.Add(cfg.EffectAttr, cfg.Value);
         }
+        return pct;
+    }
+
+    /// <summary>
+    /// 把已点亮的“士兵”天赋按百分比叠加到新生成的士兵单位上（仅人类玩家）。
+    /// 只作用于真正的士兵，不含英雄与技能召唤物；需在设置完士兵基础属性、Init 之前调用。
+    /// </summary>
+    public static void ApplySoldierBonuses(PlayerInfo player, Chess unit)
+    {
+        if (player == null || unit == null)
+            return;
+
+        TalentPercents pct = GetSoldierTalentPercents(player);
         if (pct.IsEmpty)
             return;
 
@@ -352,8 +361,14 @@ public static class StudentManager
         return (int)Math.Round(baseValue * (1f + pct / 100f), MidpointRounding.AwayFromZero);
     }
 
+    /// <summary>科技百分比加点换算后的附加值（取整规则与战斗内一致；pct 为点数，5=+5%）。</summary>
+    public static int GetTechBonusAdd(int baseValue, int pct)
+    {
+        return GrowPercent(baseValue, pct) - baseValue;
+    }
+
     /// <summary>科技树圆形天赋的百分比加点累加器（键 → 百分比点数，5=+5%）。</summary>
-    private struct TalentPercents
+    public struct TalentPercents
     {
         public int Atk;
         public int Ap;
@@ -608,24 +623,59 @@ public static class StudentManager
     }
 
     /// <summary>
-    /// 提交每日七巧板考试结果：每天只能考一次，每完成 1 题发 3 科技点。返回本次获得的科技点。
+    /// 提交七巧板单题结果：每题首次完成才发放科技点，点数=题目难度（1~5），重复完成返回 0。
+    /// 小游戏不占用每日次数。
     /// </summary>
-    public static int SubmitTangram(int solvedCount)
+    public static int SubmitTangramPuzzle(int puzzleId, int difficulty)
     {
         EnsureLoaded();
-        if (HasAnsweredQuizToday())
+        if (data.TangramCleared == null)
+            data.TangramCleared = new List<int>();
+        if (data.TangramCleared.Contains(puzzleId))
             return 0;
 
-        data.LastQuizDate = TodayKey();
-        int points = Mathf.Clamp(solvedCount, 0, TangramPuzzleCount) * TangramPointsPerPuzzle;
-        if (points > 0)
-        {
-            data.TechPoints += points;
-            data.TotalTechPointsEarned += points;
-        }
+        data.TangramCleared.Add(puzzleId);
+        int points = Mathf.Clamp(difficulty, 1, 5);
+        data.TechPoints += points;
+        data.TotalTechPointsEarned += points;
         Save();
-        GameLog.Debug(string.Format("场外七巧板：完成{0}/{1}，获得科技点{2}", solvedCount, TangramPuzzleCount, points));
+        GameLog.Debug(string.Format("场外七巧板：首次完成题目{0}，获得科技点{1}", puzzleId, points));
         return points;
+    }
+
+    /// <summary>
+    /// 提交华容道单关结果：每关首次通关才发放科技点，点数=关卡难度（1~5），重复通关返回 0。
+    /// 小游戏不占用每日次数。
+    /// </summary>
+    public static int SubmitHuarongLevel(int levelId, int difficulty)
+    {
+        EnsureLoaded();
+        if (data.HuarongCleared == null)
+            data.HuarongCleared = new List<int>();
+        if (data.HuarongCleared.Contains(levelId))
+            return 0;
+
+        data.HuarongCleared.Add(levelId);
+        int points = Mathf.Clamp(difficulty, 1, 5);
+        data.TechPoints += points;
+        data.TotalTechPointsEarned += points;
+        Save();
+        GameLog.Debug(string.Format("场外华容道：首次通过关卡{0}，获得科技点{1}", levelId, points));
+        return points;
+    }
+
+    /// <summary>指定七巧板题目是否已首次完成</summary>
+    public static bool IsTangramCleared(int puzzleId)
+    {
+        EnsureLoaded();
+        return data.TangramCleared != null && data.TangramCleared.Contains(puzzleId);
+    }
+
+    /// <summary>指定华容道关卡是否已首次通关</summary>
+    public static bool IsHuarongCleared(int levelId)
+    {
+        EnsureLoaded();
+        return data.HuarongCleared != null && data.HuarongCleared.Contains(levelId);
     }
 
     private static string TodayKey()
@@ -681,6 +731,10 @@ public static class StudentManager
             data.RecentRuns = new List<StudentRunRecord>();
         if (data.LastQuizDate == null)
             data.LastQuizDate = "";
+        if (data.TangramCleared == null)
+            data.TangramCleared = new List<int>();
+        if (data.HuarongCleared == null)
+            data.HuarongCleared = new List<int>();
 
         if (migrated)
         {

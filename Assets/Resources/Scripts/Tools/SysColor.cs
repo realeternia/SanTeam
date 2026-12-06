@@ -253,6 +253,7 @@ public static class SysColor
         public static readonly Color EquipmentColor = new Color(0.85f, 0.7f, 0.15f, 1f); // 装备图纸-黄
         public static readonly Color LockedColor = new Color(0.35f, 0.35f, 0.35f, 1f);
         public static readonly Color EliteBorderColor = new Color(0.72f, 0.53f, 0.04f, 1f); // 贵节点（特殊属性，不含攻击/生命/护甲）-暗金描边
+        public static readonly Color BonusText = new Color(200 / 255f, 160 / 255f, 255 / 255f, 1f); // 科技加成数值-淡紫
 
         public static Color GetCategoryColor(string category)
         {
@@ -308,6 +309,22 @@ public static class SysColor
     public static class Player
     {
         public static readonly Color DeadBg = new Color(0.1f, 0.1f, 0.1f, 0.8f); // 淘汰玩家头像底色（闪烁终止色）
+    }
+
+    // 华容道小游戏配色
+    public static class Huarong
+    {
+        public static readonly Color Background = new Color(0.03f, 0.04f, 0.06f, 0.98f);   // 全屏背景
+        public static readonly Color BoardFrame = new Color(0.20f, 0.13f, 0.08f, 1f);      // 棋盘外框
+        public static readonly Color BoardBg = new Color(0.38f, 0.27f, 0.17f, 1f);         // 棋盘木纹底色
+        public static readonly Color Goal = new Color(0.95f, 0.8f, 0.3f, 0.22f);           // 出口高亮
+        public static readonly Color GoalSolved = new Color(0.35f, 0.85f, 0.45f, 0.45f);   // 出口高亮-已通关
+        public static readonly Color BigPiece = new Color(0.95f, 0.62f, 0.30f, 1f);        // 曹操-2x2
+        public static readonly Color VerticalPiece = new Color(0.55f, 0.75f, 0.50f, 1f);   // 竖将-1x2
+        public static readonly Color HorizontalPiece = new Color(0.45f, 0.65f, 0.90f, 1f); // 关羽-2x1
+        public static readonly Color SmallPiece = new Color(0.80f, 0.75f, 0.60f, 1f);      // 小兵-1x1
+        public static readonly Color Text = new Color(0.8f, 0.85f, 0.9f, 1f);              // 进度等正文
+        public static readonly Color Tip = new Color(0.75f, 0.8f, 0.85f, 1f);              // 操作提示
     }
 
     // 七巧板小游戏配色

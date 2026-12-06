@@ -13,6 +13,9 @@ public class BGMPlayer : MonoBehaviour
     private string lastPath = "";
     private AudioClip lastClip = null;
 
+    /// <summary>当前正在播放的 BGM 资源路径（供临时切换后恢复）</summary>
+    public string CurrentPath { get { return lastPath; } }
+
     public void PlaySound(string path)
     {
         AudioSource audioSource = gameObject.GetComponent<AudioSource>();

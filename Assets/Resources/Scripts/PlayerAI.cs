@@ -131,7 +131,7 @@ public static class PlayerAI
             if (playerInfo.SodLvup())
                 GameLog.Debug($"AI玩家{playerInfo.pid} 士兵强化+1，当前士兵等级{playerInfo.soldierLevel}(概率{upgradeSoldierRate:F2})");
             else
-                GameLog.Debug($"AI玩家{playerInfo.pid} 士兵强化未执行(金币{playerInfo.gold}<{GameConst.SodLvupGoldCost}或已满级{GameConst.SoldierMaxLevel})");
+                GameLog.Debug($"AI玩家{playerInfo.pid} 士兵强化未执行(金币{playerInfo.gold}<{playerInfo.GetSodLvupCost()}或已满级{GameConst.SoldierMaxLevel})");
         }
 
         // 淘汰清仓与 nextSkip 无关：到回合就必须清掉过期的低星卡

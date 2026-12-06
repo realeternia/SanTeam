@@ -4,7 +4,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 背包“世界”页签：科技点/等级/最近战绩，提供科技树、答题入口。
+/// 背包“世界”页签：科技点/等级/最近战绩，提供科技树、答题、小游戏入口。
 /// 静态布局已烘焙在 BagPanel.prefab 的 PanelWorld 下。
 /// </summary>
 public class StudentWorldTabControl : MonoBehaviour
@@ -15,6 +15,7 @@ public class StudentWorldTabControl : MonoBehaviour
     [SerializeField] private TMP_Text recentText;
     [SerializeField] private Button starMapBtn;
     [SerializeField] private Button quizBtn;
+    [SerializeField] private Button miniGameBtn;
 
     public void OnShow()
     {
@@ -46,6 +47,7 @@ public class StudentWorldTabControl : MonoBehaviour
                 label.text = "科技树";
         }
         if (quizBtn != null) quizBtn.onClick.AddListener(OpenQuiz);
+        if (miniGameBtn != null) miniGameBtn.onClick.AddListener(OpenMiniGame);
     }
 
     private void OpenStarMap()
@@ -60,6 +62,14 @@ public class StudentWorldTabControl : MonoBehaviour
             PanelManager.Instance.ShowStudentQuiz(RefreshInfo);
         else
             StudentQuizView.Show(GetOverlayParent(), RefreshInfo);
+    }
+
+    private void OpenMiniGame()
+    {
+        if (PanelManager.Instance != null)
+            PanelManager.Instance.ShowMiniGame(RefreshInfo);
+        else
+            GameMiniGamePanel.Show(GetOverlayParent(), RefreshInfo);
     }
 
     // 答题覆盖层挂到全屏根节点，避免被 860x620 的页签裁掉

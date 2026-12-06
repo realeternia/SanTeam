@@ -25,8 +25,13 @@ public class SideHeroControl : MonoBehaviour
     private const float ChooseStartOffsetY = 82f;
     private const float ChooseRowStepY = 82f;
 
+    // 技能可切换时叠加在主技能图标上的特效
+    private const string SkillSwitchFxPath = "Prefabs/EffectUI/IconEffect_47";
+    private const float SkillSwitchFxAuthorSize = 2.1f; // 特效预制体原始直径（画布单位），按图标宽度缩放时约为图标 1.1 倍
+
     private readonly List<GameObject> skillChooseItems = new List<GameObject>();
     private bool skillChooseOpen;
+    private GameObject skillSwitchFx;
 
     private static int currentPid;
     private static int currentHeroId;
@@ -127,6 +132,7 @@ public class SideHeroControl : MonoBehaviour
     // 刷新主技能图标：底图 = 当前所选技能图标，上层 = 分类色内描边
     private void RefreshHeroSkill(PlayerInfo player, HeroConfig heroCfg)
     {
+        ClearSkillSwitchFx();
         if (heroSkillImage == null)
             return;
 
@@ -151,6 +157,58 @@ public class SideHeroControl : MonoBehaviour
             heroSkillBorder.sprite = TooltipHeroSkill.GetSkillBorderSprite(80);
             heroSkillBorder.color = SysColor.GetSkillTypeColor(cfg.Type);
             heroSkillBorder.gameObject.SetActive(sprite != null);
+        }
+
+        RefreshSkillSwitchFx(player, heroCfg);
+    }
+
+    // 技能可切换时，在主技能图标上播放图标特效
+    private void RefreshSkillSwitchFx(PlayerInfo player, HeroConfig heroCfg)
+    {
+        var options = ConfigManager.GetHeroSkillChooseOptions(heroCfg);
+        bool canSwitch = player != null && !player.isAI && options != null && options.Count > 1;
+        if (!canSwitch || heroSkillImage == null)
+            return;
+
+        var prefab = Resources.Load<GameObject>(SkillSwitchFxPath);
+        if (prefab == null)
+        {
+            GameLog.Error("SideHeroControl.RefreshSkillSwitchFx: 特效加载失败 " + SkillSwitchFxPath);
+            return;
+        }
+
+        var iconRect = heroSkillImage.rectTransform;
+        skillSwitchFx = Instantiate(prefab, iconRect);
+        // 按图标宽度缩放；略微向相机方向偏移，保证粒子盖在 UI 之上
+        float scale = iconRect.rect.width / SkillSwitchFxAuthorSize;
+        skillSwitchFx.transform.localPosition = new Vector3(0f, 0f, -1f);
+        skillSwitchFx.transform.localRotation = Quaternion.identity;
+        skillSwitchFx.transform.localScale = Vector3.one * scale;
+
+        // UI 相机只渲染 UI 层，特效预制体默认在 Default 层，需整体改到 UI 层才可见
+        int uiLayer = LayerMask.NameToLayer("UI");
+        if (uiLayer >= 0)
+        {
+            foreach (var t in skillSwitchFx.GetComponentsInChildren<Transform>(true))
+                t.gameObject.layer = uiLayer;
+        }
+
+        foreach (var ps in skillSwitchFx.GetComponentsInChildren<ParticleSystem>(true))
+        {
+            ps.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            ps.Play();
+        }
+        // 提高排序，确保粒子盖在技能图标之上
+        foreach (var renderer in skillSwitchFx.GetComponentsInChildren<ParticleSystemRenderer>(true))
+            renderer.sortingOrder = 100;
+    }
+
+    private void ClearSkillSwitchFx()
+    {
+        if (skillSwitchFx != null)
+        {
+            Destroy(skillSwitchFx);
+            skillSwitchFx = null;
         }
     }
 

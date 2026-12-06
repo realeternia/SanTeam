@@ -79,8 +79,10 @@ public static class GameConst
     public const int ExpBuyAmount = 4;
 
     // ---- 士兵等级体系 ----
-    /// <summary>士兵最高等级(30级，每级成长由 SoldierConfig.AtkP/HpP 决定；数量由玩家等级决定)</summary>
+    /// <summary>士兵最高等级(30级，每级成长读 SoldierLevelConfig 表；数量由玩家等级决定)</summary>
     public const int SoldierMaxLevel = 30;
-    /// <summary>士兵额外升级(每级)所需金币</summary>
-    public const int SodLvupGoldCost = 6;
+    /// <summary>步兵单位Id（SoldierConfig 500001，享受士兵等级加成）</summary>
+    public const int SoldierMeleeId = 500001;
+    /// <summary>弓兵单位Id（SoldierConfig 500002，享受士兵等级加成）</summary>
+    public const int SoldierRangedId = 500002;
 }

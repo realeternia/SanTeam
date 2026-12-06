@@ -22,6 +22,11 @@ public class BagControl : MonoBehaviour, IPanelEvent
     // Start is called before the first frame update
     // 声明一个列表用于缓存 cell 对象
     private List<GameObject> cellCache = new List<GameObject>();
+
+    // 士兵升级特效：EffectUI/Open_GiftBox_FX_2，按士兵卡面尺寸缩放
+    private const string SoldierLevelFxPath = "Prefabs/EffectUI/Open_GiftBox_FX_2";
+    private const float SoldierLevelFxAuthorSize = 2.5f; // 特效预制体原始直径（画布单位）
+    private const float SoldierLevelFxDuration = 3f;     // 播完自动销毁
     public GameObject bagHeroRegion;
     public GameObject bagSoldierRegion;
     public GameObject bagItemRegion;
@@ -46,6 +51,16 @@ public class BagControl : MonoBehaviour, IPanelEvent
 
     public PlayerInfo bindPlayer;
     public MySelectControl mySelect;
+
+    public TMP_Text sod1AttackText;
+    public TMP_Text sod1ArmorText;
+    public TMP_Text sod1MagicRText;
+    public TMP_Text sod1HpText;
+
+    public TMP_Text sod2AttackText;
+    public TMP_Text sod2ArmorText;
+    public TMP_Text sod2MagicRText;
+    public TMP_Text sod2HpText;
 
     void Start()
     {
@@ -126,12 +141,13 @@ public class BagControl : MonoBehaviour, IPanelEvent
             {
                 SystemTip.Show(bindPlayer.soldierLevel >= GameConst.SoldierMaxLevel
                     ? "士兵等级已满"
-                    : $"金币不足，升级士兵需要{GameConst.SodLvupGoldCost}金币");
+                    : $"金币不足，升级士兵需要{bindPlayer.GetSodLvupCost()}金币");
                 return;
             }
             UpdateSodView();
             UpdateFieldView(); // 升级后补足新解锁的士兵
-            GameManager.Instance.PlaySound("Sounds/equip");
+            PlaySoldierLevelUpFx();
+            GameManager.Instance.PlaySound("Sounds/westrong");
         });
 
         // 5x5布阵图：最上面一行前3格、最后面一行后2格为小兵格，其余可布阵英雄
@@ -381,6 +397,9 @@ public class BagControl : MonoBehaviour, IPanelEvent
             SetFieldChromeActive(false);
             if (bagInfo != null)
                 bagInfo.gameObject.SetActive(false);
+            // 科技树从世界页签返回后，士兵面板可能已有新加成，切页时刷新
+            if (bindPlayer != null)
+                UpdateSodView();
         }
         else
         {
@@ -471,13 +490,111 @@ public class BagControl : MonoBehaviour, IPanelEvent
         infoText.text = bindPlayer.playerConfig.Name + " Lv." + bindPlayer.level + " 上阵" + heroOnField + "/" + bindPlayer.GetSlotCount() + "英雄";
     }
 
-    // 刷新士兵等级显示：等级 + 当前/最大步兵/弓兵数量 + 攻防加成
+    // 刷新士兵等级显示：等级 / 最大等级，以及步兵/弓兵两张属性卡
     private void UpdateSodView()
     {
-        var soldierCfg = SoldierConfig.GetConfig(500001);
-        sodInfoText.text = string.Format("士兵等级 {0} 攻+{1} 命+{2}",
-            bindPlayer.soldierLevel,
-            bindPlayer.GetSoldierAtkAdd(soldierCfg), bindPlayer.GetSoldierHpAdd(soldierCfg));
+        var meleeCfg = SoldierConfig.GetConfig(500001);
+        var rangedCfg = SoldierConfig.GetConfig(500002);
+        sodInfoText.text = string.Format("等级 {0} / {1}", bindPlayer.soldierLevel, GameConst.SoldierMaxLevel);
+
+        // 步兵/弓兵两张卡：基础属性 + 已点亮的科技天赋加成（加成用淡紫色“+N”显示）
+        var pct = StudentManager.GetSoldierTalentPercents(bindPlayer);
+        UpdateSodStatTexts(meleeCfg, pct, sod1AttackText, sod1ArmorText, sod1MagicRText, sod1HpText);
+        UpdateSodStatTexts(rangedCfg, pct, sod2AttackText, sod2ArmorText, sod2MagicRText, sod2HpText);
+    }
+
+    // 单个士兵卡的四维属性文本：攻击 / 护甲 / 魔抗 / 生命
+    private void UpdateSodStatTexts(SoldierConfig cfg, StudentManager.TalentPercents pct,
+        TMP_Text atkText, TMP_Text armorText, TMP_Text magicRText, TMP_Text hpText)
+    {
+        if (cfg == null)
+        {
+            GameLog.Error("BagControl.UpdateSodStatTexts: 士兵配置为空");
+            return;
+        }
+
+        // 基础值口径与战斗一致：攻击/生命含士兵等级成长，生命再含道具 shp 加成
+        int atkBase = cfg.Atk + bindPlayer.GetSoldierAtkAdd(cfg);
+        int hpBase = cfg.Hp + bindPlayer.GetItemPAttr("shp") + bindPlayer.GetSoldierHpAdd(cfg);
+
+        SetSodStatText(atkText, atkBase, StudentManager.GetTechBonusAdd(cfg.Atk, pct.Atk));
+        SetSodStatText(armorText, cfg.Armor, StudentManager.GetTechBonusAdd(cfg.Armor, pct.Armor));
+        SetSodStatText(magicRText, cfg.MagicRes, StudentManager.GetTechBonusAdd(cfg.MagicRes, pct.MagicRes));
+        SetSodStatText(hpText, hpBase, StudentManager.GetTechBonusAdd(cfg.Hp, pct.Hp));
+    }
+
+    // 有科技加成时显示“基础值+加成”（加成淡紫色），无加成只显示基础值
+    private void SetSodStatText(TMP_Text text, int baseValue, int techAdd)
+    {
+        if (text == null)
+            return;
+        text.text = techAdd > 0
+            ? baseValue + SysColor.ColorText("+" + techAdd, SysColor.Tech.BonusText)
+            : baseValue.ToString();
+    }
+
+    // 士兵升级特效：在步兵/弓兵两张卡上分别播放
+    private void PlaySoldierLevelUpFx()
+    {
+        PlaySoldierLevelUpFx(FindSoldierImage(sod1AttackText), "步兵");
+        PlaySoldierLevelUpFx(FindSoldierImage(sod2AttackText), "弓兵");
+    }
+
+    private void PlaySoldierLevelUpFx(RectTransform icon, string tag)
+    {
+        if (icon == null)
+        {
+            GameLog.Warn($"BagControl.PlaySoldierLevelUpFx: 未找到{tag}卡节点，跳过特效");
+            return;
+        }
+
+        var prefab = Resources.Load<GameObject>(SoldierLevelFxPath);
+        if (prefab == null)
+        {
+            GameLog.Error("BagControl.PlaySoldierLevelUpFx: 特效加载失败 " + SoldierLevelFxPath);
+            return;
+        }
+
+        var fx = Instantiate(prefab, icon);
+        // 按卡面宽度缩放；略微向相机方向偏移，保证粒子盖在 UI 之上
+        float scale = icon.rect.width / SoldierLevelFxAuthorSize;
+        fx.transform.localPosition = new Vector3(0f, 0f, -1f);
+        fx.transform.localRotation = Quaternion.identity;
+        fx.transform.localScale = Vector3.one * scale;
+
+        // UI 相机只渲染 UI 层，特效预制体默认在 Default 层，需整体改到 UI 层才可见
+        int uiLayer = LayerMask.NameToLayer("UI");
+        if (uiLayer >= 0)
+        {
+            foreach (var t in fx.GetComponentsInChildren<Transform>(true))
+                t.gameObject.layer = uiLayer;
+        }
+
+        foreach (var ps in fx.GetComponentsInChildren<ParticleSystem>(true))
+        {
+            ps.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            ps.Play();
+        }
+        // 提高排序，确保粒子盖在背包 UI 之上
+        foreach (var renderer in fx.GetComponentsInChildren<ParticleSystemRenderer>(true))
+            renderer.sortingOrder = 100;
+
+        Destroy(fx, SoldierLevelFxDuration);
+    }
+
+    // 属性文本挂在 ImageSod1/ImageSod2 下，向上回溯找到士兵卡根节点
+    private RectTransform FindSoldierImage(TMP_Text text)
+    {
+        if (text == null)
+            return null;
+        Transform t = text.transform;
+        while (t != null)
+        {
+            if (t.name.StartsWith("ImageSod"))
+                return t as RectTransform;
+            t = t.parent;
+        }
+        return null;
     }
 
     public void UpdateView()

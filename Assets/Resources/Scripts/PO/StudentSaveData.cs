@@ -26,6 +26,10 @@ public class StudentSaveData
     public string LastQuizDate = "";
     /// <summary>最近战绩（最新在前，最多保留 RecentRunLimit 条）</summary>
     public List<StudentRunRecord> RecentRuns = new List<StudentRunRecord>();
+    /// <summary>已首次完成的七巧板题目 Id（首通发科技点，重复完成不再发）</summary>
+    public List<int> TangramCleared = new List<int>();
+    /// <summary>已首次通关的华容道关卡 Id（首通发科技点，重复通关不再发）</summary>
+    public List<int> HuarongCleared = new List<int>();
 
     public bool HasTalent(int id)
     {

@@ -56,6 +56,7 @@ public static class ConfigManager
         StudentTalentConfig.Load();
         StudentQuizConfig.Load();
         GameTangramConfig.Load();
+        GameHuarongConfig.Load();
         EndRewardConfig.Load();
 
         ConfigManager.PostModify();      

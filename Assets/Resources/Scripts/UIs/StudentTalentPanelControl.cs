@@ -22,6 +22,11 @@ public class StudentTalentPanelControl : MonoBehaviour
     private const float ArrowLength = 28f;
     private const float ArrowHeight = 20f;
 
+    // 科技点亮特效：EffectUI/Open_GiftBox_FX_2，点亮成功后在对应格子上播放
+    private const string UnlockFxPath = "Prefabs/EffectUI/Open_GiftBox_FX_2";
+    private const float UnlockFxAuthorSize = 2.5f; // 特效预制体原始直径（画布单位）
+    private const float UnlockFxDuration = 3f;     // 播完自动销毁
+
     private PlayerInfo player;
 
     // 以下引用会在生成 prefab 时序列化，便于在 Inspector 里微调布局
@@ -627,8 +632,69 @@ public class StudentTalentPanelControl : MonoBehaviour
         }
         // 点亮成功音效
         if (GameManager.Instance != null)
-            GameManager.Instance.PlaySound("Sounds/gold");
+            GameManager.Instance.PlaySound("Sounds/techfin");
         RefreshAll();
+        PlayUnlockFx(cfg.Id);
+        // 学习成功后关闭当前详情 tips
+        HideDetail();
+    }
+
+    /// <summary>点亮成功后在该科技节点（格子）上播放特效</summary>
+    private void PlayUnlockFx(int id)
+    {
+        if (content == null)
+            return;
+        // RefreshAll 用 Destroy 延迟销毁旧节点，同名的已禁用旧节点当帧仍在 content 下，
+        // 新节点最后创建，所以从尾部往前找才是刚重建出来的有效节点
+        RectTransform node = null;
+        string nodeName = "Node_" + id;
+        for (int i = content.childCount - 1; i >= 0; i--)
+        {
+            var child = content.GetChild(i);
+            if (child.name == nodeName)
+            {
+                node = child as RectTransform;
+                break;
+            }
+        }
+        if (node == null)
+        {
+            GameLog.Warn("StudentTalentPanelControl.PlayUnlockFx: 未找到节点 Node_" + id + "，跳过特效");
+            return;
+        }
+
+        var prefab = Resources.Load<GameObject>(UnlockFxPath);
+        if (prefab == null)
+        {
+            GameLog.Error("StudentTalentPanelControl.PlayUnlockFx: 特效加载失败 " + UnlockFxPath);
+            return;
+        }
+
+        var fx = Instantiate(prefab, node);
+        // 按格子宽度缩放；略微向相机方向偏移，保证粒子盖在 UI 之上
+        float scale = NodeWidth / UnlockFxAuthorSize;
+        fx.transform.localPosition = new Vector3(0f, 0f, -1f);
+        fx.transform.localRotation = Quaternion.identity;
+        fx.transform.localScale = Vector3.one * scale;
+
+        // UI 相机只渲染 UI 层，特效预制体默认在 Default 层，需整体改到 UI 层才可见
+        int uiLayer = LayerMask.NameToLayer("UI");
+        if (uiLayer >= 0)
+        {
+            foreach (var t in fx.GetComponentsInChildren<Transform>(true))
+                t.gameObject.layer = uiLayer;
+        }
+
+        foreach (var ps in fx.GetComponentsInChildren<ParticleSystem>(true))
+        {
+            ps.scalingMode = ParticleSystemScalingMode.Hierarchy;
+            ps.Play();
+        }
+        // 提高排序，确保粒子盖在科技树 UI 之上
+        foreach (var renderer in fx.GetComponentsInChildren<ParticleSystemRenderer>(true))
+            renderer.sortingOrder = 100;
+
+        Destroy(fx, UnlockFxDuration);
     }
 
     // ---------------- 通用构建工具 ----------------

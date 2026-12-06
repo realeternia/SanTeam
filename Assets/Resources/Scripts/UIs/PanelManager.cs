@@ -224,6 +224,13 @@ public class PanelManager : MonoBehaviour
         StudentQuizView.Show(transform, onClosed);
     }
 
+    /// <summary>统一在 PanelManager 下打开小游戏选择面板（与答题平级）。</summary>
+    public void ShowMiniGame(Action onClosed)
+    {
+        GameMiniGamePanel.Close();
+        GameMiniGamePanel.Show(transform, onClosed);
+    }
+
     public void ShowRank()
     {
         GameManager.Instance.PlaySound("Sounds/deck");

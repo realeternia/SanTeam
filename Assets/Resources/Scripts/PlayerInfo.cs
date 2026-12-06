@@ -1483,14 +1483,54 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     }
 
     // ---- 士兵加成体系 ----
-    // 士兵攻防加成 = 士兵等级 × 兵种每级成长（SoldierConfig.AtkP/HpP）；士兵等级 = 玩家等级自然升级 + 花金币额外升级
+    // 士兵攻防加成读 SoldierLevelConfig 表：按 1~当前等级累加各兵种的每级增量；
+    // 只有真实士兵(步兵/弓兵)享受，召唤物与怪物不加成。士兵等级 = 玩家等级自然升级 + 花金币额外升级
     public int GetSoldierAtkAdd(SoldierConfig cfg)
     {
-        return (int)(soldierLevel * cfg.AtkP);
+        return cfg == null ? 0 : (int)SumSoldierLevelAdd(cfg.Id, true);
     }
     public int GetSoldierHpAdd(SoldierConfig cfg)
     {
-        return (int)(soldierLevel * cfg.HpP);
+        return cfg == null ? 0 : (int)SumSoldierLevelAdd(cfg.Id, false);
+    }
+
+    // 累加士兵等级表：atk=true 取攻击增量，否则取生命增量；非步兵/弓兵返回0
+    private float SumSoldierLevelAdd(int soldierId, bool atk)
+    {
+        bool melee = soldierId == GameConst.SoldierMeleeId;
+        bool ranged = soldierId == GameConst.SoldierRangedId;
+        if (!melee && !ranged)
+            return 0f;
+
+        float total = 0f;
+        int maxLv = Mathf.Min(soldierLevel, GameConst.SoldierMaxLevel);
+        for (int lv = 1; lv <= maxLv; lv++)
+        {
+            if (!SoldierLevelConfig.HasConfig(lv))
+            {
+                GameLog.Warn($"PlayerInfo.SumSoldierLevelAdd: SoldierLevelConfig 缺少等级{lv}");
+                break;
+            }
+            var row = SoldierLevelConfig.GetConfig(lv);
+            if (melee)
+                total += atk ? row.MeleeAtkAdd : row.MeleeHpAdd;
+            else
+                total += atk ? row.RangedAtkAdd : row.RangedHpAdd;
+        }
+        return total;
+    }
+
+    // 升级到下一级所需金币（读 SoldierLevelConfig；满级返回0）
+    public int GetSodLvupCost()
+    {
+        if (soldierLevel >= GameConst.SoldierMaxLevel)
+            return 0;
+        if (!SoldierLevelConfig.HasConfig(soldierLevel))
+        {
+            GameLog.Warn($"PlayerInfo.GetSodLvupCost: SoldierLevelConfig 缺少等级{soldierLevel}");
+            return 0;
+        }
+        return SoldierLevelConfig.GetConfig(soldierLevel).Cost;
     }
     public int GetSoldierMeleeCount()
     {
@@ -1503,14 +1543,15 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         return PlayerLevelConfig.HasConfig(lv) ? PlayerLevelConfig.GetConfig(lv).RangedCount : 0;
     }
 
-    // 花金币额外提升1级士兵等级（最高30级，成长由 SoldierConfig.AtkP/HpP 决定；数量由玩家等级决定）
+    // 花金币额外提升1级士兵等级（最高30级；每级成长读 SoldierLevelConfig，数量由玩家等级决定）
     public bool SodLvup()
     {
         if (soldierLevel >= GameConst.SoldierMaxLevel)
             return false;
-        if (gold < GameConst.SodLvupGoldCost)
+        var cost = GetSodLvupCost();
+        if (gold < cost)
             return false;
-        SubGold(GameConst.SodLvupGoldCost, false);
+        SubGold(cost, false);
         soldierLevel++;
         return true;
     }

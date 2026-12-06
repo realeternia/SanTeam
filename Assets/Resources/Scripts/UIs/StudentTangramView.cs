@@ -7,7 +7,7 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 七巧板每日考试全屏面板：每天随机出 2 道题，每完成 1 题 +3 科技点（与答题共用每日一次）。
+/// 七巧板小游戏全屏面板：可依次挑战题库全部题目，每题首次完成按难度发放科技点（不占每日次数）。
 /// 拖动拼块，点选后用「左转 / 右转 / 翻转」按钮调整；拼块边靠近轮廓或其他拼块的边时自动磁吸对齐。
 /// 静态布局来自 Resources/Prefabs/UIs/GameTangramPanel.prefab（可在 Inspector 调整），
 /// 拼块与轮廓按题目数量运行时创建。
@@ -103,6 +103,8 @@ public class StudentTangramView : MonoBehaviour
 
     private class Puzzle
     {
+        /// <summary>题目配置 Id（用于记录首通）</summary>
+        public int id;
         public string name;
         /// <summary>难度（1~5 星）</summary>
         public int difficulty;
@@ -137,7 +139,8 @@ public class StudentTangramView : MonoBehaviour
     private TangramPieceView selectedPiece;
     private bool roundSolved;
     private int solvedCount;
-    private bool pointsSubmitted;
+    /// <summary>本次打开面板累计获得的科技点（用于结束提示）</summary>
+    private int sessionPoints;
 
     /// <summary>打开七巧板全屏面板。parent 为所在面板根节点；onClosed 在关闭时回调。</summary>
     public static void Show(Transform parent, Action onClosed)
@@ -212,19 +215,35 @@ public class StudentTangramView : MonoBehaviour
     private void OnRotateLeft()
     {
         if (selectedPiece != null)
+        {
             selectedPiece.RotateBy(45f);
+            PlayWood();
+        }
     }
 
     private void OnRotateRight()
     {
         if (selectedPiece != null)
+        {
             selectedPiece.RotateBy(-45f);
+            PlayWood();
+        }
     }
 
     private void OnFlip()
     {
         if (selectedPiece != null)
+        {
             selectedPiece.FlipPiece();
+            PlayWood();
+        }
+    }
+
+    /// <summary>拼块移动/旋转/翻转音效</summary>
+    private static void PlayWood()
+    {
+        if (GameManager.Instance != null)
+            GameManager.Instance.PlaySound("Sounds/wood");
     }
 
     // ---------------- 出题流程 ----------------
@@ -232,24 +251,12 @@ public class StudentTangramView : MonoBehaviour
     private void StartNewGame()
     {
         allPuzzles = BuildPuzzles();
-        // 复制一份再洗牌，allPuzzles 保持配置表原始顺序供 GM 切关使用
-        var all = new List<Puzzle>(allPuzzles);
-        for (int i = all.Count - 1; i > 0; i--)
-        {
-            int j = SysRandom.Range(0, i + 1);
-            var tmp = all[i];
-            all[i] = all[j];
-            all[j] = tmp;
-        }
-
-        int count = Mathf.Min(all.Count, StudentManager.TangramPuzzleCount);
-        puzzleQueue = new List<Puzzle>();
-        for (int i = 0; i < count; i++)
-            puzzleQueue.Add(all[i]);
+        // 小游戏可反复挑战全部题目，按配置顺序依次进行（首通奖励与顺序无关）
+        puzzleQueue = new List<Puzzle>(allPuzzles);
 
         puzzleIndex = 0;
         solvedCount = 0;
-        pointsSubmitted = false;
+        sessionPoints = 0;
         StartRound();
     }
 
@@ -288,7 +295,7 @@ public class StudentTangramView : MonoBehaviour
             tipText.color = SysColor.Tangram.Tip;
         }
         if (progressText != null)
-            progressText.text = string.Format("第 {0}/{1} 题  {2}  难度{3}星", puzzleIndex + 1, puzzleQueue.Count, current.name, current.difficulty);
+            RefreshProgressText();
     }
 
     private void ResetRound()
@@ -337,17 +344,10 @@ public class StudentTangramView : MonoBehaviour
         if (resetBtn != null) resetBtn.gameObject.SetActive(false);
         if (progressText != null) progressText.text = "全部完成";
 
-        int points = 0;
-        if (!pointsSubmitted && puzzleQueue != null && puzzleQueue.Count > 0)
-        {
-            pointsSubmitted = true;
-            points = StudentManager.SubmitTangram(solvedCount);
-        }
-
         if (tipText != null)
         {
-            tipText.text = points > 0
-                ? string.Format("太棒了! 所有七巧板题目都完成啦，获得科技点 +{0}", points)
+            tipText.text = sessionPoints > 0
+                ? string.Format("太棒了! 所有七巧板题目都完成啦，本次获得科技点 +{0}", sessionPoints)
                 : "太棒了! 所有七巧板题目都完成啦";
             tipText.color = SysColor.UI.NextLv;
         }
@@ -495,6 +495,7 @@ public class StudentTangramView : MonoBehaviour
     {
         if (piece == null || piece.Placed)
             return;
+        PlayWood();
         ReleaseSlot(piece);
         SelectPiece(piece);
         SnapPiece(piece);
@@ -597,9 +598,6 @@ public class StudentTangramView : MonoBehaviour
         piece.PlaceAt(SlotPanelPos(slot), slot.rot, slot.flipped);
         slot.used = true;
         slot.piece = piece;
-
-        if (GameManager.Instance != null)
-            GameManager.Instance.PlaySound("Sounds/click");
 
         SelectNextUnplaced(piece);
         CheckSolved();
@@ -833,13 +831,29 @@ public class StudentTangramView : MonoBehaviour
     private void OnRoundSolved()
     {
         solvedCount++;
+        int points = current != null ? StudentManager.SubmitTangramPuzzle(current.id, current.difficulty) : 0;
+        sessionPoints += points;
         if (tipText != null)
         {
-            tipText.text = "完成! 点击下一题继续";
+            tipText.text = points > 0
+                ? string.Format("完成! 首次通关获得科技点 +{0}，点击下一题继续", points)
+                : "完成! 点击下一题继续";
             tipText.color = SysColor.UI.NextLv;
         }
         if (nextBtn != null)
             nextBtn.gameObject.SetActive(true);
+        RefreshProgressText();
+    }
+
+    /// <summary>刷新题目进度文本：已通关的题目追加“已通关”。</summary>
+    private void RefreshProgressText()
+    {
+        if (progressText == null || current == null)
+            return;
+        string text = string.Format("第 {0}/{1} 题  {2}  难度{3}星", puzzleIndex + 1, puzzleQueue.Count, current.name, current.difficulty);
+        if (StudentManager.IsTangramCleared(current.id))
+            text += "   已通关";
+        progressText.text = text;
     }
 
     // ---------------- 几何计算 ----------------
@@ -1031,7 +1045,7 @@ public class StudentTangramView : MonoBehaviour
             if (!ok)
                 continue;
 
-            list.Add(new Puzzle { name = cfg.Name, difficulty = cfg.Difficulty, slots = slots });
+            list.Add(new Puzzle { id = cfg.Id, name = cfg.Name, difficulty = cfg.Difficulty, slots = slots });
         }
         return list;
     }
