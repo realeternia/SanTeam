@@ -112,6 +112,7 @@ namespace CommonConfig
             config[3] = new MapConfig(3, "islandteam", "两队混战：奇数位 vs 偶数位，一队全灭即结束", 1, "Map3", false);
             config[4] = new MapConfig(4, "iceland", "全场混战：最后存活阵营获胜，按死亡顺序计分", 2, "Map4", false);
             config[5] = new MapConfig(5, "river", "独立配对：1-2/3-4/5-6/7-8 各自1v1，分出胜负即结束", 0, "Map11River", false);
+            config[6] = new MapConfig(6, "snowland", "雪原战场：独立配对：1-2/3-4/5-6/7-8 各自1v1，分出胜负即结束", 0, "MapT6Snow", false);
 
             RebuildIndex();
 

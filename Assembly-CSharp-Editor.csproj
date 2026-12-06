@@ -71,6 +71,7 @@
     <Compile Include="Assets\Editor\TangramPanelPrefabBuilder.cs" />
     <Compile Include="Assets\Editor\HuarongPanelPrefabBuilder.cs" />
     <Compile Include="Assets\Editor\MiniGamePanelPrefabBuilder.cs" />
+    <Compile Include="Assets\Editor\SnowTreeFix.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Assets\DOTween\Editor\DOTweenEditor.dll" />
