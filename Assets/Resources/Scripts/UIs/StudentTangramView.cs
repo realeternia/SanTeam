@@ -108,6 +108,8 @@ public class StudentTangramView : MonoBehaviour
         public string name;
         /// <summary>难度（1~5 星）</summary>
         public int difficulty;
+        /// <summary>首次完成发放的科技点（取自配表）</summary>
+        public int techPoints;
         public Slot[] slots;
         public float centerX;
         public float centerY;
@@ -831,7 +833,7 @@ public class StudentTangramView : MonoBehaviour
     private void OnRoundSolved()
     {
         solvedCount++;
-        int points = current != null ? StudentManager.SubmitTangramPuzzle(current.id, current.difficulty) : 0;
+        int points = current != null ? StudentManager.SubmitTangramPuzzle(current.id, current.techPoints) : 0;
         sessionPoints += points;
         if (tipText != null)
         {
@@ -1045,7 +1047,7 @@ public class StudentTangramView : MonoBehaviour
             if (!ok)
                 continue;
 
-            list.Add(new Puzzle { id = cfg.Id, name = cfg.Name, difficulty = cfg.Difficulty, slots = slots });
+            list.Add(new Puzzle { id = cfg.Id, name = cfg.Name, difficulty = cfg.Difficulty, techPoints = cfg.TechPoints, slots = slots });
         }
         return list;
     }

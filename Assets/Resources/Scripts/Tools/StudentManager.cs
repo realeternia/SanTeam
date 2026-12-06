@@ -623,10 +623,10 @@ public static class StudentManager
     }
 
     /// <summary>
-    /// 提交七巧板单题结果：每题首次完成才发放科技点，点数=题目难度（1~5），重复完成返回 0。
+    /// 提交七巧板单题结果：每题首次完成才发放科技点，点数取题目配表 TechPoints，重复完成返回 0。
     /// 小游戏不占用每日次数。
     /// </summary>
-    public static int SubmitTangramPuzzle(int puzzleId, int difficulty)
+    public static int SubmitTangramPuzzle(int puzzleId, int rewardPoints)
     {
         EnsureLoaded();
         if (data.TangramCleared == null)
@@ -635,7 +635,7 @@ public static class StudentManager
             return 0;
 
         data.TangramCleared.Add(puzzleId);
-        int points = Mathf.Clamp(difficulty, 1, 5);
+        int points = Mathf.Max(0, rewardPoints);
         data.TechPoints += points;
         data.TotalTechPointsEarned += points;
         Save();
@@ -644,10 +644,10 @@ public static class StudentManager
     }
 
     /// <summary>
-    /// 提交华容道单关结果：每关首次通关才发放科技点，点数=关卡难度（1~5），重复通关返回 0。
+    /// 提交华容道单关结果：每关首次通关才发放科技点，点数取关卡配表 TechPoints，重复通关返回 0。
     /// 小游戏不占用每日次数。
     /// </summary>
-    public static int SubmitHuarongLevel(int levelId, int difficulty)
+    public static int SubmitHuarongLevel(int levelId, int rewardPoints)
     {
         EnsureLoaded();
         if (data.HuarongCleared == null)
@@ -656,7 +656,7 @@ public static class StudentManager
             return 0;
 
         data.HuarongCleared.Add(levelId);
-        int points = Mathf.Clamp(difficulty, 1, 5);
+        int points = Mathf.Max(0, rewardPoints);
         data.TechPoints += points;
         data.TotalTechPointsEarned += points;
         Save();

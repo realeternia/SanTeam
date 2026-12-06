@@ -42,6 +42,7 @@ namespace CommonConfig
             {"Id", new FieldMetaInfo("序列", "int", 60)},
             {"Name", new FieldMetaInfo("关卡名字", "string", 0)},
             {"Difficulty", new FieldMetaInfo("难度（1~5，几颗星）", "int", 60)},
+            {"TechPoints", new FieldMetaInfo("首通科技点（首次通关发放）", "int", 60)},
             {"GoalCol", new FieldMetaInfo("出口格列（曹操2x2左上角，0开始）", "int", 60)},
             {"GoalRow", new FieldMetaInfo("出口格行（曹操2x2左上角，0开始）", "int", 60)},
             {"Blocks", new FieldMetaInfo("拼块列表：类型,列,行,英雄Id;...", "string", 0)},
@@ -65,6 +66,10 @@ namespace CommonConfig
         /// </summary>
         public int Difficulty;
         /// <summary>
+        ///首通科技点（首次通关发放）
+        /// </summary>
+        public int TechPoints;
+        /// <summary>
         ///出口格列（曹操2x2左上角，0开始）
         /// </summary>
         public int GoalCol;
@@ -79,11 +84,12 @@ namespace CommonConfig
         public string Blocks;
 
 
-        public GameHuarongConfig(int Id, string Name, int Difficulty, int GoalCol, int GoalRow, string Blocks)
+        public GameHuarongConfig(int Id, string Name, int Difficulty, int TechPoints, int GoalCol, int GoalRow, string Blocks)
         {
             this.Id = Id;
             this.Name = Name;
             this.Difficulty = Difficulty;
+            this.TechPoints = TechPoints;
             this.GoalCol = GoalCol;
             this.GoalRow = GoalRow;
             this.Blocks = Blocks;
@@ -108,34 +114,34 @@ namespace CommonConfig
         {
             config.Clear();
             // 第1关：曹操 + 2 个小兵，5 步可过
-            config[31001] = new GameHuarongConfig(31001, "初出茅庐", 1, 1, 3,
+            config[31001] = new GameHuarongConfig(31001, "初出茅庐", 1, 1, 1, 3,
                 "0,0,0,100002;3,1,2,110003;3,2,1,102005");
             // 第2关：加两名竖将和关羽横块，12 步可过
-            config[31002] = new GameHuarongConfig(31002, "三英聚义", 2, 1, 3,
+            config[31002] = new GameHuarongConfig(31002, "三英聚义", 2, 2, 1, 3,
                 "0,0,0,100002;2,2,0,101002;2,3,0,101001;1,0,2,101005;3,2,2,110003;3,0,3,102005");
             // 第3关：曹操居中，四将环绕，20 步可过
-            config[31003] = new GameHuarongConfig(31003, "五虎下山", 3, 1, 3,
+            config[31003] = new GameHuarongConfig(31003, "五虎下山", 3, 3, 1, 3,
                 "0,1,0,100002;2,0,0,101002;2,3,0,101001;2,0,2,101003;1,1,2,101005;3,1,3,110003;3,0,4,102005");
             // 第4关：经典横刀立马简化版，53 步可过
-            config[31004] = new GameHuarongConfig(31004, "过关斩将", 4, 1, 3,
+            config[31004] = new GameHuarongConfig(31004, "过关斩将", 4, 4, 1, 3,
                 "0,1,0,100002;2,0,0,101002;2,3,0,101001;2,0,2,101003;2,3,2,101008;1,1,2,101005;3,1,3,110003;3,2,3,102005;3,0,4,102007;3,3,4,104001");
             // 第5关：齐头并进，四卒并排卡住底部中路
-            config[31005] = new GameHuarongConfig(31005, "齐头并进", 4, 1, 3,
+            config[31005] = new GameHuarongConfig(31005, "齐头并进", 4, 4, 1, 3,
                 "0,1,0,100002;2,0,0,101002;2,3,0,101001;2,0,2,101003;2,3,2,101008;1,1,2,101005;3,1,3,0;3,2,3,0;3,1,4,0;3,2,4,0");
             // 第6关：兵分三路，底行四卒一字排开
-            config[31006] = new GameHuarongConfig(31006, "兵分三路", 5, 1, 3,
+            config[31006] = new GameHuarongConfig(31006, "兵分三路", 5, 5, 1, 3,
                 "0,1,0,100002;2,0,0,101002;2,3,0,101001;2,0,2,101003;2,3,2,101008;1,1,2,101005;3,0,4,0;3,1,4,0;3,2,4,0;3,3,4,0");
             // 第7关：层层设防，中路留口，较易
-            config[31007] = new GameHuarongConfig(31007, "层层设防", 3, 1, 3,
+            config[31007] = new GameHuarongConfig(31007, "层层设防", 3, 3, 1, 3,
                 "0,1,0,100002;2,0,0,101002;2,3,0,101001;2,0,2,101003;2,3,2,101008;1,1,2,101005;3,0,4,0;3,1,4,0");
             // 第8关：关门捉贼，两卒把守上方两角
-            config[31008] = new GameHuarongConfig(31008, "关门捉贼", 4, 1, 3,
+            config[31008] = new GameHuarongConfig(31008, "关门捉贼", 4, 4, 1, 3,
                 "0,1,0,100002;3,0,0,0;3,3,0,0;2,0,1,101002;2,3,1,101001;1,1,2,101005;2,0,3,101003;2,3,3,101008;3,1,3,0;3,2,3,0");
             // 第9关：金蝉脱壳，底行全空，容易
-            config[31009] = new GameHuarongConfig(31009, "金蝉脱壳", 2, 1, 3,
+            config[31009] = new GameHuarongConfig(31009, "金蝉脱壳", 2, 2, 1, 3,
                 "0,1,0,100002;2,0,0,101002;2,3,0,101001;3,1,2,0;3,2,2,0;2,0,2,101003;2,3,2,101008;1,1,3,101005");
             // 第10关：四面楚歌，曹操居中，关羽横在顶上
-            config[31010] = new GameHuarongConfig(31010, "四面楚歌", 4, 1, 3,
+            config[31010] = new GameHuarongConfig(31010, "四面楚歌", 4, 4, 1, 3,
                 "2,0,0,101002;1,1,0,101005;2,3,0,101001;0,1,1,100002;2,0,2,101003;2,3,2,101008;3,1,3,0;3,2,3,0;3,0,4,0;3,3,4,0");
 
             RebuildIndex();

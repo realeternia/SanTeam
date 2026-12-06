@@ -473,7 +473,7 @@ public class GameHuarongPanel : MonoBehaviour
             if (image != null)
                 image.color = SysColor.Huarong.GoalSolved;
         }
-        int points = StudentManager.SubmitHuarongLevel(currentLevel.cfg.Id, currentLevel.cfg.Difficulty);
+        int points = StudentManager.SubmitHuarongLevel(currentLevel.cfg.Id, currentLevel.cfg.TechPoints);
         if (tipText != null)
         {
             tipText.text = points > 0
