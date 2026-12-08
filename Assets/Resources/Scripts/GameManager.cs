@@ -16,10 +16,11 @@ public class GameManager : MonoBehaviour
         public int[] friendIds;
     }
 
-    /// <summary>商店卡位锁定记录（独立买卡商店：槽位索引 + 锁定的英雄卡Id）</summary>
+    /// <summary>商店卡位锁定记录（独立买卡商店：所属玩家 + 槽位索引 + 锁定的英雄卡Id）</summary>
     [System.Serializable]
     public class ShopLockData
     {
+        public int pid; // 锁定所属玩家（双玩家模式下每个玩家各自锁卡；老存档缺省为0）
         public int slotIndex;
         public int cardId;
     }

@@ -351,8 +351,9 @@ public class CardViewControl : MonoBehaviour, IPointerDownHandler, IPointerUpHan
         SetGrayscaleEffect();
         soldImage.color = playerInfo.lineColor;
 
-        //创建一个Image 飞到 PlayerInfo的位置
-        MoveToPlayerInfo(playerInfo);
+        // AI 买卡在后台结算：只更新售出状态，不播飞卡动画（多名 AI 连买时飞卡会堆叠）
+        if (playerInfo == null || !playerInfo.isAI)
+            MoveToPlayerInfo(playerInfo);
     }
 
     private void SetGrayscaleEffect()

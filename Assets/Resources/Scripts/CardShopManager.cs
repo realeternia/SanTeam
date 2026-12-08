@@ -218,22 +218,25 @@ public class CardShopManager : MonoBehaviour
         }
 
         var locks = GameManager.Instance.shopLocks;
-        locks.RemoveAll(l => l.slotIndex == view.shopSlotIndex);
+        // 双玩家模式下每个玩家各自拥有一套锁定记录：按当前操作玩家pid区分
+        var acting = GetCurrentPlayer();
+        int pid = acting != null ? acting.pid : 0;
+        locks.RemoveAll(l => l.pid == pid && l.slotIndex == view.shopSlotIndex);
         if (locked)
-            locks.Add(new GameManager.ShopLockData { slotIndex = view.shopSlotIndex, cardId = view.cardId });
+            locks.Add(new GameManager.ShopLockData { pid = pid, slotIndex = view.shopSlotIndex, cardId = view.cardId });
     }
 
-    /// <summary>读取某卡位锁定的卡牌Id（未锁定返回0）</summary>
-    public int GetLockedCardId(int slotIndex)
+    /// <summary>读取某玩家某卡位锁定的卡牌Id（未锁定返回0）</summary>
+    public int GetLockedCardId(int pid, int slotIndex)
     {
-        var lockData = GameManager.Instance.shopLocks.Find(l => l.slotIndex == slotIndex);
+        var lockData = GameManager.Instance.shopLocks.Find(l => l.pid == pid && l.slotIndex == slotIndex);
         return lockData != null ? lockData.cardId : 0;
     }
 
-    /// <summary>清除某卡位的锁定记录</summary>
-    public void RemoveShopLock(int slotIndex)
+    /// <summary>清除某玩家某卡位的锁定记录</summary>
+    public void RemoveShopLock(int pid, int slotIndex)
     {
-        GameManager.Instance.shopLocks.RemoveAll(l => l.slotIndex == slotIndex);
+        GameManager.Instance.shopLocks.RemoveAll(l => l.pid == pid && l.slotIndex == slotIndex);
     }
 
     /// <summary>按网格排布卡位：perRow 为每行张数，centerRows 用于垂直居中（沿用原共享商店布局公式）</summary>
@@ -391,7 +394,9 @@ public class CardShopManager : MonoBehaviour
         {
             if (wasLocked)
                 SetCardLocked(ctr, false);
-            mySelect.UpdateCards(player);
+            // AI 买卡在后台结算：不刷新人类选卡面板，界面保持在当前人类玩家
+            if (!player.isAI)
+                mySelect.UpdateCards(player);
             // 通知模式：共享=触发售出倒计时/相邻刷新；独立=无
             Mode?.OnBought(new ShopOffer
             {
@@ -468,6 +473,92 @@ public class CardShopManager : MonoBehaviour
             GameManager.Instance.players[orderedPids[i]].GetComponent<RectTransform>().anchoredPosition
                 = playerSlotPos[slotIndex];
         }
+    }
+
+    // ---- 分屏顶栏布局 ----
+    // 分屏前各玩家头像格的anchoredPosition（下标=pid），退出分屏时原样恢复
+    private Vector2[] preSplitPlayerPos;
+
+    /// <summary>
+    /// 左右分屏顶栏：左半屏槽位放左场战斗(左玩家配对组)的存活玩家、右半屏槽位放右场战斗玩家，
+    /// 各自在半屏内居中；不在两场战斗里的其余存活玩家先填左半剩余槽、再填右半剩余槽。
+    /// </summary>
+    public void ApplySplitTopBarLayout(int leftPid, int rightPid)
+    {
+        if (playerSlotPos == null || playerSlotPos.Length == 0)
+            CapturePlayerSlotPositions();
+        if (playerSlotPos.Length == 0)
+            return;
+
+        var players = GameManager.Instance.players;
+        if (leftPid < 0 || leftPid >= players.Length || rightPid < 0 || rightPid >= players.Length)
+        {
+            GameLog.Warn($"分屏顶栏布局：玩家pid无效 left={leftPid} right={rightPid}");
+            return;
+        }
+        if (preSplitPlayerPos == null)
+        {
+            preSplitPlayerPos = new Vector2[players.Length];
+            for (int i = 0; i < players.Length; i++)
+                preSplitPlayerPos[i] = players[i].GetComponent<RectTransform>().anchoredPosition;
+        }
+
+        int leftGroup = (players[leftPid].battleSide + 1) / 2;
+        int rightGroup = (players[rightPid].battleSide + 1) / 2;
+        var left = new List<int>();
+        var right = new List<int>();
+        var others = new List<int>();
+        foreach (var p in players)
+        {
+            if (p.isEliminated)
+                continue;
+            int group = (p.battleSide + 1) / 2;
+            if (group == leftGroup)
+                left.Add(p.pid);
+            else if (group == rightGroup)
+                right.Add(p.pid);
+            else
+                others.Add(p.pid);
+        }
+        // 被控人类玩家排在本半屏最前，其余按pid
+        left.Sort((a, b) => { int ra = a == leftPid ? 0 : 1, rb = b == leftPid ? 0 : 1; return ra != rb ? ra - rb : a - b; });
+        right.Sort((a, b) => { int ra = a == rightPid ? 0 : 1, rb = b == rightPid ? 0 : 1; return ra != rb ? ra - rb : a - b; });
+
+        int half = playerSlotPos.Length / 2;
+        foreach (var pid in others)
+        {
+            if (left.Count < half)
+                left.Add(pid);
+            else
+                right.Add(pid);
+        }
+        PlacePlayersInSlots(left, 0, half);
+        PlacePlayersInSlots(right, half, playerSlotPos.Length - half);
+        GameLog.Debug($"分屏顶栏布局：左半屏{left.Count}人 右半屏{right.Count}人");
+    }
+
+    /// <summary>把一组玩家摆到指定槽位段内居中（段内缺人时两端留空）</summary>
+    private void PlacePlayersInSlots(List<int> pids, int slotStart, int slotCount)
+    {
+        if (slotCount <= 0)
+            return;
+        int gap = Mathf.Max(0, (slotCount - pids.Count) / 2);
+        for (int i = 0; i < pids.Count; i++)
+        {
+            int slot = Mathf.Min(slotStart + gap + i, slotStart + slotCount - 1);
+            GameManager.Instance.players[pids[i]].GetComponent<RectTransform>().anchoredPosition = playerSlotPos[slot];
+        }
+    }
+
+    /// <summary>退出分屏：恢复分屏前各玩家头像格位置（未进入过分屏则无操作）</summary>
+    public void RestoreSplitTopBarLayout()
+    {
+        if (preSplitPlayerPos == null)
+            return;
+        var players = GameManager.Instance.players;
+        for (int i = 0; i < players.Length && i < preSplitPlayerPos.Length; i++)
+            players[i].GetComponent<RectTransform>().anchoredPosition = preSplitPlayerPos[i];
+        preSplitPlayerPos = null;
     }
 
     private void CheckEraBonusGold()

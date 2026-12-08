@@ -29,6 +29,9 @@ public class Missile : MonoBehaviour
     /// <summary>每目标命中回调（可空）：命中单个目标结算伤害后调用，用于给命中目标施加额外效果（如惊雷挂减速）</summary>
     public Action<Chess> perTargetOnHit;
 
+    // 命中检测复用列表：弹道飞行期间每个检测点查询一次，避免重复分配
+    private readonly List<Chess> detectBuffer = new List<Chess>();
+
     public void Init(Chess sourceChess, float size, string effectName, Color heroTint = default(Color))
     {
         this.effectName = effectName;
@@ -80,17 +83,26 @@ public class Missile : MonoBehaviour
 
     public void MoveToDirection(Vector3 targetPos, float time, float missileSpeed)
     {
-        var missilePrefab = Resources.Load<GameObject>(ResolveMissilePath(effectName));
-        if (missilePrefab == null)
-            missilePrefab = Resources.Load<GameObject>("Prefabs/Effect/" + effectName);
-        GameObject missileEffect = Instantiate(missilePrefab, transform.position, missilePrefab.transform.rotation, transform);
+        // 场外战斗不创建导弹可视对象，但导弹移动/命中逻辑照常执行
+        bool visible = owner == null || WorldManager.Instance == null || WorldManager.Instance.IsPresentationVisible(owner.side);
+        GameObject missileEffect = null;
+        if (visible)
+        {
+            var missilePrefab = Resources.Load<GameObject>(ResolveMissilePath(effectName));
+            if (missilePrefab == null)
+                missilePrefab = Resources.Load<GameObject>("Prefabs/Effect/" + effectName);
+            if (missilePrefab != null)
+            {
+                missileEffect = Instantiate(missilePrefab, transform.position, missilePrefab.transform.rotation, transform);
+                // 世界缩放统一走 EffectConfig.MissileScale，与挂点无关；父级多为非等比缩放，按 X 轴统一标量补偿，避免粒子拉伸变形；未配置时回退 size × prefab 根缩放
+                var cfg = EffectConfig.GetConfigByName(effectName);
+                EffectManager.ApplyTint(missileEffect, cfg, heroTint);
+                float scale = cfg != null && cfg.MissileScale > 0 ? cfg.MissileScale : size * missilePrefab.transform.localScale.x;
+                ApplyVisualScale(missileEffect, scale);
+            }
+        }
         transform.rotation = Quaternion.LookRotation(targetPos - transform.position);
         transform.position += new Vector3(0f, 2f, 0f);
-        // 世界缩放统一走 EffectConfig.MissileScale，与挂点无关；父级多为非等比缩放，按 X 轴统一标量补偿，避免粒子拉伸变形；未配置时回退 size × prefab 根缩放
-        var cfg = EffectConfig.GetConfigByName(effectName);
-        EffectManager.ApplyTint(missileEffect, cfg, heroTint);
-        float scale = cfg != null && cfg.MissileScale > 0 ? cfg.MissileScale : size * missilePrefab.transform.localScale.x;
-        ApplyVisualScale(missileEffect, scale);
 
         var detectArea = 10f;
         var targetCount = 1;
@@ -101,22 +113,30 @@ public class Missile : MonoBehaviour
             targetCount = skillCfg.TargetCount;
         }
 
-        StartCoroutine(MoveMissileToDirection(gameObject, (targetPos - missileEffect.transform.position).normalized, time, missileSpeed, detectArea, targetCount));
+        Vector3 startPos = missileEffect != null ? missileEffect.transform.position : transform.position;
+        StartCoroutine(MoveMissileToDirection(gameObject, (targetPos - startPos).normalized, time, missileSpeed, detectArea, targetCount));
     }
 
     public void MoveToTarget(Chess target, float missileSpeed, float missileHight)
     {
-        var missilePrefab = Resources.Load<GameObject>(ResolveMissilePath(effectName));
-        if (missilePrefab == null)
-            missilePrefab = Resources.Load<GameObject>("Prefabs/Effect/" + effectName);
-
-        GameObject missileEffect = Instantiate(missilePrefab, transform.position, Quaternion.identity, transform);
+        // 场外战斗不创建导弹可视对象，但导弹移动/命中逻辑照常执行
+        bool visible = owner == null || WorldManager.Instance == null || WorldManager.Instance.IsPresentationVisible(owner.side);
+        if (visible)
+        {
+            var missilePrefab = Resources.Load<GameObject>(ResolveMissilePath(effectName));
+            if (missilePrefab == null)
+                missilePrefab = Resources.Load<GameObject>("Prefabs/Effect/" + effectName);
+            if (missilePrefab != null)
+            {
+                GameObject missileEffect = Instantiate(missilePrefab, transform.position, Quaternion.identity, transform);
+                // 世界缩放统一走 EffectConfig.MissileScale，与挂点无关；父级多为非等比缩放，按 X 轴统一标量补偿，避免粒子拉伸变形；未配置时回退 prefab 根缩放
+                var cfg = EffectConfig.GetConfigByName(effectName);
+                EffectManager.ApplyTint(missileEffect, cfg, heroTint);
+                float scale = cfg != null && cfg.MissileScale > 0 ? cfg.MissileScale : missilePrefab.transform.localScale.x;
+                ApplyVisualScale(missileEffect, scale);
+            }
+        }
         transform.position += new Vector3(0f, 5f, 0f);
-        // 世界缩放统一走 EffectConfig.MissileScale，与挂点无关；父级多为非等比缩放，按 X 轴统一标量补偿，避免粒子拉伸变形；未配置时回退 prefab 根缩放
-        var cfg = EffectConfig.GetConfigByName(effectName);
-        EffectManager.ApplyTint(missileEffect, cfg, heroTint);
-        float scale = cfg != null && cfg.MissileScale > 0 ? cfg.MissileScale : missilePrefab.transform.localScale.x;
-        ApplyVisualScale(missileEffect, scale);
 
         StartCoroutine(MoveMissileToTarget(gameObject, target, missileSpeed, missileHight));
     }
@@ -241,7 +261,8 @@ public class Missile : MonoBehaviour
         if (checkedList.Count >= targetCount)
             return;
 
-        var unitsInRange = WorldManager.Instance.GetEnemyInRange(pos, detectArea, owner.side);
+        WorldManager.Instance.GetEnemyInRange(pos, detectArea, owner.side, detectBuffer);
+        var unitsInRange = detectBuffer;
         unitsInRange.RemoveAll(x => checkedList.Contains(x) || x.hp <= 0); //每个单位结算一次
         if (unitsInRange.Count == 0)
             return;
@@ -287,5 +308,12 @@ public class Missile : MonoBehaviour
             if (perTargetOnHit != null && target != null && target.hp > 0)
                 perTargetOnHit(target);
         }
+    }
+
+    /// <summary>飞弹销毁时从所属对局集合移除，避免对局飞弹列表残留已销毁对象</summary>
+    private void OnDestroy()
+    {
+        if (WorldManager.Instance != null)
+            WorldManager.Instance.UnregisterMissile(this);
     }
 }

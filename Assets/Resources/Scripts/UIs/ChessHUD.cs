@@ -28,9 +28,14 @@ public class ChessHUD : MonoBehaviour
     private float lastTickMaxHp = -1f; // 上次绘制刻度时的最大生命值
     private RectTransform manaTickRoot; // 法力条分层刻度线容器
     private readonly List<RectTransform> manaTickLines = new List<RectTransform>();
+    private CanvasGroup canvasGroup; // 场外战斗时整体隐藏，避免无谓的定位/刷新
 
     void Start()
     {
+        canvasGroup = GetComponent<CanvasGroup>();
+        if (canvasGroup == null)
+            canvasGroup = gameObject.AddComponent<CanvasGroup>();
+
         if (chessUnit != null)
         {
             // 所属玩家/阵营在整场战斗中不变，颜色只需设置一次
@@ -50,12 +55,27 @@ public class ChessHUD : MonoBehaviour
             return;
         }
 
+        // 场外战斗的血条整体透明并停止刷新
+        bool visible = chessUnit.presentationVisible;
+        if (canvasGroup != null)
+        {
+            float targetAlpha = visible ? 1f : 0f;
+            if (!Mathf.Approximately(canvasGroup.alpha, targetAlpha))
+            {
+                canvasGroup.alpha = targetAlpha;
+                canvasGroup.blocksRaycasts = visible;
+                canvasGroup.interactable = visible;
+            }
+        }
+        if (!visible)
+            return;
+
         // 更新血条位置，使其跟随单位
         Vector3 worldPosition = new Vector3(chessUnit.transform.position.x + 5, chessUnit.transform.position.y + 3f, chessUnit.transform.position.z + 5);
         // 将屏幕坐标转换为UI相机的Canvas局部坐标
         RectTransform rectTransform = GetComponent<RectTransform>();
         RectTransform parentCanvas = rectTransform.parent as RectTransform;
-        var screenPosition = WorldManager.Instance.TransformWorldToScreen(worldPosition, parentCanvas);
+        var screenPosition = WorldManager.Instance.TransformWorldToScreen(worldPosition, parentCanvas, chessUnit.side);
 
         rectTransform.anchoredPosition = screenPosition + new Vector2(chessUnit.isHero ? -60 : -55, 0);
 

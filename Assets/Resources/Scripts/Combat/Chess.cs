@@ -16,6 +16,8 @@ public class Chess : MonoBehaviour
     private Canvas canvas;
     private ChessHUD hud;
     public int side;
+    /// <summary>表现层是否可见：由WorldManager按玩家战斗是否在镜头内下发；false时跳过动画/音效等纯表现逻辑（战斗逻辑照常）</summary>
+    public bool presentationVisible = true;
     public bool isHero;
     public int heroId;
     /// <summary>英雄技能专有色（HeroConfig.EffectColor；alpha=0 表示未配置，不染色）</summary>
@@ -131,6 +133,13 @@ public class Chess : MonoBehaviour
     public float attackSpeedRate; //攻速比例加成（0.1=+10%，最终攻速=attackSpeed×(1+attackSpeedRate)）
     private float lastAttackTime = 0f;
     private float lastTargetUpdateTime = 0f; // 上次更新目标的时间
+    // 邻居/间距查询复用列表：每 tick 调用，避免重复分配
+    private readonly List<Chess> nearUnitsBuffer = new List<Chess>();
+    // 索敌复用缓冲：FindTarget 每3秒/单位调用，避免生成多个临时 List
+    private readonly List<Chess> enemyBuffer = new List<Chess>();
+    private readonly List<(Chess chess, float distance)> targetCandidates = new List<(Chess, float)>();
+    private readonly List<(Chess chess, float distance)> targetFiltered = new List<(Chess, float)>();
+    private readonly List<(Chess chess, float score)> targetScored = new List<(Chess, float)>();
 
     public HeroInfo heroInfo;
 
@@ -346,8 +355,15 @@ public class Chess : MonoBehaviour
         // 技能持续逻辑（光环计时/MP 消耗等）
         SkillManager.Tick(this, deltaTime);
 
-        // 过期按实例移除：共存模式下同 Id 可能有多个实例
-        buffs.Where(x => Time.time > x.endTime).ToList().ForEach(x => BuffManager.RemoveBuff(this, x));
+        // 过期按实例移除：共存模式下同 Id 可能有多个实例（倒序删除，避免每 tick 生成临时列表）
+        for (int i = buffs.Count - 1; i >= 0; i--)
+        {
+            if (i >= buffs.Count)
+                continue;
+            var buff = buffs[i];
+            if (buff != null && Time.time > buff.endTime)
+                BuffManager.RemoveBuff(this, buff);
+        }
 
         // 每秒计时，满1s触发一次OnSecond事件（回复/充能等按秒结算的逻辑统一在该事件处理）
         secondTimer += deltaTime;
@@ -536,74 +552,106 @@ public class Chess : MonoBehaviour
         }
 
         // 获取所有敌方单位：range传0表示全地图索敌（单位必须知道远处敌人的位置才能向其推进，近战单位射程近不能因此失去索敌能力）
-        var allChess = WorldManager.Instance.GetEnemyInRange(transform.position, 0, side);
-        List<(Chess chess, float distance)> validTargets = new List<(Chess, float)>();
+        WorldManager.Instance.GetEnemyInRange(transform.position, 0, side, enemyBuffer);
 
-        // 收集所有有效目标及其距离
-        foreach (Chess chess in allChess)
+        // 收集所有有效目标及其距离（复用缓冲，避免每3秒生成临时 List）
+        targetCandidates.Clear();
+        foreach (Chess chess in enemyBuffer)
         {
-            if (chess != this)
-            {
-                // 隐匿：身上挂着隐匿 Buff 的敌方单位无法被锁定（嘲讽的反效果），直接跳过
-                if (chess.HasBuff(CombatConst.StealthBuffId))
-                    continue;
-                float distance = WorldManager.Instance.GetRange(transform.position, chess.transform.position);
-                validTargets.Add((chess, distance));
-            }
+            if (chess == this || chess == null)
+                continue;
+            // 隐匿：身上挂着隐匿 Buff 的敌方单位无法被锁定（嘲讽的反效果），直接跳过
+            if (chess.HasBuff(CombatConst.StealthBuffId))
+                continue;
+            float distance = WorldManager.Instance.GetRange(transform.position, chess.transform.position);
+            targetCandidates.Add((chess, distance));
         }
 
         // 组队模式（两大阵营）：优先锁定与自己号位配对的 1v1 对手（1↔2、3↔4、5↔6、7↔8），
         // 配对对手全部阵亡/隐匿后再回落到其他号位的敌人
         if (WorldManager.Instance.MapRule == 1)
         {
-            var pairedTargets = validTargets.Where(t => (t.chess.side + 1) / 2 == (side + 1) / 2).ToList();
-            if (pairedTargets.Count > 0)
-                validTargets = pairedTargets;
+            bool hasPaired = false;
+            for (int i = 0; i < targetCandidates.Count; i++)
+            {
+                if ((targetCandidates[i].chess.side + 1) / 2 == (side + 1) / 2)
+                {
+                    hasPaired = true;
+                    break;
+                }
+            }
+            if (hasPaired)
+            {
+                int write = 0;
+                for (int i = 0; i < targetCandidates.Count; i++)
+                {
+                    var candidate = targetCandidates[i];
+                    if ((candidate.chess.side + 1) / 2 == (side + 1) / 2)
+                        targetCandidates[write++] = candidate;
+                }
+                targetCandidates.RemoveRange(write, targetCandidates.Count - write);
+            }
         }
 
         // 如果没有有效目标，直接返回
-        if (validTargets.Count == 0)
+        if (targetCandidates.Count == 0)
         {
             targetChess = null;
             return;
         }
 
         // 按距离排序
-        validTargets.Sort((a, b) => a.distance.CompareTo(b.distance));
+        targetCandidates.Sort((a, b) => a.distance.CompareTo(b.distance));
 
         // 获取最近单位的距离
-        float nearestDistance = validTargets[0].distance;
+        float nearestDistance = targetCandidates[0].distance;
         // 判定"射程内"同样叠加双方占位半径，与 CheckInAttackRange 的命中口径保持一致
-        float nearestReach = attackRange + UnitRadius + validTargets[0].chess.UnitRadius;
-        List<(Chess chess, float distance)> filteredTargets = null;
+        float nearestReach = attackRange + UnitRadius + targetCandidates[0].chess.UnitRadius;
+
+        targetFiltered.Clear();
         if (nearestDistance <= nearestReach)
-            filteredTargets = validTargets.Where(t => t.distance <= attackRange + UnitRadius + t.chess.UnitRadius).ToList(); //如果有射程内的，就继续找一个射程内的
-        else
-            filteredTargets = validTargets.Where(t => t.distance <= nearestDistance + 10f).ToList();
-
-        // 如果筛选后不足3个，则取全部
-        int takeCount = Mathf.Min(3, filteredTargets.Count);
-        List<(Chess chess, float distance)> topTargets = filteredTargets.Take(takeCount).ToList();
-
-        // 对目标进行打分
-        List<(Chess chess, float score)> scoredTargets = new List<(Chess, float)>();
-        foreach (var (chess, distance) in topTargets)
         {
-            float score = CalculateTargetScore(chess);
-            scoredTargets.Add((chess, score));
+            // 有射程内的，就继续找一个射程内的
+            float reach = attackRange + UnitRadius;
+            for (int i = 0; i < targetCandidates.Count; i++)
+            {
+                var candidate = targetCandidates[i];
+                if (candidate.distance <= reach + candidate.chess.UnitRadius)
+                    targetFiltered.Add(candidate);
+            }
+        }
+        else
+        {
+            float limit = nearestDistance + 10f;
+            for (int i = 0; i < targetCandidates.Count; i++)
+            {
+                var candidate = targetCandidates[i];
+                if (candidate.distance <= limit)
+                    targetFiltered.Add(candidate);
+            }
+        }
+
+        // 如果筛选后不足3个，则取全部；只对前3个打分
+        int takeCount = Mathf.Min(3, targetFiltered.Count);
+        targetScored.Clear();
+        for (int i = 0; i < takeCount; i++)
+        {
+            var candidate = targetFiltered[i];
+            targetScored.Add((candidate.chess, CalculateTargetScore(candidate.chess)));
         }
 
         // 按分数降序排序
-        scoredTargets.Sort((a, b) => b.score.CompareTo(a.score));
+        targetScored.Sort((a, b) => b.score.CompareTo(a.score));
 
         // 选择分数最高的作为目标
-        targetChess = scoredTargets[0].chess;
+        targetChess = targetScored[0].chess;
     }
 
     // 混乱：在己方存活单位中选最近的作为攻击目标
     private void FindChaosTarget()
     {
-        var allUnits = WorldManager.Instance.GetUnitsInRangeAll(transform.position, 0);
+        WorldManager.Instance.GetUnitsInRangeAll(transform.position, 0, side, nearUnitsBuffer);
+        var allUnits = nearUnitsBuffer;
         Chess nearest = null;
         float nearestDist = float.MaxValue;
         foreach (var other in allUnits)
@@ -797,7 +845,8 @@ public class Chess : MonoBehaviour
     private bool TryGetStealthMoveDest(out Vector3 dest)
     {
         dest = Vector3.zero;
-        var enemies = WorldManager.Instance.GetEnemyInRange(transform.position, 0, side);
+        WorldManager.Instance.GetEnemyInRange(transform.position, 0, side, enemyBuffer);
+        var enemies = enemyBuffer;
         Chess farthest = null;
         float farthestDist = -1f;
         foreach (var e in enemies)
@@ -833,7 +882,8 @@ public class Chess : MonoBehaviour
         Vector3 push = Vector3.zero;
         // 邻居查询半径按自身占位尺寸扩展，确保大体积单位也能扫到会重叠的对象
         var queryRange = Mathf.Max(CombatConst.UnitSpacingQueryMeters, UnitRadius * 2f + CombatConst.UnitSpacingPadding);
-        var nearUnits = WorldManager.Instance.GetUnitsInRangeAll(transform.position, queryRange);
+        WorldManager.Instance.GetUnitsInRangeAll(transform.position, queryRange, side, nearUnitsBuffer);
+        var nearUnits = nearUnitsBuffer;
         foreach (var other in nearUnits)
         {
             if (other == this || other == targetChess || other.hp <= 0 || other.isShadow)
@@ -864,7 +914,8 @@ public class Chess : MonoBehaviour
             return;
 
         var queryRange = Mathf.Max(CombatConst.UnitSpacingQueryMeters, UnitRadius * 2f + CombatConst.UnitSpacingPadding);
-        var nearUnits = WorldManager.Instance.GetUnitsInRangeAll(transform.position, queryRange);
+        WorldManager.Instance.GetUnitsInRangeAll(transform.position, queryRange, side, nearUnitsBuffer);
+        var nearUnits = nearUnitsBuffer;
         Vector3 push = Vector3.zero;
         Vector3 self = transform.position;
         foreach (var other in nearUnits)
@@ -1118,7 +1169,7 @@ public class Chess : MonoBehaviour
 
         Destroy(gameObject);
 
-        if ((side == 1 || side == 2 && !isShadow ))
+        if (presentationVisible && (side == 1 || side == 2 && !isShadow))
             GameManager.Instance.PlaySound("Sounds/tnt", 7);
     }
 
@@ -1497,12 +1548,48 @@ public class Chess : MonoBehaviour
 
     public void PlayerAnim(string name)
     {
-        if(string.IsNullOrEmpty(name))
+        if (string.IsNullOrEmpty(name))
+            return;
+        if (!presentationVisible)
             return;
         var animator = GetComponent<Animator>();
         if(animator == null)
             return;
         animator.Play(name);
+    }
+
+    /// <summary>
+    /// 更新表现层可见性：场外战斗停止Animator采样，回到镜头内恢复；
+    /// 其它表现入口（飘字/特效/音效）通过 presentationVisible 自行判断。
+    /// </summary>
+    public void SetPresentationVisible(bool visible)
+    {
+        if (presentationVisible == visible)
+            return;
+        presentationVisible = visible;
+
+        var animator = GetComponent<Animator>();
+        if (animator != null)
+            animator.cullingMode = visible ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullCompletely;
+
+        // 单位身上已挂载的持续/buff特效：场外暂停粒子与拖尾，回到镜头内恢复，避免后台持续模拟
+        var particles = GetComponentsInChildren<ParticleSystem>(true);
+        foreach (var ps in particles)
+        {
+            if (visible)
+            {
+                if (ps.isPaused)
+                    ps.Play();
+            }
+            else if (ps.isPlaying && !ps.isPaused)
+            {
+                ps.Pause();
+            }
+        }
+
+        var trails = GetComponentsInChildren<TrailRenderer>(true);
+        foreach (var trail in trails)
+            trail.enabled = visible;
     }
 
     public void StartJump(float time)

@@ -74,10 +74,9 @@ public class SharedShopMode : ShopMode
 
         // 每轮固定从积分最低的玩家开始（TurnOrder 已按 mark 从低到高排序）
         round = 0;
+        shownPlayerPid = -1;
 
-        var pid = GetTurnPid();
-        GameManager.Instance.OnPlayerTurn(pid);
-        host.mySelect.UpdateCards(GameManager.Instance.GetPlayer(pid));
+        ShowTurnPlayer(GameManager.Instance.GetPlayer(GetTurnPid()));
     }
 
     public override PlayerInfo GetActingPlayer()
@@ -164,7 +163,9 @@ public class SharedShopMode : ShopMode
         for (int i = 0; i < refreshCount; i++)
             RefreshCard(unsoldCards[i], payer.pid);
 
-        GameManager.Instance.PlaySound("Sounds/page");
+        // AI 刷新在后台进行，不播刷新音效
+        if (!payer.isAI)
+            GameManager.Instance.PlaySound("Sounds/page");
     }
 
     public override IEnumerator Drive()
@@ -173,13 +174,21 @@ public class SharedShopMode : ShopMode
         host.IsShopEnd = false;
         while (!host.IsShopEnd)
         {
-            yield return new WaitForSeconds(SysRandom.Range(0.3f, 0.5f));
-
             // 有商店以外的面板打开（背包/排行/查看玩家等）时暂停AI选牌，等玩家关闭面板再继续
             if (IsPanelBlocked())
+            {
+                yield return new WaitForSeconds(0.2f);
                 continue;
+            }
 
             int currentPlayerId = GetTurnPid();
+            var playerInfo = GameManager.Instance.GetPlayer(currentPlayerId);
+
+            // AI 回合：选卡在后台进行，不需要给玩家看节奏，直接结算推进
+            bool backgroundAiTurn = playerInfo != null && playerInfo.isAI;
+
+            if (!backgroundAiTurn)
+                yield return new WaitForSeconds(SysRandom.Range(0.3f, 0.5f));
 
             // 如果当前玩家已经pass，则直接进入下一回合
             if (playerPassed[currentPlayerId])
@@ -188,7 +197,6 @@ public class SharedShopMode : ShopMode
                 continue;
             }
 
-            var playerInfo = GameManager.Instance.GetPlayer(currentPlayerId);
             if (playerInfo.isAI)
             {
                 var offers = GetOffers(currentPlayerId);
@@ -216,11 +224,58 @@ public class SharedShopMode : ShopMode
                 }
             }
 
-            // 等待（不阻塞主线程）
-            yield return new WaitForSeconds(SysRandom.Range(0.5f, 0.8f));
+            // 等待（不阻塞主线程）；AI 回合只让出一帧，避免界面被 AI 选卡占住
+            if (backgroundAiTurn)
+                yield return null;
+            else
+                yield return new WaitForSeconds(SysRandom.Range(0.5f, 0.8f));
 
             if (playerInfo.isAI)
                 AfterAct();
+        }
+    }
+
+    // 最近一次显示在选卡面板上的人类玩家（AI 回合界面保持在它上面）
+    private int shownPlayerPid = -1;
+
+    // 切换回合界面：人类回合显示本人；AI 回合一律后台进行，不切换面板与头像高亮
+    private void ShowTurnPlayer(PlayerInfo turnPlayer)
+    {
+        if (turnPlayer == null)
+            return;
+
+        host.passBtn.gameObject.SetActive(!turnPlayer.isAI);
+
+        if (!turnPlayer.isAI)
+        {
+            shownPlayerPid = turnPlayer.pid;
+            GameManager.Instance.OnPlayerTurn(turnPlayer.pid);
+            host.mySelect.UpdateCards(turnPlayer);
+            return;
+        }
+
+        // AI 回合：清掉头像高亮，面板保持最近的人类玩家；本阶段还没有人类上过场则取当前顺序里第一个人类
+        GameManager.Instance.ClearTurn();
+        if (shownPlayerPid >= 0)
+            return;
+
+        ShowFirstHumanPanel();
+    }
+
+    // 选卡面板回落到当前回合顺序中第一个存活人类（没有人类时保持原样）
+    private void ShowFirstHumanPanel()
+    {
+        if (host.TurnOrder == null)
+            return;
+
+        foreach (var pid in host.TurnOrder)
+        {
+            var p = GameManager.Instance.GetPlayer(pid);
+            if (p == null || p.isAI)
+                continue;
+            shownPlayerPid = p.pid;
+            host.mySelect.UpdateCards(p);
+            return;
         }
     }
 
@@ -241,10 +296,7 @@ public class SharedShopMode : ShopMode
             var pid = GetTurnPid();
             if (!playerPassed[pid])
             {
-                var nextPlayer = GameManager.Instance.GetPlayer(pid);
-                host.passBtn.gameObject.SetActive(!nextPlayer.isAI);
-                GameManager.Instance.OnPlayerTurn(pid);
-                host.mySelect.UpdateCards(nextPlayer);
+                ShowTurnPlayer(GameManager.Instance.GetPlayer(pid));
                 return;
             }
         }

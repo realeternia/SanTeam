@@ -34,6 +34,10 @@ public class CastleHUD : MonoBehaviour
     private float lastRate = -1f;
     private bool defeated;
     private bool initialized;
+    /// <summary>血量/锚点刷新间隔(秒)：避免每帧遍历本局单位与城堡 Renderer；位置仍每帧跟随镜头</summary>
+    private const float StatsRefreshInterval = 0.1f;
+    private float nextStatsRefreshTime;
+    private CanvasGroup canvasGroup; // 场外战斗时整体隐藏
 
     private int baseAtk;
     private int baseHp;
@@ -71,6 +75,9 @@ public class CastleHUD : MonoBehaviour
 
         anchorWorldPos = GetCastleAnchor();
         initialized = true;
+        canvasGroup = GetComponent<CanvasGroup>();
+        if (canvasGroup == null)
+            canvasGroup = gameObject.AddComponent<CanvasGroup>();
         RefreshHealth(curHp, maxHp);
         UpdatePosition();
     }
@@ -80,17 +87,35 @@ public class CastleHUD : MonoBehaviour
         if (!initialized)
             return;
 
-        // HUD 跟随城堡位置（城堡已被移除时保持在最后位置）
-        if (castle != null)
-            anchorWorldPos = GetCastleAnchor();
-        UpdatePosition();
-
-        if (WorldManager.Instance != null)
+        // 场外战斗的城堡HUD整体隐藏并停止刷新
+        bool visible = WorldManager.Instance == null || WorldManager.Instance.IsPresentationVisible(side);
+        if (canvasGroup != null)
         {
-            int curHp, maxHp;
-            WorldManager.Instance.GetSideHpSum(side, out curHp, out maxHp);
-            RefreshHealth(curHp, maxHp);
+            float targetAlpha = visible ? 1f : 0f;
+            if (!Mathf.Approximately(canvasGroup.alpha, targetAlpha))
+            {
+                canvasGroup.alpha = targetAlpha;
+                canvasGroup.blocksRaycasts = visible;
+                canvasGroup.interactable = visible;
+            }
         }
+        if (!visible)
+            return;
+
+        // 锚点/血量按固定间隔刷新：位置仍每帧更新，保证镜头移动时 HUD 平滑跟随
+        if (Time.time >= nextStatsRefreshTime)
+        {
+            nextStatsRefreshTime = Time.time + StatsRefreshInterval;
+            if (castle != null)
+                anchorWorldPos = GetCastleAnchor();
+            if (WorldManager.Instance != null)
+            {
+                int curHp, maxHp;
+                WorldManager.Instance.GetSideHpSum(side, out curHp, out maxHp);
+                RefreshHealth(curHp, maxHp);
+            }
+        }
+        UpdatePosition();
     }
 
     // 血条宽度 = 当前该方全部单位血量之和 / 开场总血量 × 120（最大 120）
@@ -134,7 +159,7 @@ public class CastleHUD : MonoBehaviour
         if (parentCanvas == null || WorldManager.Instance == null)
             return;
 
-        var screenPosition = WorldManager.Instance.TransformWorldToScreen(anchorWorldPos, parentCanvas);
+        var screenPosition = WorldManager.Instance.TransformWorldToScreen(anchorWorldPos, parentCanvas, side);
         rectTransform.anchoredPosition = screenPosition + new Vector2(-MaxHealthWidth * 0.5f, 0f);
     }
 

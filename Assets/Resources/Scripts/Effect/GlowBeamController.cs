@@ -47,6 +47,13 @@ public class GlowBeamController : MonoBehaviour
             return;
         }
 
+        // 场外战斗不更新/渲染连线
+        bool visible = source.presentationVisible && target.presentationVisible;
+        if (beamRenderer != null)
+            beamRenderer.enabled = visible;
+        if (!visible)
+            return;
+
         UpdateBeamPosition();
 
     }
@@ -100,6 +107,13 @@ public class GlowBeamController : MonoBehaviour
     {
         while (true)
         {
+            // 场外战斗不更新材质呼吸，避免无意义开销
+            if (source != null && !source.presentationVisible)
+            {
+                yield return null;
+                continue;
+            }
+
             float sinValue = (Mathf.Sin(Time.time * speed) + 1) * 0.5f;
             opacity = Mathf.Lerp(minOpacity, maxOpacity, sinValue);
             UpdateBeamProperties();

@@ -137,8 +137,24 @@ public static class EffectManager
         tint.SetTint(color);
     }
 
+    private static bool IsSidePresentationVisible(int side)
+    {
+        var world = WorldManager.Instance;
+        return world == null || world.IsPresentationVisible(side);
+    }
+
+    private static bool IsWorldPresentationVisible(Vector3 worldPosition)
+    {
+        var world = WorldManager.Instance;
+        return world == null || world.IsPresentationVisibleForWorld(worldPosition);
+    }
+
     public static void PlayHitEffect(Chess sourceChess, Chess targetChess, string effectName, Color heroTint = default(Color))
     {
+        // 场外战斗不创建命中特效
+        if (targetChess != null && !IsSidePresentationVisible(targetChess.side))
+            return;
+
         // 播放粒子特效
         var hitPrefab = Resources.Load<GameObject>(ResolveEffectPath(effectName));
         var cfg = EffectConfig.GetConfigByName(effectName);
@@ -153,6 +169,10 @@ public static class EffectManager
 
     public static GameObject PlaySkillEffect(Chess sourceChess, string effect, float time = 1.3f, Color heroTint = default(Color))
     {
+        // 场外战斗不创建技能特效
+        if (sourceChess != null && !IsSidePresentationVisible(sourceChess.side))
+            return null;
+
         if (string.IsNullOrEmpty(effect))
         {
             GameLog.Warn("PlaySkillEffect 特效名为空，跳过播放");
@@ -185,6 +205,10 @@ public static class EffectManager
     /// </summary>
     public static GameObject PlayPosSkillEffect(Vector3 sourcePos, float area, string effect, float time = 1.3f, Quaternion? rotation = null, Color heroTint = default(Color))
     {
+        // 场外战斗不创建对地/范围特效
+        if (!IsWorldPresentationVisible(sourcePos))
+            return null;
+
         if (string.IsNullOrEmpty(effect))
         {
             GameLog.Warn("PlayPosSkillEffect 特效名为空，跳过播放");
@@ -216,6 +240,10 @@ public static class EffectManager
 
     public static GameObject PlayBuffEffect(Chess sourceChess, string effect)
     {
+        // 场外战斗不创建Buff特效
+        if (sourceChess != null && !IsSidePresentationVisible(sourceChess.side))
+            return null;
+
         var hitPrefab = Resources.Load<GameObject>(ResolveEffectPath(effect));
         GameLog.Debug("PlayBuffEffect: " + effect);
 
@@ -271,6 +299,13 @@ public static class EffectManager
             main.loop = true;
             ps.Play();
         }
+
+        // 场外战斗先暂停粒子，等镜头回到该战斗时由 Chess.SetPresentationVisible 恢复
+        if (!IsSidePresentationVisible(sourceChess.side))
+        {
+            foreach (var ps in hitEffect.GetComponentsInChildren<ParticleSystem>(true))
+                ps.Pause();
+        }
         return hitEffect;
     }
 
@@ -300,6 +335,9 @@ public static class EffectManager
             GameLog.Warn("PlayFollowMissileEffect 参数为空，跳过播放 effect=" + effect);
             return null;
         }
+        // 场外战斗不创建跟随导弹特效
+        if (!IsSidePresentationVisible(unit.side))
+            return null;
 
         var missilePrefab = Resources.Load<GameObject>(ResolveMissilePath(effect));
         if (missilePrefab == null)

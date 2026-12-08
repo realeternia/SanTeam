@@ -284,12 +284,22 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     public void OnPointerUp(PointerEventData eventData)
     {
+        // 战斗中点头像只用于切镜头，不走商店的选中清除逻辑
+        if (WorldManager.Instance != null && WorldManager.Instance.IsBattleActive)
+            return;
         if(CardShopManager.Instance != null)
             CardShopManager.Instance.QuickView(-1);
     }    
 
     public void OnPointerDown(PointerEventData eventData)
     {
+        // 战斗中点玩家头像：平滑切到该玩家的战斗区域
+        if (WorldManager.Instance != null && WorldManager.Instance.IsBattleActive)
+        {
+            WorldManager.Instance.FocusPlayer(pid);
+            return;
+        }
+
         if(CardShopManager.Instance != null)
             CardShopManager.Instance.QuickView(pid);
 
@@ -753,7 +763,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         }
         if (isHero)
             boughtThisShopCards.Add(cardId); // 当回合买入的新卡当回合不卖
-        GameManager.Instance.PlaySound("Sounds/gold");
+        // AI 买卡在后台结算，不播买卡音效（避免多名 AI 连续买卡时音效堆叠）
+        if (!isAI)
+            GameManager.Instance.PlaySound("Sounds/gold");
         // 可见卡位才需要置灰/飞卡动画；AI 独立商店（隐藏商店，无卡位）跳过 UI 表现
         if (ctr != null)
             ctr.OnSold(this);

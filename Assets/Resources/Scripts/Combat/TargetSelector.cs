@@ -31,6 +31,9 @@ using UnityEngine;
 public static class TargetSelector
 {
     private static readonly HashSet<string> warnedRules = new HashSet<string>();
+    // 选人查询复用缓冲（单线程、非重入：Select 内部不会再触发 Select）
+    private static readonly List<Chess> candidatePool = new List<Chess>();
+    private static readonly List<Chess> enemyQueryBuffer = new List<Chess>();
 
     /// <summary>
     /// 按 SelectOnly/SelectFirst 选出目标。
@@ -51,13 +54,16 @@ public static class TargetSelector
         var ally = hasAlly || (!hasEnemy && defaultAlly);
         var enemy = hasEnemy || (!hasAlly && !defaultAlly);
 
-        var pool = new List<Chess>();
+        candidatePool.Clear();
         if (ally)
-            AppendDistinct(pool, WorldManager.Instance.GetMySideInRange(center, range, owner.side));
+            WorldManager.Instance.GetMySideInRange(center, range, owner.side, candidatePool);
         if (enemy)
-            AppendDistinct(pool, WorldManager.Instance.GetEnemyInRange(center, range, owner.side));
+        {
+            WorldManager.Instance.GetEnemyInRange(center, range, owner.side, enemyQueryBuffer);
+            AppendDistinct(candidatePool, enemyQueryBuffer);
+        }
 
-        return Filter(owner, center, pool, selectOnly, selectFirst, limit, exclude, extraFilter);
+        return Filter(owner, center, candidatePool, selectOnly, selectFirst, limit, exclude, extraFilter);
     }
 
     /// <summary>

@@ -55,7 +55,7 @@ public class SkillBondHitFireArea : Skill
     // 判断目标位置周围 Area 内是否有火（场景中任意 SummonTag 相同的火场，不区分是否本技能所放）
     private bool HasFireNear(Vector3 center)
     {
-        return WorldManager.Instance.GetUnitsInRangeByTag(center, skillCfg.Area, skillCfg.SummonTag).Count > 0;
+        return WorldManager.Instance.GetUnitsInRangeByTag(center, skillCfg.Area, skillCfg.SummonTag, owner.side).Count > 0;
     }
 
     // 在 Range 范围内随机敌人位置放火

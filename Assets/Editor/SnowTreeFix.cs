@@ -2,10 +2,10 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEditor;
 
-// 一次性工具：把 ToonTastic 的 dried 树修成可用于 Terrain 的树
-// - 生成 Y-up 网格（原模型 Z-up，Terrain 树实例不吃 prefab 根旋转）
-// - 生成 Nature/Tree Soft Occlusion 材质（否则无法 billboard/光照）
-// - 重建 *_fixed.prefab，并把 MapT6 中指向原树的树原型换成修复版
+// 一次性工具：把 ToonTastic 的树修成可用于 Terrain 的树
+// - dried 树：生成 Y-up 网格（原模型 Z-up，Terrain 树实例不吃 prefab 根旋转）
+// - 其余树：克隆 prefab 并把材质换成 Nature/Tree Soft Occlusion（否则 billboard/光照不生效）
+// - 重建 *_fixed.prefab，并把所有 MapT*.asset 中指向原树的树原型换成修复版
 public static class SnowTreeFix
 {
     const string SrcDir = "Assets/ToonTastic - Vegetation & Plants/Prefabs/Trees/Dried/";
@@ -16,7 +16,7 @@ public static class SnowTreeFix
 
     static readonly string[] TreeNames = { "tree_dried1", "tree_dried2" };
 
-    [MenuItem("Tools/雪地地图/修复地形树 (dried)")]
+    [MenuItem("Tools/雪地地图/修复地形树 (全部)")]
     public static void Run()
     {
         Material srcMat = AssetDatabase.LoadAssetAtPath<Material>(SrcMat);
@@ -62,37 +62,61 @@ public static class SnowTreeFix
             if (rebuilt != null) prefabMap[srcPrefab] = fixedPrefab;
         }
 
-        // MapT6 里若已注册原树原型，直接换成对应的修复版
-        TerrainData td = AssetDatabase.LoadAssetAtPath<TerrainData>(MapT6Path);
-        if (td != null)
+        // 处理 Resources/Maps 下所有地形的树原型（MapT1~MapT6）
+        // 当前 Console 里的警告来自 MapT1~MapT4 仍在使用未修复的原树
+        int totalReplaced = 0;
+        string[] terrainGuids = AssetDatabase.FindAssets("t:TerrainData", new[] { "Assets/Resources/Maps" });
+        foreach (string guid in terrainGuids)
         {
-            TreePrototype[] protos = td.treePrototypes;
-            if (protos != null && protos.Length > 0)
-            {
-                bool changed = false;
-                for (int i = 0; i < protos.Length; i++)
-                {
-                    if (protos[i].prefab == null) continue;
-                    string path = AssetDatabase.GetAssetPath(protos[i].prefab);
-                    string fixedPath;
-                    if (prefabMap.TryGetValue(path, out fixedPath))
-                    {
-                        protos[i].prefab = AssetDatabase.LoadAssetAtPath<GameObject>(fixedPath);
-                        changed = true;
-                    }
-                }
-                if (changed)
-                {
-                    td.treePrototypes = protos;
-                    EditorUtility.SetDirty(td);
-                }
-            }
+            string terrainPath = AssetDatabase.GUIDToAssetPath(guid);
+            TerrainData td = AssetDatabase.LoadAssetAtPath<TerrainData>(terrainPath);
+            if (td == null) continue;
+            FixPrototypeSimpleTrees(td, false, prefabMap);
+            totalReplaced += RemapPrototypes(td, prefabMap, System.IO.Path.GetFileNameWithoutExtension(terrainPath));
         }
 
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
-        Debug.Log("[SnowTreeFix] 完成：已修复 " + string.Join(", ", TreeNames)
-            + "，生成 Y-up 网格 + Soft Occlusion 材质，并同步 MapT6 树原型。");
+        Debug.Log("[SnowTreeFix] 完成：已修复全部地图的树原型，共替换 " + totalReplaced + " 个。");
+    }
+
+    static int RemapPrototypes(TerrainData td, Dictionary<string, string> prefabMap, string terrainName)
+    {
+        TreePrototype[] protos = td.treePrototypes;
+        if (protos == null || protos.Length == 0) return 0;
+
+        bool changed = false;
+        int replaced = 0;
+        for (int i = 0; i < protos.Length; i++)
+        {
+            if (protos[i].prefab == null) continue;
+            string path = AssetDatabase.GetAssetPath(protos[i].prefab);
+            string pname = protos[i].prefab.name;
+            foreach (var kv in prefabMap)
+            {
+                string srcName = System.IO.Path.GetFileNameWithoutExtension(kv.Key);
+                string fixedName = System.IO.Path.GetFileNameWithoutExtension(kv.Value);
+                // 路径或名字任一匹配都换成修复版，避免路径大小写/目录差异导致漏换
+                if (path == kv.Key || path == kv.Value || pname == srcName || pname == fixedName)
+                {
+                    GameObject fixedAsset = AssetDatabase.LoadAssetAtPath<GameObject>(kv.Value);
+                    if (fixedAsset != null)
+                    {
+                        protos[i].prefab = fixedAsset;
+                        changed = true;
+                        replaced++;
+                    }
+                    break;
+                }
+            }
+        }
+        if (changed)
+        {
+            td.treePrototypes = protos;
+            EditorUtility.SetDirty(td);
+            Debug.Log("[SnowTreeFix] " + terrainName + " 树原型已指向修复版，替换 " + replaced + " 个。");
+        }
+        return replaced;
     }
 
     // 强制重建：删除旧的 fixed prefab / mesh 后重新生成，
@@ -119,6 +143,12 @@ public static class SnowTreeFix
                         desired[i] = OutDir + tree + "_fixed.prefab";
                         break;
                     }
+                }
+                // 其余非 dried 的树统一指向自动生成的 <name>_fixed.prefab
+                string srcName = System.IO.Path.GetFileNameWithoutExtension(path);
+                if (desired[i] == null && !srcName.EndsWith("_fixed"))
+                {
+                    desired[i] = OutDir + srcName + "_fixed.prefab";
                 }
             }
         }
@@ -150,6 +180,8 @@ public static class SnowTreeFix
             BuildFixedPrefab(fixedPrefab, mesh, sharedMat);
         }
 
+        FixPrototypeSimpleTrees(td, true, null);
+
         if (td != null && protos != null && desired != null)
         {
             for (int i = 0; i < protos.Length; i++)
@@ -165,6 +197,135 @@ public static class SnowTreeFix
         AssetDatabase.SaveAssets();
         AssetDatabase.Refresh();
         Debug.Log("[SnowTreeFix] 强制重建完成，已重新绑定 MapT6 树原型。");
+        // 顺带修复其余地图（MapT1~MapT4）的树原型
+        Run();
+    }
+
+    // 自动处理 MapT6 当前注册的所有“根节点已有 MeshRenderer”的树：
+    // 克隆 prefab，并把所有材质换成 Soft Occlusion（保留原贴图）。
+    static void FixPrototypeSimpleTrees(TerrainData td, bool force, Dictionary<string, string> map)
+    {
+        if (td == null) return;
+        TreePrototype[] protos = td.treePrototypes;
+        if (protos == null || protos.Length == 0) return;
+
+        Shader shader = FindSoftShader();
+        if (shader == null)
+        {
+            Debug.LogError("[SnowTreeFix] 找不到 Nature/Tree Soft Occlusion 着色器");
+            return;
+        }
+
+        var seen = new HashSet<string>();
+        foreach (TreePrototype proto in protos)
+        {
+            GameObject prefab = proto.prefab;
+            if (prefab == null) continue;
+            string srcPath = AssetDatabase.GetAssetPath(prefab);
+            if (string.IsNullOrEmpty(srcPath)) continue;
+
+            string name = System.IO.Path.GetFileNameWithoutExtension(srcPath);
+            if (name.EndsWith("_fixed")) continue;
+
+            bool isDried = false;
+            foreach (string tree in TreeNames)
+            {
+                if (name == tree || srcPath == SrcDir + tree + ".prefab") { isDried = true; break; }
+            }
+            if (isDried) continue;
+            if (!seen.Add(srcPath)) continue;
+            // 源 prefab 本身已经是 Soft Occlusion 时无需克隆
+            if (IsValidSoftTree(srcPath)) continue;
+
+            string fixedPath = OutDir + name + "_fixed.prefab";
+            if (map != null) map[srcPath] = fixedPath;
+            if (!force && IsValidSoftTree(fixedPath)) continue;
+            BuildSimpleFixed(srcPath, fixedPath, shader);
+        }
+    }
+
+    static void BuildSimpleFixed(string srcPath, string fixedPath, Shader shader)
+    {
+        string name = System.IO.Path.GetFileNameWithoutExtension(srcPath);
+        GameObject root = PrefabUtility.LoadPrefabContents(srcPath);
+        root.name = name + "_fixed";
+
+        var matMap = new Dictionary<Material, Material>();
+        foreach (MeshRenderer mr in root.GetComponentsInChildren<MeshRenderer>(true))
+        {
+            Material[] mats = mr.sharedMaterials;
+            if (mats == null || mats.Length == 0) continue;
+            for (int i = 0; i < mats.Length; i++)
+            {
+                Material srcMat = mats[i];
+                if (srcMat == null) continue;
+                Material newMat;
+                if (!matMap.TryGetValue(srcMat, out newMat))
+                {
+                    string matPath = OutDir + name + "_" + Sanitize(srcMat.name) + "_so.mat";
+                    newMat = AssetDatabase.LoadAssetAtPath<Material>(matPath);
+                    if (newMat == null)
+                    {
+                        newMat = new Material(shader);
+                        newMat.name = name + "_" + srcMat.name + "_so";
+                        AssetDatabase.CreateAsset(newMat, matPath);
+                    }
+                    else if (newMat.shader != shader)
+                    {
+                        newMat.shader = shader;
+                    }
+                    Texture tex = srcMat.GetTexture("_MainTex");
+                    if (tex != null) newMat.SetTexture("_MainTex", tex);
+                    if (srcMat.HasProperty("_Color")) newMat.SetColor("_Color", srcMat.GetColor("_Color"));
+                    newMat.SetFloat("_Cutoff", 0.5f);
+                    EditorUtility.SetDirty(newMat);
+                    matMap[srcMat] = newMat;
+                }
+                mats[i] = newMat;
+            }
+            mr.sharedMaterials = mats;
+        }
+
+        PrefabUtility.SaveAsPrefabAsset(root, fixedPath);
+        PrefabUtility.UnloadPrefabContents(root);
+    }
+
+    static bool IsValidSoftTree(string path)
+    {
+        GameObject go = AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        if (go == null) return false;
+        MeshRenderer[] renderers = go.GetComponentsInChildren<MeshRenderer>(true);
+        if (renderers.Length == 0) return false;
+        foreach (MeshRenderer mr in renderers)
+        {
+            MeshFilter mf = mr.GetComponent<MeshFilter>();
+            if (mf == null || mf.sharedMesh == null) return false;
+            Material[] mats = mr.sharedMaterials;
+            if (mats == null || mats.Length == 0) return false;
+            foreach (Material m in mats)
+            {
+                if (m == null || m.shader == null || !IsSoftOcclusion(m.shader)) return false;
+            }
+        }
+        return true;
+    }
+
+    static bool IsSoftOcclusion(Shader shader)
+    {
+        return shader.name.IndexOf("Soft Occlusion", System.StringComparison.Ordinal) >= 0;
+    }
+
+    static Shader FindSoftShader()
+    {
+        Shader shader = Shader.Find("Nature/Tree Soft Occlusion Leaves");
+        if (shader == null) shader = Shader.Find("Nature/Tree Soft Occlusion Bark");
+        return shader;
+    }
+
+    static string Sanitize(string name)
+    {
+        foreach (char c in System.IO.Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
+        return name;
     }
 
     static Material BuildMaterial(Texture tex)

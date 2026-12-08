@@ -18,8 +18,22 @@ public class WorldManager : MonoBehaviour
 
     private HashSet<Vector2Int> wallGrids = new HashSet<Vector2Int>(); // 墙占用的格子(静态障碍，单位不可入，踩墙校验用)
     private HashSet<Vector2Int> pathBlockedGrids = new HashSet<Vector2Int>(); // 墙膨胀2格后的寻路障碍(短程寻路/直线通畅判定用)
+    // 短程寻路复用容器：移动单位每 tick 调用，避免重复分配 Queue/Dictionary
+    private readonly Queue<(Vector2Int node, int depth)> pathQueue = new Queue<(Vector2Int, int)>();
+    private readonly Dictionary<Vector2Int, Vector2Int> pathParent = new Dictionary<Vector2Int, Vector2Int>();
 
     private List<Chess> chessList = new List<Chess>(); // 所有棋子
+    private readonly List<Chess> updateSnapshot = new List<Chess>(); // 战斗 tick 复用的单位快照，避免每帧 ToArray 分配
+    /// <summary>一场对局内的单位与飞弹集合（如 rule0 的 1v1 配对、PVE 的玩家-怪物组）：范围/阵营检索只遍历本局，避免扫全场</summary>
+    private class BattleMatch
+    {
+        public readonly List<Chess> chesses = new List<Chess>();
+        public readonly List<Missile> missiles = new List<Missile>();
+    }
+    /// <summary>按对局分组的单位/飞弹集合，索引见 GetBattleMatchIndex（最多8局）</summary>
+    private readonly BattleMatch[] battleMatches = new BattleMatch[8];
+    // 各号位存活单位数（下标=side，1~16；0未用）：阵亡判定 O(1) 读取，避免每次遍历全场
+    private readonly int[] aliveUnitCount = new int[17];
     private int[] killMark = new int[8];
     private int[] deathOrder = new int[8]; // 记录各阵营的死亡顺序，0表示未死亡
     private int deathCount = 0; // 记录已死亡的阵营数量
@@ -38,11 +52,36 @@ public class WorldManager : MonoBehaviour
     private int[] currentMatch = null; // 本场战斗的1-8号位随机分配结果
     private bool isPveRound = false; // 本场是否为PVE（打怪物拿掉落）
     private List<System.Tuple<int, int>> pveMonsterSpawns = null; // PVE怪物布阵（怪物id, 布阵格0~24：0=左上，24=右下）
-    private int pveFightCount = 1; // PVE仅玩家0参战（1号位打2号位怪物），AI不打怪
     private int oddPlayerSide = 0; // 单数存活玩家时随机选中的玩家号位（0=本场没有）
     private int oddMonsterSide = 0; // 与该玩家对应的野怪号位（rule0为敌方，rule1为友方助战）
     /// <summary>PVE怪物每回合的攻防成长系数：属性 = 配置值 × (1 + 系数 × (回合-1))，怪物配置本身不带等级成长</summary>
     private const float MonsterRoundGrowthPerRound = 0.06f;
+    /// <summary>PVE怪物号位相对玩家号位的偏移：玩家号位1~8对应的怪物使用9~16号位，IsEnemy按差值8配对</summary>
+    private const int PveMonsterSideOffset = 8;
+    /// <summary>PVE怪物阵型中心相对玩家阵型中心的正前方距离(米)</summary>
+    private const float PveMonsterSpawnDistance = 50f;
+    /// <summary>点击玩家头像切镜头时的平滑时长(秒)</summary>
+    private const float CameraFocusDuration = 0.5f;
+    /// <summary>切镜头焦点从玩家阵型中心向阵前偏移的距离(米)：让己方前排与正前方怪物/敌人同时入镜</summary>
+    private const float CameraFocusForwardOffset = 30f;
+    /// <summary>分屏中缝灰色分隔线厚度(UI单位)</summary>
+    private const float SplitDividerThickness = 4f;
+    /// <summary>上下分屏时上方镜头对焦点沿画面正上方额外偏移的距离(米)：让上方取景整体上移，避免战场贴着分屏中缝</summary>
+    private const float SplitTopCameraLookForwardOffset = 10f;
+    private RectTransform splitDivider; // 分屏中缝分隔线，退出分屏时销毁
+    private bool isBattleActive; // 战斗是否进行中（点击玩家头像切镜头用）
+    private Tween cameraTween; // 切镜头补间
+    private Vector3 defaultCameraPos; // 战斗开始时相机复位位置
+    private Quaternion defaultCameraRot; // 战斗开始时相机复位朝向
+    private float defaultFieldOfView = 60f; // 场景默认相机垂直FOV（分屏时临时改小，退出分屏恢复）
+    private bool defaultCameraCaptured; // 是否已记录默认相机位置
+    private Camera dualRightCamera; // 双玩家分屏时的右侧相机
+    private Camera[] battleCameras; // 双玩家分屏时参与世界渲染的相机（左/右）
+    private float uiCameraOriginalDepth; // 分屏前UI相机depth，退出分屏时恢复
+    private bool uiCameraDepthOverridden; // 是否已为分屏抬高UI相机depth
+    private int dualRightPid = -1; // 分屏右侧对应的被控AI玩家pid
+    // 按阵营记录该场战斗当前是否在任一战场相机内：用来屏蔽场外战斗的飘字/特效/动画/音效等表现
+    private bool[] sidePresentationVisible = Enumerable.Repeat(true, 17).ToArray();
     private List<Tuple<GameObject, PlayerInfo, int>> bagDrops = new List<Tuple<GameObject, PlayerInfo, int>>(); // 怪物掉落包（BagDrop模型，获得玩家，首个掉落物id用于显示图标）
 
     // 调试阵容·开局Buff：记录"调试单位 → 配置条目"，在 BattleBegin 全部技能结算后统一施加（见 ApplyDebugBuffs）
@@ -81,6 +120,7 @@ public class WorldManager : MonoBehaviour
             ShowBattleResult();
         });
 
+        CaptureDefaultCamera();
         StartCoroutine(DebugBattleBeginCheck());
     }
 
@@ -110,6 +150,8 @@ public class WorldManager : MonoBehaviour
 
         // 从回合配置表读取本回合可刷地图权重，按权重随机选一张
         gameFinish = false;
+        isBattleActive = true;
+        ResetCameraToDefault();
         hasWin = false; // 本场重置胜负标记（阵亡处理里不再重置，见 OnUnitDying）
         battleVersion++;
         currentMatch = null; // 重置号位分配，本场重新随机
@@ -149,6 +191,9 @@ public class WorldManager : MonoBehaviour
             }
         }
         var newMapId = testMapCfg != null ? testMapCfg.Id : RollMapId(roundCfg.MapWeights);
+        // 调试构建下固定地图便于验证；正式包按回合配置权重随机
+        if (Debug.isDebugBuild)
+            newMapId = 3;
         if (mapInfo == null || newMapId != mapInfo.Mapid)
         {
             // 打印加载耗时
@@ -163,12 +208,17 @@ public class WorldManager : MonoBehaviour
             GameLog.Debug("加载地图耗时：" + (endTime - startTime) + "秒");
         }
 
+        // 按地图配置调整战斗摄像头高度（只影响世界相机，与UI相机无关）
+        ApplyMapCameraHeight(newMapId);
+
         killMark = new int[8];
         deathOrder = new int[8];
         deathCount = 0;
         sideBattleOver = new bool[8]; // 各阵营战斗结束状态本场重置
         sideDefeated = new bool[8];
         sideHadUnits = new bool[8];
+        System.Array.Clear(aliveUnitCount, 0, aliveUnitCount.Length); // 本场各号位存活计数重置（生成时重新累计）
+        ResetBattleMatches(); // 本场对局单位/飞弹集合重置
         // 同地图复用时不会重新加载地图，需恢复上一场被消融移除的城堡
         ResetCastles();
         // 清理上一场残留的掉落包
@@ -190,16 +240,9 @@ public class WorldManager : MonoBehaviour
 
         BattleResultPanel.gameObject.SetActive(false);
         SpawnUnitsInRegions();
-        // 记录本场参战阵营（后续战败判定只对参战过且单位全灭的阵营生效）
-        foreach (var chessComponent in chessList)
-        {
-            if (chessComponent != null && chessComponent.hp > 0 && !chessComponent.isShadow)
-            {
-                int sideIndex = chessComponent.side - 1;
-                if (sideIndex >= 0 && sideIndex < sideHadUnits.Length)
-                    sideHadUnits[sideIndex] = true;
-            }
-        }
+        // 记录本场参战阵营（后续战败判定只对参战过且单位全灭的阵营生效）；存活计数已在生成时累计
+        for (int side = 1; side <= sideHadUnits.Length; side++)
+            sideHadUnits[side - 1] = aliveUnitCount[side] > 0;
         GameLog.Debug("[BattleInit] spawn done");
 
         // 存活玩家≤1（其余已淘汰）：没有可匹配的对手，直接判定该玩家获胜，避免无敌人导致战斗永不结束
@@ -235,6 +278,9 @@ public class WorldManager : MonoBehaviour
 
         // 调试阵容·开局Buff：等技能结算完毕后统一挂载（时长从开战时刻起算）
         ApplyDebugBuffs();
+
+        // 双玩家模式（玩家接管了AI）：战斗改为左右分屏，左右各看一名人类玩家的战场
+        SetupBattleCameras();
 
         StartCoroutine(GameUpdate());
     }
@@ -284,12 +330,15 @@ public class WorldManager : MonoBehaviour
                 Destroy(cell);
         }
         battleResultCells.Clear();
+        isBattleActive = false;
+        DisableDualCameraView();
         
         foreach (Transform child in Units.transform)
         {
             Destroy(child.gameObject);
         }
         chessList.Clear();
+        ResetBattleMatches();
 
         foreach (Transform cell in HudNode.transform)
         {
@@ -328,6 +377,401 @@ public class WorldManager : MonoBehaviour
 
             battleResultCells.Add(cell);
         }
+    }
+
+    /// <summary>战斗是否进行中（点击玩家头像切镜头用）</summary>
+    public bool IsBattleActive { get { return isBattleActive && !gameFinish; } }
+
+    /// <summary>双玩家模式：本局有两个及以上非AI玩家（玩家接管了AI）</summary>
+    public bool IsDualPlayerMode
+    {
+        get
+        {
+            if (GameManager.Instance == null || GameManager.Instance.players == null)
+                return false;
+            int humans = 0;
+            foreach (var p in GameManager.Instance.players)
+            {
+                if (p != null && !p.isAI)
+                {
+                    humans++;
+                    if (humans >= 2)
+                        return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    // 分屏仅在“双玩家模式 + 地图允许头像切镜头”时启用（目前为1v1独立配对地图）
+    private bool IsSplitScreenEnabled()
+    {
+        if (!IsDualPlayerMode || mapInfo == null)
+            return false;
+        return MapConfig.HasConfig(mapInfo.Mapid) && MapConfig.GetConfig(mapInfo.Mapid).AllowAvatarCameraSwitch;
+    }
+
+    private void CaptureDefaultCamera()
+    {
+        if (defaultCameraCaptured)
+            return;
+        var cam = Camera.main;
+        if (cam == null)
+            return;
+        defaultCameraPos = cam.transform.position;
+        defaultCameraRot = cam.transform.rotation;
+        defaultFieldOfView = cam.fieldOfView;
+        defaultCameraCaptured = true;
+    }
+
+    // 按地图配置调整战斗摄像头高度：只改世界相机Y，UICamera/Canvas不受影响
+    private void ApplyMapCameraHeight(int mapId)
+    {
+        if (!MapConfig.HasConfig(mapId))
+            return;
+        float height = MapConfig.GetConfig(mapId).CameraHeight;
+        if (height <= 0f)
+            return;
+        var cam = Camera.main;
+        if (cam == null)
+            return;
+        Vector3 pos = cam.transform.position;
+        pos.y = height;
+        cam.transform.position = pos;
+    }
+
+    // 每场战斗开始时把相机复位到初始总览位置，避免上一场点击头像后的镜头残留到下一场
+    private void ResetCameraToDefault()    {
+        if (cameraTween != null)
+        {
+            cameraTween.Kill();
+            cameraTween = null;
+        }
+        DisableDualCameraView();
+        CaptureDefaultCamera();
+        var cam = Camera.main;
+        if (cam != null && defaultCameraCaptured)
+        {
+            cam.transform.position = defaultCameraPos;
+            cam.transform.rotation = defaultCameraRot;
+        }
+    }
+
+    // 双玩家模式：左半屏=原玩家(pid0)，右半屏=被接管的AI玩家；非双人模式保持单镜头
+    private void SetupBattleCameras()
+    {
+        DisableDualCameraView();
+        if (!IsSplitScreenEnabled())
+        {
+            FocusSinglePlayerBattleCamera();
+            return;
+        }
+
+        var main = Camera.main;
+        var p0 = GameManager.Instance.GetPlayer(0);
+        var p1 = GameManager.Instance.GetFirstNoAiPlayer();
+        if (main == null || p0 == null || p1 == null)
+            return;
+        if (p0.isAI || p1.isAI || p0.isEliminated || p1.isEliminated)
+            return;
+        if (!TryGetSideCenter(p0.battleSide, out _) || !TryGetSideCenter(p1.battleSide, out _))
+            return;
+
+        // 两名人类玩家正好在同一场1v1里互相对战：左右布局不拆屏；上下布局仍分屏（玩家2上、玩家1下）
+        bool vertical = MapConfig.GetConfig(mapInfo.Mapid).SplitDirection == 1;
+        bool samePair = (p0.battleSide + 1) / 2 == (p1.battleSide + 1) / 2;
+        if (samePair && !vertical)
+        {
+            GameLog.Debug($"双玩家分屏跳过：pid{p0.pid} 与 pid{p1.pid} 在同一场1v1中互相对战");
+            return;
+        }
+
+        dualRightPid = p1.pid;
+
+        if (vertical)
+        {
+            // 上下分屏：下半屏=玩家1(pid0)，上半屏=玩家2(被控AI)
+            main.rect = new Rect(0f, 0f, 1f, 0.5f);
+        }
+        else
+        {
+            // 左右分屏：左半屏=玩家1(pid0)，右半屏=玩家2(被控AI)
+            main.rect = new Rect(0f, 0f, 0.5f, 1f);
+        }
+
+        // 第二台相机：复制主相机参数与位姿，但不带 AudioListener/AudioSource 等附加组件
+        var go = new GameObject("DualBattleCamera");
+        go.tag = "Untagged";
+        go.transform.position = main.transform.position;
+        go.transform.rotation = main.transform.rotation;
+        var right = go.AddComponent<Camera>();
+        right.CopyFrom(main);
+        right.rect = vertical ? new Rect(0f, 0.5f, 1f, 0.5f) : new Rect(0.5f, 0f, 0.5f, 1f);
+        // 上下分屏时每台相机只占半屏高度：沿用全屏垂直FOV会让同距离棋子的像素尺寸缩小一半（看起来像镜头拉远）。
+        // 按视口高度比例反算FOV，让分屏里的棋子与全屏时一样大；左右分屏高度不变，直接用原FOV。
+        float splitFov = vertical
+            ? GetSplitScreenFieldOfView(defaultFieldOfView, right.rect.height)
+            : defaultFieldOfView;
+        main.fieldOfView = splitFov;
+        right.fieldOfView = splitFov;
+        right.targetTexture = null;
+        right.targetDisplay = 0;
+        // 新建相机默认depth=0，与UI相机同值且创建更晚时会排到UI之后渲染，
+        // 其Skybox清屏会擦掉该半屏的全部屏幕空间UI（血条/城堡HUD/阵容面板）。
+        // 显式让两台世界相机同depth且低于UI相机，保证UI最后叠加渲染。
+        right.depth = main.depth;
+        if (uiCamera != null)
+        {
+            if (!uiCameraDepthOverridden)
+            {
+                uiCameraOriginalDepth = uiCamera.depth;
+                uiCameraDepthOverridden = true;
+            }
+            uiCamera.depth = Mathf.Max(main.depth, right.depth) + 1f;
+        }
+        else
+        {
+            GameLog.Warn("分屏：uiCamera未赋值，无法保证UI相机最后渲染");
+        }
+        dualRightCamera = right;
+        battleCameras = new Camera[] { main, right };
+
+        // 顶栏玩家格按半屏拆分：左半屏放左场战斗玩家、右半屏放右场战斗玩家；上下分屏保持全屏槽位
+        if (CardShopManager.Instance != null)
+        {
+            if (vertical)
+                CardShopManager.Instance.RestoreSplitTopBarLayout();
+            else
+                CardShopManager.Instance.ApplySplitTopBarLayout(p0.pid, p1.pid);
+        }
+        else
+        {
+            GameLog.Warn("分屏：CardShopManager未就绪，顶栏保持原槽位布局");
+        }
+
+        FocusCameraOnSide(main, p0.battleSide, false);
+        // 上下分屏时上方镜头取景整体上移一点，避免战场贴在中缝附近
+        FocusCameraOnSide(right, p1.battleSide, false, vertical ? SplitTopCameraLookForwardOffset : 0f);
+
+        ShowSplitDivider(vertical);
+        RefreshPresentationVisibility();
+    }
+
+    // 单人1v1：开场也调整一次镜头，从己方阵型后方向两边城堡中点取景
+    private void FocusSinglePlayerBattleCamera()
+    {
+        if (mapInfo == null || GameManager.Instance == null)
+            return;
+        if (!MapConfig.HasConfig(mapInfo.Mapid) || MapConfig.GetConfig(mapInfo.Mapid).Rule != 0)
+            return;
+
+        var player = GameManager.Instance.GetPlayer(0);
+        if (player == null || player.isEliminated || player.battleSide < 1)
+            return;
+        if (!TryGetSideCenter(player.battleSide, out _))
+            return;
+
+        FocusCameraOnSide(Camera.main, player.battleSide, false);
+    }
+
+    // 分屏中缝分隔线：左右分屏画竖线、上下分屏画横线，铺满Canvas对应中线
+    private void ShowSplitDivider(bool vertical)
+    {
+        HideSplitDivider();
+        var canvas = HudNode != null ? HudNode.GetComponentInParent<Canvas>() : null;
+        if (canvas == null)
+        {
+            GameLog.Warn("分屏分隔线：找不到Canvas，跳过创建");
+            return;
+        }
+        var go = new GameObject("SplitDivider", typeof(RectTransform), typeof(Image));
+        go.transform.SetParent(canvas.transform, false);
+        var rect = go.GetComponent<RectTransform>();
+        if (vertical)
+        {
+            rect.anchorMin = new Vector2(0f, 0.5f);
+            rect.anchorMax = new Vector2(1f, 0.5f);
+            rect.sizeDelta = new Vector2(0f, SplitDividerThickness);
+        }
+        else
+        {
+            rect.anchorMin = new Vector2(0.5f, 0f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.sizeDelta = new Vector2(SplitDividerThickness, 0f);
+        }
+        rect.anchoredPosition = Vector2.zero;
+        var img = go.GetComponent<Image>();
+        img.color = SysColor.UI.BorderColor;
+        img.raycastTarget = false;
+        rect.SetAsLastSibling();
+        splitDivider = rect;
+    }
+
+    private void HideSplitDivider()
+    {
+        if (splitDivider != null)
+        {
+            Destroy(splitDivider.gameObject);
+            splitDivider = null;
+        }
+    }
+
+    private void DisableDualCameraView()
+    {
+        if (dualRightCamera != null)
+        {
+            dualRightCamera.enabled = false;
+            Destroy(dualRightCamera.gameObject);
+            dualRightCamera = null;
+        }
+        battleCameras = null;
+        dualRightPid = -1;
+        var cam = Camera.main;
+        if (cam != null)
+        {
+            cam.ResetProjectionMatrix();
+            cam.rect = new Rect(0f, 0f, 1f, 1f);
+            cam.fieldOfView = defaultFieldOfView; // 恢复全屏FOV（分屏时曾按半屏高度调小）
+        }
+        if (uiCameraDepthOverridden)
+        {
+            if (uiCamera != null)
+                uiCamera.depth = uiCameraOriginalDepth;
+            uiCameraDepthOverridden = false;
+        }
+        HideSplitDivider();
+        if (CardShopManager.Instance != null)
+            CardShopManager.Instance.RestoreSplitTopBarLayout();
+
+        RefreshPresentationVisibility();
+    }
+
+    private bool TryGetSideCenter(int side, out Transform center)
+    {
+        center = null;
+        if (mapInfo == null || mapInfo.SideCenters == null || side < 1 || side - 1 >= mapInfo.SideCenters.Length)
+            return false;
+        center = mapInfo.SideCenters[side - 1];
+        return center != null;
+    }
+
+    // 某阵营的镜头焦点：阵型中心略向阵前偏移，让己方前排与正前方怪物/敌人都在画面内
+    private Vector3 GetFocusPoint(int side)
+    {
+        var center = mapInfo.SideCenters[side - 1];
+        Vector3 forward = Vector3.ProjectOnPlane(center.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.0001f)
+            forward = Vector3.forward;
+        forward.Normalize();
+        return center.position - forward * CameraFocusForwardOffset;
+    }
+
+    // 相机始终不旋转：保持场景默认朝向，只按当前俯角/高度反算平移位置，让战场焦点落在画面中心
+    // lookForwardOffset：对焦点沿镜头正前方（画面上方）额外偏移的距离，用于上下分屏微调上方镜头取景
+    private void FocusCameraOnSide(Camera cam, int side, bool smooth, float lookForwardOffset = 0f)
+    {
+        if (cam == null || !TryGetSideCenter(side, out _))
+            return;
+
+        Vector3 lookTarget = GetBattleLookTarget(side);
+        if (lookForwardOffset != 0f)
+        {
+            Vector3 flatForward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
+            if (flatForward.sqrMagnitude < 0.0001f)
+                flatForward = Vector3.forward;
+            lookTarget += flatForward.normalized * lookForwardOffset;
+        }
+        Vector3 targetPos = GetCameraPositionForLookTarget(cam, lookTarget);
+
+        if (cameraTween != null)
+        {
+            cameraTween.Kill();
+            cameraTween = null;
+        }
+        if (!smooth)
+        {
+            cam.transform.position = targetPos;
+            return;
+        }
+        cameraTween = cam.transform.DOMove(targetPos, CameraFocusDuration).SetEase(Ease.InOutQuad);
+    }
+
+    // 保持相机当前朝向，按当前俯角/高度反算平移位置：不改变 rotation，只让 lookTarget 落在画面中心
+    private Vector3 GetCameraPositionForLookTarget(Camera cam, Vector3 lookTarget)
+    {
+        Vector3 flatForward = Vector3.ProjectOnPlane(cam.transform.forward, Vector3.up);
+        if (flatForward.sqrMagnitude < 0.0001f)
+            flatForward = Vector3.forward;
+        flatForward.Normalize();
+
+        float elevation = Mathf.Asin(Mathf.Clamp(-cam.transform.forward.y, -1f, 1f));
+        if (Mathf.Abs(Mathf.Sin(elevation)) < 0.0001f)
+            elevation = Mathf.Deg2Rad * 70f;
+        float height = Mathf.Max(1f, cam.transform.position.y - lookTarget.y);
+
+        Vector3 forward3D = flatForward * Mathf.Cos(elevation) + Vector3.down * Mathf.Sin(elevation);
+        return lookTarget - forward3D * (height / Mathf.Sin(elevation));
+    }
+
+    // 按“视口高度 / 全屏高度”的比例反算垂直FOV：保证半屏视口里棋子的像素大小与全屏一致
+    private static float GetSplitScreenFieldOfView(float fullFov, float viewportHeightFraction)
+    {
+        float halfTan = Mathf.Tan(fullFov * 0.5f * Mathf.Deg2Rad) * Mathf.Clamp(viewportHeightFraction, 0.01f, 1f);
+        return 2f * Mathf.Atan(halfTan) * Mathf.Rad2Deg;
+    }
+
+    // 两边城堡初始点的中间位置；非1v1地图回退到己方镜头焦点
+    private Vector3 GetBattleLookTarget(int side)
+    {
+        int rule = 0;
+        if (mapInfo != null && MapConfig.HasConfig(mapInfo.Mapid))
+            rule = MapConfig.GetConfig(mapInfo.Mapid).Rule;
+
+        if (rule == 0 && side >= 1 && side <= 8)
+        {
+            int opponentSide = side % 2 == 1 ? side + 1 : side - 1;
+            var ownCastle = GetCastle(side);
+            var enemyCastle = GetCastle(opponentSide);
+            if (ownCastle != null && enemyCastle != null)
+                return (ownCastle.transform.position + enemyCastle.transform.position) * 0.5f;
+        }
+        return GetFocusPoint(side);
+    }
+
+    // 点击玩家头像：把相机平滑平移到该玩家的战斗区域（保持俯角与高度，仅平移）
+    public void FocusPlayer(int pid)
+    {
+        if (!IsBattleActive)
+            return;
+        // 双玩家分屏模式不支持点击头像切镜头
+        if (battleCameras != null)
+            return;
+        if (mapInfo == null || GameManager.Instance == null)
+            return;
+        // 仅配置允许的地图支持头像切镜头（目前仅1v1独立配对地图）
+        if (!MapConfig.HasConfig(mapInfo.Mapid) || !MapConfig.GetConfig(mapInfo.Mapid).AllowAvatarCameraSwitch)
+            return;
+
+        var cam = Camera.main;
+        if (cam == null)
+        {
+            GameLog.Warn("切镜头失败：找不到主相机");
+            return;
+        }
+
+        var player = GameManager.Instance.GetPlayer(pid);
+        if (player == null || player.battleSide < 1)
+        {
+            GameLog.Warn($"切镜头跳过：玩家{pid}本场没有参战");
+            return;
+        }
+        if (!TryGetSideCenter(player.battleSide, out _))
+        {
+            GameLog.Warn($"切镜头跳过：{player.battleSide}号位没有地图中心点");
+            return;
+        }
+
+        FocusCameraOnSide(cam, player.battleSide, true);
     }
 
     private int[] GetMatch()
@@ -370,8 +814,35 @@ public class WorldManager : MonoBehaviour
         else
             AssignSequentialSlots(alive);
 
+        // 1v1地图双玩家模式：玩家2固定刷到3号出生点
+        ApplyDualPlayerSpawnSide(rule);
+
         GameLog.Debug($"[匹配] 存活{n}人 rule={rule} 选中玩家={oddPid} 野怪号位={oddMonsterSide} 号位=[{string.Join(",", currentMatch)}]");
         return currentMatch;
+    }
+
+    // 1v1地图双玩家模式：把被控AI玩家固定刷到3号出生点（右屏玩家2），避免落到4号位导致镜头朝向相反
+    private void ApplyDualPlayerSpawnSide(int rule)
+    {
+        if (rule != 0 || GameManager.Instance == null || currentMatch == null)
+            return;
+
+        var p1 = GameManager.Instance.GetFirstNoAiPlayer();
+        if (p1 == null)
+            return;
+
+        const int targetSlot = 2; // 0-based：3号出生点
+        if (targetSlot >= currentMatch.Length || currentMatch[targetSlot] < 0)
+            return;
+
+        int currentSlot = System.Array.IndexOf(currentMatch, p1.pid);
+        if (currentSlot < 0 || currentSlot == targetSlot)
+            return;
+
+        int swappedPid = currentMatch[targetSlot];
+        currentMatch[targetSlot] = p1.pid;
+        currentMatch[currentSlot] = swappedPid;
+        GameLog.Debug($"双玩家1v1特殊配对：被控玩家pid{p1.pid}从{currentSlot + 1}号位换到3号位，pid{swappedPid}换到{currentSlot + 1}号位");
     }
 
     // 普通匹配：存活玩家随机填号位（人类固定1号位）
@@ -476,6 +947,85 @@ public class WorldManager : MonoBehaviour
         }
     }
 
+    /// <summary>取号位所属对局索引：rule0 按(1,2)/(3,4)/(5,6)/(7,8)配对；PVE玩家1~8与怪物9~16同一局；团队/混战全场一局</summary>
+    private int GetBattleMatchIndex(int side)
+    {
+        if (side < 1)
+            return 0;
+        if (isPveRound)
+            return (side - 1) % 8;
+        if (mapInfo != null && MapConfig.HasConfig(mapInfo.Mapid) && MapConfig.GetConfig(mapInfo.Mapid).Rule == 0)
+            return (side - 1) / 2;
+        return 0;
+    }
+
+    /// <summary>取号位所属对局集合（懒创建）</summary>
+    private BattleMatch GetBattleMatch(int side)
+    {
+        int index = GetBattleMatchIndex(side);
+        if (index < 0 || index >= battleMatches.Length)
+            index = 0;
+        if (battleMatches[index] == null)
+            battleMatches[index] = new BattleMatch();
+        return battleMatches[index];
+    }
+
+    /// <summary>清空各对局的单位/飞弹集合（开战与战斗结束时调用）</summary>
+    private void ResetBattleMatches()
+    {
+        for (int i = 0; i < battleMatches.Length; i++)
+        {
+            if (battleMatches[i] == null)
+                continue;
+            battleMatches[i].chesses.Clear();
+            battleMatches[i].missiles.Clear();
+        }
+    }
+
+    /// <summary>注册棋子：同时进入全场列表与所属对局（按 side 归属）</summary>
+    private void AddChess(Chess chess)
+    {
+        if (chess == null)
+            return;
+        chessList.Add(chess);
+        GetBattleMatch(chess.side).chesses.Add(chess);
+        // 生成即存活：计入该号位存活数（影子单位不参与存活统计）
+        if (chess.hp > 0 && !chess.isShadow && chess.side >= 1 && chess.side < aliveUnitCount.Length)
+            aliveUnitCount[chess.side]++;
+    }
+
+    /// <summary>移除棋子：同时从全场列表与所属对局移除</summary>
+    private void RemoveChess(Chess chess)
+    {
+        if (chess == null)
+            return;
+        chessList.Remove(chess);
+        GetBattleMatch(chess.side).chesses.Remove(chess);
+        // 生成时已计入存活数（阵亡移除时 hp 已为0，不能再用 hp 判断），这里直接扣回
+        if (!chess.isShadow && chess.side >= 1 && chess.side < aliveUnitCount.Length)
+            aliveUnitCount[chess.side] = Mathf.Max(0, aliveUnitCount[chess.side] - 1);
+    }
+
+    /// <summary>注册飞弹到发射者所属对局</summary>
+    private void RegisterMissile(Missile missile, int side)
+    {
+        if (missile == null)
+            return;
+        GetBattleMatch(side).missiles.Add(missile);
+    }
+
+    /// <summary>飞弹销毁时从所属对局移除（Missile.OnDestroy 调用）</summary>
+    public void UnregisterMissile(Missile missile)
+    {
+        if (missile == null)
+            return;
+        for (int i = 0; i < battleMatches.Length; i++)
+        {
+            if (battleMatches[i] != null)
+                battleMatches[i].missiles.Remove(missile);
+        }
+    }
+
     private void SpawnUnitsInRegions()
     {
         // 清空之前的单位
@@ -523,41 +1073,35 @@ public class WorldManager : MonoBehaviour
 
             if (isPveRound)
             {
-                // PVE：仅显示玩家0打怪局，AI不打怪
-                // 玩家0固定占1号位（GetMatch已保证match[0]=玩家0），怪物刷2号位；其余玩家无战斗单位
-                // 其他玩家（AI）战斗结束一起随机获得装备
+                // PVE：所有参战玩家各自在己方号位生成部队，并在各自正前方 PveMonsterSpawnDistance 米生成一组怪物
+                // 怪物号位 = 玩家号位 + PveMonsterSideOffset（9~16），IsEnemy 按差值8配对，组与组互不干扰
                 for (int i = 0; i < 8; i++)
                 {
                     if (match[i] >= 0)
-                        GameManager.Instance.GetPlayer(match[i]).battleSide = i == 0 ? 1 : 0;
+                        GameManager.Instance.GetPlayer(match[i]).battleSide = i + 1;
                 }
 
-                if (mapInfo.SideCenters != null && mapInfo.SideCenters.Length >= 2 && mapInfo.SideCenters[0] != null)
+                for (int side = 1; side <= 8; side++)
                 {
-                    var playerCenter = mapInfo.SideCenters[0];
-                    var monsterCenter = mapInfo.SideCenters[1];
-
-                    if (match[0] < 0)
+                    int pid = match[side - 1];
+                    if (pid < 0)
+                        continue;
+                    if (mapInfo.SideCenters == null || side - 1 >= mapInfo.SideCenters.Length || mapInfo.SideCenters[side - 1] == null)
                     {
-                        GameLog.Error("PVE战斗：1号位没有可用玩家，跳过玩家侧生成");
-                    }
-                    else
-                    {
-                        var p = GameManager.Instance.GetPlayer(match[0]);
-
-                        var cards = p.GetBattleCardList(); // AI 侧会据此重算英雄/小兵布阵，需先于小兵生成
-                        SpawnSoldiersForSide(p, playerCenter, 1);
-                        SpawnHerosForSide(p, playerCenter, cards, 1);
-                        SpawnGongSummonForSide(p, playerCenter, 1);
-                        GameLog.Debug("[BattleInit] gongSummon done");
-                        CreateCastleHUD(p, playerCenter, 1);
-                        GameLog.Debug("[BattleInit] castleHud done");
+                        GameLog.Error($"PVE战斗：{side}号位没有地图中心点，跳过该玩家生成");
+                        continue;
                     }
 
-                    if (monsterCenter != null)
-                        SpawnMonstersForSide(monsterCenter, 2);
-                    GameLog.Debug("[BattleInit] monsters done");
+                    var p = GameManager.Instance.GetPlayer(pid);
+                    var center = mapInfo.SideCenters[side - 1];
+                    var cards = p.GetBattleCardList(); // AI 侧会据此重算英雄/小兵布阵，需先于小兵生成
+                    SpawnSoldiersForSide(p, center, side);
+                    SpawnHerosForSide(p, center, cards, side);
+                    SpawnGongSummonForSide(p, center, side);
+                    CreateCastleHUD(p, center, side);
+                    SpawnPveMonstersInFront(center, side + PveMonsterSideOffset);
                 }
+                GameLog.Debug("[BattleInit] pve monsters done");
             }
             else
             {
@@ -792,6 +1336,24 @@ public class WorldManager : MonoBehaviour
     }
 
     // 生成一个势力的英雄：按布阵面板英雄摆放位置生成（索引=格子，跳过非英雄格）
+    // 头像/阵容面板归属：分屏双人模式下左面板显示pid0阵容、右面板显示被控AI玩家阵容；
+    // 非分屏保持原来的1号位/2号位双方展示。
+    private int GetHeroInfoPanelSide(PlayerInfo p, int battleSide)
+    {
+        if (p == null)
+            return 0;
+        if (IsSplitScreenEnabled())
+        {
+            if (p.pid == 0)
+                return 1;
+            var second = GameManager.Instance.GetFirstNoAiPlayer();
+            if (second != null && !second.isAI && second.pid == p.pid)
+                return 2;
+            return 0;
+        }
+        return battleSide <= 2 ? battleSide : 0;
+    }
+
     private void SpawnHerosForSide(PlayerInfo p, Transform center, List<System.Tuple<int, int>> cards, int side)
     {
         for (int i = 0; i < cards.Count && i < GameConst.FormationCellCount; i++)
@@ -941,7 +1503,7 @@ public class WorldManager : MonoBehaviour
         {
             GameLog.Error("Chess component not found on UnitBing prefab");
         }
-        chessList.Add(chessComponent);
+        AddChess(chessComponent);
 
         idCounter++;
 
@@ -1016,6 +1578,27 @@ public class WorldManager : MonoBehaviour
             SpawnMonsterForRegion(spawn.Item1, spawn.Item2, GetFormationCellPos(center, spawn.Item2), side);
     }
 
+    // PVE：在玩家阵型中心正前方 PveMonsterSpawnDistance 米处生成该玩家专属的一组怪物。
+    // 玩家阵型的"前方"为 -center.forward（布阵图 row0 朝敌方），怪物阵型中心朝向玩家，便于双方接战。
+    private void SpawnPveMonstersInFront(Transform playerCenter, int monsterSide)
+    {
+        if (playerCenter == null || pveMonsterSpawns == null || pveMonsterSpawns.Count == 0)
+            return;
+
+        Vector3 forward = Vector3.ProjectOnPlane(playerCenter.forward, Vector3.up);
+        if (forward.sqrMagnitude < 0.0001f)
+            forward = Vector3.forward;
+        forward.Normalize();
+
+        var monsterCenterObj = new GameObject("PveMonsterCenter_" + monsterSide);
+        var monsterCenter = monsterCenterObj.transform;
+        monsterCenter.SetParent(Units.transform, false);
+        monsterCenter.position = playerCenter.position - forward * PveMonsterSpawnDistance;
+        monsterCenter.rotation = Quaternion.LookRotation(-forward, Vector3.up);
+
+        SpawnMonstersForSide(monsterCenter, monsterSide);
+    }
+
     // 生成一只PVE怪物：归属虚拟玩家999(PlayerConfig"怪物"，无PlayerInfo实体，不参与PVP匹配)，贴图用SoldierConfig.Img，死亡时按IsDrop从道具掉落池随机掉落给配对玩家
     private Chess SpawnMonsterForRegion(int soldierId, int posId, UnityEngine.Vector3 spawnPos, int side)
     {
@@ -1056,7 +1639,7 @@ public class WorldManager : MonoBehaviour
         {
             GameLog.Error("Chess component not found on monster prefab");
         }
-        chessList.Add(chessComponent);
+        AddChess(chessComponent);
 
         idCounter++;
 
@@ -1088,9 +1671,10 @@ public class WorldManager : MonoBehaviour
             chessComponent.missileSpeed = jobCfg != null ? jobCfg.MissileSpeed : 0;
             chessComponent.missileHight = jobCfg != null ? jobCfg.MissileHight : 0f;
 
-            if (side <= 2)
+            int panelSide = GetHeroInfoPanelSide(p, side);
+            if (panelSide > 0)
             {
-                var heroInfo = heroInfoGroup.AddHero(side, (int)heroConfig.Id, heroData.Item2);
+                var heroInfo = heroInfoGroup.AddHero(panelSide, (int)heroConfig.Id, heroData.Item2);
                 chessComponent.heroInfo = heroInfo;
             }
             chessComponent.playerId = p.pid;
@@ -1102,7 +1686,7 @@ public class WorldManager : MonoBehaviour
         {
             GameLog.Error("Chess component not found on UnitBing prefab");
         }
-        chessList.Add(chessComponent);
+        AddChess(chessComponent);
         idCounter++;
 
         return chessComponent;
@@ -1139,13 +1723,19 @@ public class WorldManager : MonoBehaviour
         while (!gameFinish)
         {
             yield return new WaitForSeconds(0.05f);
-            foreach (var chess in chessList.ToArray())
+            // 快照后遍历：避免单位在 LogicUpdate 中召唤新单位时改动 chessList，同时复用缓冲不产生每帧分配
+            updateSnapshot.Clear();
+            updateSnapshot.AddRange(chessList);
+            foreach (var chess in updateSnapshot)
             {
                 if (chess != null && chess.hp > 0)
                     chess.LogicUpdate(0.05f);
             }
             // 疲劳结算：超时后每间隔对全体英雄施加递增真实伤害
             FatigueManager.Tick(0.05f);
+
+            // 按玩家战斗刷新表现层可见性：场外战斗不再创建飘字/特效/动画/音效等
+            RefreshPresentationVisibility();
         }
 
         {
@@ -1156,10 +1746,7 @@ public class WorldManager : MonoBehaviour
                 yield return new WaitForSeconds(2f);
             }
 
-            // PVE：未参战玩家没有战斗过程，战斗结束一起随机获得装备
-            if (isPveRound)
-                GivePveIdleDrops();
-
+            // PVE：所有存活玩家都参与战斗，不再给未参战玩家补掉落（仅玩家1的怪物掉落物品）
             if (hasWin)
                 textRestart.text = "你获胜了!!!";
             else
@@ -1296,6 +1883,7 @@ public class WorldManager : MonoBehaviour
         // 实例化导弹
         var missile = Instantiate<Missile>(missilePrefab, sourceChess.transform.position, Quaternion.identity, Units.transform);
         missile.Init(sourceChess, 1, effectName);
+        RegisterMissile(missile, sourceChess.side);
         missile.MoveToTarget(targetChess, sourceChess.missileSpeed, sourceChess.missileHight);
     }
 
@@ -1309,6 +1897,7 @@ public class WorldManager : MonoBehaviour
         missile.Init(sourceChess, 1, effectName, heroTint);
         missile.SetSkillInfo(skillId, damage);
         missile.hurtTag = hurtTag;
+        RegisterMissile(missile, sourceChess.side);
         // 命中回调（如导弹型技能的推离/Buff 延后结算），未配置时命中只结算伤害与特效
         missile.perTargetOnHit = perTargetOnHit;
         // 技能配置了飞弹速度则优先使用，否则沿用单位导弹速度（不低于14）
@@ -1326,6 +1915,7 @@ public class WorldManager : MonoBehaviour
         missile.SetSkillInfo(skillId, damage);
         missile.perTargetDamageMulti = perTargetDamageMulti;
         missile.perTargetOnHit = perTargetOnHit;
+        RegisterMissile(missile, sourceChess.side);
         missile.MoveToDirection(targetPos, time, speed);
     }
 
@@ -1337,6 +1927,7 @@ public class WorldManager : MonoBehaviour
         missile.Init(sourceChess, 1, effectName, heroTint);
         missile.SetSkillInfo(skillId, 0);
         missile.healAmount = heal;
+        RegisterMissile(missile, sourceChess.side);
         missile.MoveToTarget(targetChess, speed > 0f ? speed : Mathf.Max(sourceChess.missileSpeed, 14), sourceChess.missileHight);
     }
 
@@ -1465,16 +2056,18 @@ public class WorldManager : MonoBehaviour
             return null;
 
         // BFS(4邻域)：预算内优先到达目标；到不了则记录最接近目标的可达格子作为推进方向
-        Queue<(Vector2Int node, int depth)> queue = new Queue<(Vector2Int, int)>();
-        Dictionary<Vector2Int, Vector2Int> parent = new Dictionary<Vector2Int, Vector2Int> { [start] = start };
-        queue.Enqueue((start, 0));
+        // 复用容器避免每 tick 分配（findMoveWaypoint 由移动单位每帧调用）
+        pathQueue.Clear();
+        pathParent.Clear();
+        pathParent[start] = start;
+        pathQueue.Enqueue((start, 0));
 
         Vector2Int bestNode = start;
         int bestDist = ManhattanDist(start, goal);
 
-        while (queue.Count > 0)
+        while (pathQueue.Count > 0)
         {
-            var (node, depth) = queue.Dequeue();
+            var (node, depth) = pathQueue.Dequeue();
             if (node == goal)
             {
                 bestNode = node;
@@ -1482,10 +2075,10 @@ public class WorldManager : MonoBehaviour
             }
             if (depth >= CombatConst.MovePathMaxDepth)
                 continue; // 超出搜索深度不再扩展
-            TryNeighbor(queue, parent, node, node.x + cell, node.y, depth, goal, ref bestNode, ref bestDist);
-            TryNeighbor(queue, parent, node, node.x - cell, node.y, depth, goal, ref bestNode, ref bestDist);
-            TryNeighbor(queue, parent, node, node.x, node.y + cell, depth, goal, ref bestNode, ref bestDist);
-            TryNeighbor(queue, parent, node, node.x, node.y - cell, depth, goal, ref bestNode, ref bestDist);
+            TryNeighbor(pathQueue, pathParent, node, node.x + cell, node.y, depth, goal, ref bestNode, ref bestDist);
+            TryNeighbor(pathQueue, pathParent, node, node.x - cell, node.y, depth, goal, ref bestNode, ref bestDist);
+            TryNeighbor(pathQueue, pathParent, node, node.x, node.y + cell, depth, goal, ref bestNode, ref bestDist);
+            TryNeighbor(pathQueue, pathParent, node, node.x, node.y - cell, depth, goal, ref bestNode, ref bestDist);
         }
 
         if (bestNode == start)
@@ -1493,9 +2086,9 @@ public class WorldManager : MonoBehaviour
 
         // 回溯到起点，返回起点后的第一个格子中心
         Vector2Int cur = bestNode;
-        while (parent[cur] != start)
+        while (pathParent[cur] != start)
         {
-            cur = parent[cur];
+            cur = pathParent[cur];
             if (cur == start)
                 return null;
         }
@@ -1561,8 +2154,8 @@ public class WorldManager : MonoBehaviour
     {
         if (isPveRound)
         {
-            // PVE：只有配对的(玩家奇数号位,怪物偶数号位)互为敌人，各对之间互不干扰
-            return a != b && (a + 1) / 2 == (b + 1) / 2;
+            // PVE：玩家号位1~8 与各自怪物号位(玩家+8)互为敌人，组与组之间互不干扰
+            return a != b && Mathf.Abs(a - b) == PveMonsterSideOffset;
         }
         if (MapConfig.GetConfig(mapInfo.Mapid).Rule == 1)
         {
@@ -1590,79 +2183,72 @@ public class WorldManager : MonoBehaviour
     {
         int[] match = GetMatch();
 
-        // 怪物死亡（归属虚拟玩家999且偶数号位）：掉落给配对的奇数号位玩家（2号怪→1号玩家）
-        if (dieUnit.playerId == PlayerBook.MonsterPlayerId && dieUnit.side % 2 == 0)
+        // 怪物死亡：仅玩家1(人类，1号位)对应的怪物掉落物品，其余玩家的怪物只有战斗没有掉落。
+        // 怪物号位 = 玩家号位 + PveMonsterSideOffset；掉落包在战斗结束时变成卡牌飞向玩家头像。
+        if (dieUnit.playerId == PlayerBook.MonsterPlayerId && dieUnit.side > PveMonsterSideOffset)
         {
-            int pairIdx = dieUnit.side / 2 - 1;
-            if (pairIdx >= 0 && pairIdx < pveFightCount)
+            int pairIdx = dieUnit.side - PveMonsterSideOffset - 1;
+            int pid = (pairIdx >= 0 && pairIdx < match.Length) ? match[pairIdx] : -1;
+            if (pid == 0)
             {
-                int pid = match[pairIdx];
-                if (pid < 0)
+                var p = GameManager.Instance.GetPlayer(pid);
+                var drops = new List<int>();
+                if (SoldierConfig.GetConfig(dieUnit.soldierId).IsDrop)
                 {
-                    GameLog.Warn($"PVE怪物死亡：{pairIdx + 1}号配对没有玩家，跳过掉落");
+                    int dropItemId = RollDropItem(GameManager.Instance.year);
+                    if (dropItemId > 0)
+                        drops.Add(dropItemId);
                 }
-                else
+                foreach (var itemId in drops)
                 {
-                    var p = GameManager.Instance.GetPlayer(pid);
-                    var drops = new List<int>();
-                    if (SoldierConfig.GetConfig(dieUnit.soldierId).IsDrop)
-                    {
-                        int dropItemId = RollDropItem(GameManager.Instance.year);
-                        if (dropItemId > 0)
-                            drops.Add(dropItemId);
-                    }
-                    foreach (var itemId in drops)
-                    {
-                        p.AddItemCard(itemId);
-                        var itemName = ItemConfig.HasConfig(itemId) ? ItemConfig.GetConfig(itemId).Name : itemId.ToString();
-                        AddBattleText("掉落:" + itemName, dieUnit.transform.position, new UnityEngine.Vector2(0, 40), Color.yellow, 3);
-                        GameLog.Debug($"[PVE] 玩家{p.pid} 击杀怪物{dieUnit.soldierId} 掉落 {itemName}({itemId})");
-                    }
+                    p.AddItemCard(itemId);
+                    var itemName = ItemConfig.HasConfig(itemId) ? ItemConfig.GetConfig(itemId).Name : itemId.ToString();
+                    AddBattleText("掉落:" + itemName, dieUnit.transform.position, new UnityEngine.Vector2(0, 40), Color.yellow, 3);
+                    GameLog.Debug($"[PVE] 玩家{p.pid} 击杀怪物{dieUnit.soldierId} 掉落 {itemName}({itemId})");
+                }
 
-                    // 有掉落时在怪物位置创建掉落包模型，战斗结束时变成卡牌飞向玩家头像
-                    if (drops.Count > 0)
-                    {
-                        var bagPrefab = Resources.Load<GameObject>("Prefabs/Battles/BagDrop");
-                        var bag = Instantiate(bagPrefab, dieUnit.transform.position, Quaternion.identity, Units.transform);
-                        bagDrops.Add(Tuple.Create(bag, p, drops[0]));
-                    }
+                // 有掉落时在怪物位置创建掉落包模型，战斗结束时变成卡牌飞向玩家头像
+                if (drops.Count > 0)
+                {
+                    var bagPrefab = Resources.Load<GameObject>("Prefabs/Battles/BagDrop");
+                    var bag = Instantiate(bagPrefab, dieUnit.transform.position, Quaternion.identity, Units.transform);
+                    bagDrops.Add(Tuple.Create(bag, p, drops[0]));
                 }
             }
         }
 
-        // 统计各阵营存活情况
-        bool[] sideHasUnits = new bool[8];
-        foreach (var chessComponent in chessList)
+        // 统计各组存活：玩家号位1~8，怪物号位9~16（直接读存活计数，O(8) 不再遍历全场）
+        bool[] playerAlive = new bool[8];
+        bool[] monsterAlive = new bool[8];
+        for (int i = 0; i < 8; i++)
         {
-            if (chessComponent != null && chessComponent.hp > 0 && !chessComponent.isShadow)
-            {
-                int sideIndex = chessComponent.side - 1;
-                if (sideIndex >= 0 && sideIndex < 8)
-                    sideHasUnits[sideIndex] = true;
-            }
+            playerAlive[i] = aliveUnitCount[i + 1] > 0;
+            monsterAlive[i] = aliveUnitCount[i + 1 + PveMonsterSideOffset] > 0;
         }
 
-        // 每组(玩家=奇数位,怪物=偶数位)需分出胜负：一方全灭
-        for (int i = 0; i < pveFightCount; i++)
-        {
-            if (sideHasUnits[i * 2] && sideHasUnits[i * 2 + 1])
-                return; // 还有配对未分出胜负，战斗继续
-        }
-
-        // 全部配对结束：结算参战玩家（玩家存活=击杀全部怪物=胜利），PVE不加分都是0分
-        for (int i = 0; i < pveFightCount; i++)
+        // 任一组玩家与自己的怪物都还有存活单位，战斗继续
+        for (int i = 0; i < playerAlive.Length; i++)
         {
             if (match[i] < 0)
                 continue;
-            bool isWin = sideHasUnits[i * 2];
-            // PVE 怪物回合不计入玩家排行的 PvP 战绩
-            GameManager.Instance.GetPlayer(match[i]).onBattleResult(isWin, 0, -1, false);
+            if (playerAlive[i] && monsterAlive[i])
+                return;
+        }
+
+        // 全部组已分出胜负：玩家清光怪物为胜；PVE不计PvP战绩、不加排位分
+        for (int i = 0; i < match.Length; i++)
+        {
+            int pid = match[i];
+            if (pid < 0)
+                continue;
+            bool isWin = playerAlive[i] && !monsterAlive[i];
+            GameManager.Instance.GetPlayer(pid).onBattleResult(isWin, 0, -1, false);
         }
 
         gameFinish = true;
         // 人类玩家胜负按其实际参战号位判定（淘汰玩家 battleSide=0 记为失败）
         int p0Side = GameManager.Instance.GetPlayer(0).battleSide;
-        hasWin = p0Side >= 1 && sideHasUnits[p0Side - 1];
+        hasWin = p0Side >= 1 && p0Side <= 8 && playerAlive[p0Side - 1] && !monsterAlive[p0Side - 1];
     }
 
     // PVE：从 ItemConfig 掉落池加权随机一个道具，返回 0 表示无可用掉落。
@@ -1692,31 +2278,6 @@ public class WorldManager : MonoBehaviour
         return 0;
     }
 
-    // PVE：未参战玩家没有战斗过程，战斗结束一起随机获得装备（模拟一轮怪物掉落）
-    private void GivePveIdleDrops()
-    {
-        if (pveMonsterSpawns == null || pveMonsterSpawns.Count == 0)
-            return;
-        int[] match = GetMatch();
-        for (int i = pveFightCount; i < match.Length; i++)
-        {
-            if (match[i] < 0)
-                continue;
-            var p = GameManager.Instance.GetPlayer(match[i]);
-            foreach (var spawn in pveMonsterSpawns)
-            {
-                if (!SoldierConfig.GetConfig(spawn.Item1).IsDrop)
-                    continue;
-                int itemId = RollDropItem(GameManager.Instance.year);
-                if (itemId <= 0)
-                    continue;
-                p.AddItemCard(itemId);
-                var itemName = ItemConfig.HasConfig(itemId) ? ItemConfig.GetConfig(itemId).Name : itemId.ToString();
-                GameLog.Debug($"[PVE] 未参战玩家{p.pid} 随机获得 {itemName}({itemId})");
-            }
-        }
-    }
-
     // 存活玩家≤1：无对手可匹配，直接给存活玩家判定胜利（不产生战斗过程，但仍然走正常结算/扣血流程）
     private void ResolveBattleWithoutOpponent()
     {
@@ -1740,7 +2301,7 @@ public class WorldManager : MonoBehaviour
         if(killerPlayerId >= 0 && killerPlayerId < killMark.Length && dieUnit.isHero)
             killMark[killerPlayerId]++;
         // 从chessList中移除死亡单位
-        chessList.Remove(dieUnit);
+        RemoveChess(dieUnit);
 
         // 本场已判定结束：同一 tick 内其余单位阵亡不再重复结算（避免重复扣血/重复计分）
         if (gameFinish)
@@ -1758,27 +2319,17 @@ public class WorldManager : MonoBehaviour
         }
         if (MapConfig.GetConfig(mapInfo.Mapid).Rule == 0)
         {
-            // 检查所有阵营是否还有存活单位
-            // 创建一个数组来统计每个阵营是否有存活单位，数组索引对应阵营编号减1
+            // 各号位存活状态：直接读生成/阵亡时维护的存活计数，O(8) 不再遍历全场
             bool[] sideHasUnits = new bool[8];
             int aliveSideCount = 0;
-
-            foreach (var chessComponent in chessList)
+            for (int side = 1; side <= sideHasUnits.Length; side++)
             {
-                if (chessComponent != null && chessComponent.hp > 0 && !chessComponent.isShadow)
+                if (aliveUnitCount[side] > 0)
                 {
-                    int sideIndex = chessComponent.side - 1;
-                    if (sideIndex >= 0 && sideIndex < sideHasUnits.Length)
-                    {
-                        if (!sideHasUnits[sideIndex])
-                        {
-                            sideHasUnits[sideIndex] = true;
-                            aliveSideCount++;
-                        }
-                    }
+                    sideHasUnits[side - 1] = true;
+                    aliveSideCount++;
                 }
             }
-
             GameLog.Debug($"id:{dieUnit.id} dieUnit.side:{dieUnit.side} 存活阵营数:{aliveSideCount}");
             // 地图规则0：独立配对（1-2/3-4/5-6/7-8），每个配对分出胜负即该配对结束。
             // "所有配对都已分出胜负" ⇔ 存活阵营之间不存在任何互为敌人的组合。
@@ -1821,24 +2372,9 @@ public class WorldManager : MonoBehaviour
         }
         else if (MapConfig.GetConfig(mapInfo.Mapid).Rule == 1)
         {
-            // 团队模式逻辑：检查两个阵营是否还有存活单位
-            bool team1HasUnits = false; // 阵营1、3、4
-            bool team2HasUnits = false; // 阵营2、5、6
-
-            foreach (var chessComponent in chessList)
-            {
-                if (chessComponent != null && chessComponent.hp > 0 && !chessComponent.isShadow)
-                {
-                    if (chessComponent.side == 1 || chessComponent.side == 3 || chessComponent.side == 5 || chessComponent.side == 7)
-                    {
-                        team1HasUnits = true;
-                    }
-                    else if (chessComponent.side == 2 || chessComponent.side == 4 || chessComponent.side == 6 || chessComponent.side == 8)
-                    {
-                        team2HasUnits = true;
-                    }
-                }
-            }
+            // 团队模式逻辑：检查两个阵营是否还有存活单位（直接读存活计数）
+            bool team1HasUnits = aliveUnitCount[1] > 0 || aliveUnitCount[3] > 0 || aliveUnitCount[5] > 0 || aliveUnitCount[7] > 0;
+            bool team2HasUnits = aliveUnitCount[2] > 0 || aliveUnitCount[4] > 0 || aliveUnitCount[6] > 0 || aliveUnitCount[8] > 0;
 
             GameLog.Debug($"id:{dieUnit.id} dieUnit.side:{dieUnit.side} 团队1存活:{team1HasUnits} 团队2存活:{team2HasUnits}");
             // 如果一个阵营被全灭，另一个阵营获胜
@@ -1871,27 +2407,17 @@ public class WorldManager : MonoBehaviour
         }
        else if (MapConfig.GetConfig(mapInfo.Mapid).Rule == 2)
         {
-            // 检查所有阵营是否还有存活单位
-            // 创建一个数组来统计每个阵营是否有存活单位，数组索引对应阵营编号减1
+            // 各号位存活状态：直接读生成/阵亡时维护的存活计数，O(8) 不再遍历全场
             bool[] sideHasUnits = new bool[8];
             int aliveSideCount = 0;
-
-            foreach (var chessComponent in chessList)
+            for (int side = 1; side <= sideHasUnits.Length; side++)
             {
-                if (chessComponent != null && chessComponent.hp > 0 && !chessComponent.isShadow)
+                if (aliveUnitCount[side] > 0)
                 {
-                    int sideIndex = chessComponent.side - 1;
-                    if (sideIndex >= 0 && sideIndex < sideHasUnits.Length)
-                    {
-                        if (!sideHasUnits[sideIndex])
-                        {
-                            sideHasUnits[sideIndex] = true;
-                            aliveSideCount++;
-                        }
-                    }
+                    sideHasUnits[side - 1] = true;
+                    aliveSideCount++;
                 }
             }
-
             // 记录死亡顺序
             int dieSideIndex = dieUnit.side - 1;
             if (dieSideIndex >= 0 && dieSideIndex < 8)
@@ -2019,9 +2545,17 @@ public class WorldManager : MonoBehaviour
     /// </summary>
     public List<Chess> GetEnemyInRange(Vector3 wPos, float range, int mySide)
     {
+        var result = new List<Chess>();
+        GetEnemyInRange(wPos, range, mySide, result);
+        return result;
+    }
+
+    /// <summary>获取指定范围内的敌方存活单位(排除影子)，结果写入调用方列表（会先 Clear）。索敌/飞弹命中检测等热路径复用缓冲</summary>
+    public void GetEnemyInRange(Vector3 wPos, float range, int mySide, List<Chess> result)
+    {
+        result.Clear();
         Vector2Int center = WorldManager.Instance.WorldToGridPosition(wPos, true);
-        List<Chess> unitsInRange = new List<Chess>();
-        foreach (var chessComponent in chessList)
+        foreach (var chessComponent in GetBattleMatch(mySide).chesses)
         {
             if (chessComponent != null && chessComponent.hp > 0 && !chessComponent.isShadow)
             {
@@ -2029,12 +2563,10 @@ public class WorldManager : MonoBehaviour
                 if (Vector2Int.Distance(center, chessPos) <= range || range == 0)
                 {
                     if (IsEnemy(chessComponent.side, mySide))
-                        unitsInRange.Add(chessComponent);
+                        result.Add(chessComponent);
                 }
             }
         }
-
-        return unitsInRange;
     }
 
     /// <summary>
@@ -2045,7 +2577,7 @@ public class WorldManager : MonoBehaviour
     {
         var result = new List<Chess>();
         var paired = new List<Chess>();
-        foreach (var chessComponent in chessList)
+        foreach (var chessComponent in GetBattleMatch(mySide).chesses)
         {
             if (chessComponent != null && chessComponent.hp > 0 && !chessComponent.isShadow && chessComponent.isHero)
             {
@@ -2062,14 +2594,14 @@ public class WorldManager : MonoBehaviour
     /// <summary>
     /// 获取指定范围内所有带指定 SummonTag 的召唤物（不分敌我，按召唤物标签识别，如"火"/"雷"）
     /// </summary>
-    public List<Chess> GetUnitsInRangeByTag(Vector3 wPos, float range, string summonTag)
+    public List<Chess> GetUnitsInRangeByTag(Vector3 wPos, float range, string summonTag, int mySide)
     {
         var result = new List<Chess>();
         if (string.IsNullOrEmpty(summonTag))
             return result;
 
         Vector2Int center = WorldManager.Instance.WorldToGridPosition(wPos, true);
-        foreach (var chessComponent in chessList)
+        foreach (var chessComponent in GetBattleMatch(mySide).chesses)
         {
             if (chessComponent == null || chessComponent.hp <= 0 || chessComponent.isShadow || chessComponent.SummonTag != summonTag)
                 continue;
@@ -2085,20 +2617,30 @@ public class WorldManager : MonoBehaviour
     /// <summary>
     /// 获取指定范围内的所有存活单位(不分敌我，排除影子)，供单位间距松弛等需要全邻居的场景
     /// </summary>
-    public List<Chess> GetUnitsInRangeAll(Vector3 wPos, float range)
+    public List<Chess> GetUnitsInRangeAll(Vector3 wPos, float range, int mySide)
     {
+        var result = new List<Chess>();
+        GetUnitsInRangeAll(wPos, range, mySide, result);
+        return result;
+    }
+
+    /// <summary>
+    /// 获取指定范围内的所有存活单位(不分敌我，排除影子)，结果写入调用方列表（会先 Clear）。
+    /// 单位间距/互斥力等每 tick 热路径复用缓冲，避免重复分配 List。
+    /// </summary>
+    public void GetUnitsInRangeAll(Vector3 wPos, float range, int mySide, List<Chess> result)
+    {
+        result.Clear();
         Vector2Int center = WorldToGridPosition(wPos, true);
-        List<Chess> unitsInRange = new List<Chess>();
-        foreach (var chessComponent in chessList)
+        foreach (var chessComponent in GetBattleMatch(mySide).chesses)
         {
             if (chessComponent == null || chessComponent.hp <= 0 || chessComponent.isShadow)
                 continue;
 
             Vector2Int chessPos = WorldToGridPosition(chessComponent.transform.position, true);
             if (range == 0 || Vector2Int.Distance(center, chessPos) <= range)
-                unitsInRange.Add(chessComponent);
+                result.Add(chessComponent);
         }
-        return unitsInRange;
     }
 
     public void RandomSelect(List<Chess> unitsInRange, int limit)
@@ -2107,10 +2649,9 @@ public class WorldManager : MonoBehaviour
             return;
         if(unitsInRange.Count > limit)
         {
-            System.Random random = new System.Random();
             while (unitsInRange.Count > limit)
             {
-                int indexToRemove = random.Next(0, unitsInRange.Count);
+                int indexToRemove = SysRandom.Range(0, unitsInRange.Count);
                 unitsInRange.RemoveAt(indexToRemove);
             }
         }
@@ -2121,27 +2662,34 @@ public class WorldManager : MonoBehaviour
     /// </summary>
     public List<Chess> GetMySideInRange(Vector3 wPos, float range, int mySide)
     {
+        var result = new List<Chess>();
+        GetMySideInRange(wPos, range, mySide, result);
+        return result;
+    }
+
+    /// <summary>获取指定范围内的同侧(同 battleSide)存活单位(排除影子)，结果写入调用方列表（会先 Clear）</summary>
+    public void GetMySideInRange(Vector3 wPos, float range, int mySide, List<Chess> result)
+    {
+        result.Clear();
         Vector2Int center = WorldManager.Instance.WorldToGridPosition(wPos, true);
-        List<Chess> unitsInRange = new List<Chess>();
-        foreach (var chessComponent in chessList)
+        foreach (var chessComponent in GetBattleMatch(mySide).chesses)
         {
             if (chessComponent != null && chessComponent.hp > 0 && !chessComponent.isShadow)
             {
                 Vector2Int chessPos = WorldToGridPosition(chessComponent.transform.position, true);
                 if (range == 0 || Vector2Int.Distance(center, chessPos) <= range)
                 {
-                    if(chessComponent.side == mySide)
-                        unitsInRange.Add(chessComponent);
+                    if (chessComponent.side == mySide)
+                        result.Add(chessComponent);
                 }
             }
         }
-        return unitsInRange;
     }
 
     public List<Chess> GetUnitsMySide(int mySide)
     {
         List<Chess> unitsInRange = new List<Chess>();
-        foreach (var chessComponent in chessList)
+        foreach (var chessComponent in GetBattleMatch(mySide).chesses)
         {
             if (chessComponent != null && chessComponent.hp > 0 && !chessComponent.isShadow)
             {
@@ -2174,7 +2722,7 @@ public class WorldManager : MonoBehaviour
         {
             bool hasEnemy = false;
             bool hasSelf = false;
-            foreach (var chessComponent in chessList)
+            foreach (var chessComponent in GetBattleMatch(side).chesses)
             {
                 if (chessComponent == null || chessComponent.hp <= 0 || chessComponent.isShadow)
                     continue;
@@ -2200,7 +2748,7 @@ public class WorldManager : MonoBehaviour
     {
         curHp = 0;
         maxHp = 0;
-        foreach (var chessComponent in chessList)
+        foreach (var chessComponent in GetBattleMatch(side).chesses)
         {
             if (chessComponent == null || chessComponent.isShadow || chessComponent.side != side)
                 continue;
@@ -2262,7 +2810,7 @@ public class WorldManager : MonoBehaviour
     // 取某阵营的存活敌方玩家pid（PVE怪物阵营用虚拟玩家999）
     private int FindAliveEnemyPid(int side)
     {
-        foreach (var chessComponent in chessList)
+        foreach (var chessComponent in GetBattleMatch(side).chesses)
         {
             if (chessComponent == null || chessComponent.hp <= 0 || chessComponent.isShadow)
                 continue;
@@ -2283,7 +2831,8 @@ public class WorldManager : MonoBehaviour
     {
         if (oddMonsterSide > 0 && side == oddMonsterSide)
             return true;
-        return isPveRound && side % 2 == 0;
+        // PVE怪物号位为玩家号位+8（9~16）
+        return isPveRound && side > PveMonsterSideOffset;
     }
 
     // 按玩家pid取头像：普通玩家走 PlayerInfo.imgPath，虚拟玩家（PVE怪物）走 PlayerConfig
@@ -2422,7 +2971,7 @@ public class WorldManager : MonoBehaviour
 
     public Chess FindByHeroIdAndSide(int heroId, int side)
     {
-        foreach (var chessComponent in chessList)
+        foreach (var chessComponent in GetBattleMatch(side).chesses)
         {
             if (chessComponent != null && chessComponent.hp > 0 && !chessComponent.isShadow)
             {
@@ -2435,6 +2984,10 @@ public class WorldManager : MonoBehaviour
 
     public void AddBattleText(string text, UnityEngine.Vector3 worldPos, UnityEngine.Vector2 speed, Color color, int duration)
     {
+        // 场外战斗不创建飘字
+        if (!IsPresentationVisibleForWorld(worldPos))
+            return;
+
         var prefab = Resources.Load<GameObject>("Prefabs/BattleTxt");
         var battleText = Instantiate(prefab, BattleTextNode.transform);
 
@@ -2499,9 +3052,162 @@ public class WorldManager : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// 该阵营的战斗当前是否有表现层可见（由WorldManager按玩家战斗刷新）。
+    /// 场外战斗返回 false，调用方应跳过飘字/特效/动画/音效等纯表现逻辑。
+    /// </summary>
+    public bool IsPresentationVisible(int side)
+    {
+        if (gameFinish || side <= 0)
+            return true;
+        if (side >= sidePresentationVisible.Length)
+            return true;
+        return sidePresentationVisible[side];
+    }
+
+    /// <summary>
+    /// 按世界坐标判断其所属玩家战斗是否可见：取最近的布阵中心映射到对应阵营。
+    /// 供没有直接携带 side 的表现入口（飘字、对地特效）使用。
+    /// </summary>
+    public bool IsPresentationVisibleForWorld(Vector3 worldPosition)
+    {
+        if (gameFinish || mapInfo == null || mapInfo.SideCenters == null)
+            return true;
+
+        int nearestSide = -1;
+        float nearestSqr = float.MaxValue;
+        for (int i = 0; i < mapInfo.SideCenters.Length; i++)
+        {
+            var center = mapInfo.SideCenters[i];
+            if (center == null)
+                continue;
+            float sqr = (center.position - worldPosition).sqrMagnitude;
+            if (sqr < nearestSqr)
+            {
+                nearestSqr = sqr;
+                nearestSide = i + 1;
+            }
+        }
+        return nearestSide < 0 || IsPresentationVisible(nearestSide);
+    }
+
+    // 每 tick 重算各玩家战斗的可见性，并下发给单位；镜头切换/分屏变化后最多延迟一个 tick 生效
+    private void RefreshPresentationVisibility()
+    {
+        if (gameFinish || chessList == null || chessList.Count == 0)
+        {
+            SetAllPresentationVisible(true);
+            return;
+        }
+
+        Camera[] cams = (battleCameras != null && battleCameras.Length > 0)
+            ? battleCameras
+            : new Camera[] { Camera.main };
+
+        bool hasCamera = false;
+        foreach (var cam in cams)
+        {
+            if (cam != null)
+            {
+                hasCamera = true;
+                break;
+            }
+        }
+        if (!hasCamera)
+        {
+            SetAllPresentationVisible(true);
+            return;
+        }
+
+        // 1~8号位：用镜头焦点/阵型中心判断是否在任一战场相机内
+        for (int side = 1; side <= 8; side++)
+        {
+            bool visible = false;
+            if (TryGetSideCenter(side, out var center))
+            {
+                visible = IsWorldVisibleInCameras(GetFocusPoint(side), cams)
+                    || IsWorldVisibleInCameras(center.position, cams);
+            }
+            sidePresentationVisible[side] = visible;
+        }
+
+        // PVE怪物号位(9~16)跟随对应玩家号位
+        for (int side = PveMonsterSideOffset + 1; side < sidePresentationVisible.Length; side++)
+            sidePresentationVisible[side] = sidePresentationVisible[side - PveMonsterSideOffset];
+
+        // rule0独立配对：同一场1v1的双方共享可见性，镜头看到任意一方即整场可见
+        int rule = 0;
+        if (mapInfo != null && MapConfig.HasConfig(mapInfo.Mapid))
+            rule = MapConfig.GetConfig(mapInfo.Mapid).Rule;
+        if (rule == 0)
+        {
+            for (int side = 1; side <= 7; side += 2)
+            {
+                bool visible = sidePresentationVisible[side] || sidePresentationVisible[side + 1];
+                sidePresentationVisible[side] = visible;
+                sidePresentationVisible[side + 1] = visible;
+            }
+        }
+
+        // 下发给单位：动画/音效/单位挂点特效等表现入口统一读 presentationVisible
+        foreach (var chess in chessList)
+        {
+            if (chess == null)
+                continue;
+            chess.SetPresentationVisible(IsPresentationVisible(chess.side));
+        }
+    }
+
+    private void SetAllPresentationVisible(bool visible)
+    {
+        for (int i = 0; i < sidePresentationVisible.Length; i++)
+            sidePresentationVisible[i] = visible;
+
+        if (chessList == null)
+            return;
+        foreach (var chess in chessList)
+        {
+            if (chess != null)
+                chess.SetPresentationVisible(visible);
+        }
+    }
+
+    private bool IsWorldVisibleInCameras(Vector3 worldPosition, Camera[] cams)
+    {
+        foreach (var cam in cams)
+        {
+            if (cam == null)
+                continue;
+
+            Vector3 screenPoint = GetScreenPoint(cam, worldPosition);
+            if (float.IsNaN(screenPoint.x))
+                continue;
+
+            Rect rect = cam.pixelRect;
+            // 留10%边缘余量，避免战斗刚进画面时表现短暂缺失
+            float marginX = rect.width * 0.1f;
+            float marginY = rect.height * 0.1f;
+            if (screenPoint.x >= rect.xMin - marginX && screenPoint.x <= rect.xMax + marginX &&
+                screenPoint.y >= rect.yMin - marginY && screenPoint.y <= rect.yMax + marginY)
+                return true;
+        }
+        return false;
+    }
+
     public Vector2 TransformWorldToScreen(Vector3 worldPosition, RectTransform canvas)
     {
-        Vector3 screenPosition = Camera.main.WorldToScreenPoint(worldPosition);
+        return WorldToCanvas(worldPosition, canvas, GetCameraForWorldPosition(worldPosition));
+    }
+
+    // 分屏时按阵营选择所属半屏的相机：人类自己/同组优先对应侧，其他单位按视口中心就近
+    public Vector2 TransformWorldToScreen(Vector3 worldPosition, RectTransform canvas, int side)
+    {
+        return WorldToCanvas(worldPosition, canvas, GetCameraForSide(side, worldPosition));
+    }
+
+    private Vector2 WorldToCanvas(Vector3 worldPosition, RectTransform canvas, Camera cam)
+    {
+        Vector3 screenPosition = GetScreenPoint(cam, worldPosition);
 
         Vector2 localPosition;
         RectTransformUtility.ScreenPointToLocalPointInRectangle(
@@ -2512,6 +3218,87 @@ public class WorldManager : MonoBehaviour
         );
 
         return localPosition;
+    }
+
+    private Camera GetCameraForWorldPosition(Vector3 worldPosition)
+    {
+        if (battleCameras == null || battleCameras.Length == 0)
+            return Camera.main;
+        var best = SelectCameraByWorld(worldPosition);
+        return best != null ? best : Camera.main;
+    }
+
+    private Camera GetCameraForSide(int side, Vector3 worldPosition)
+    {
+        if (battleCameras == null || battleCameras.Length < 2)
+            return Camera.main;
+
+        int pid = ResolveSideOwnerPid(side);
+        if (pid == 0)
+            return battleCameras[0];
+        if (dualRightPid > 0 && pid == dualRightPid)
+            return battleCameras[1];
+
+        // 敌方AI/怪物：按视口中心就近选择，避免用错那台看不到它的相机
+        var best = SelectCameraByWorld(worldPosition);
+        return best != null ? best : battleCameras[0];
+    }
+
+    // 号位所属玩家pid；PVE怪物号位(9~16)映射回对应玩家号位；找不到返回-1
+    private int ResolveSideOwnerPid(int side)
+    {
+        if (isPveRound && side > PveMonsterSideOffset)
+            side -= PveMonsterSideOffset;
+        var p = FindPlayerBySide(side);
+        return p != null ? p.pid : -1;
+    }
+
+    // 选择视口中心离该世界点最近、且该点确实落在其视口矩形内的相机
+    private Camera SelectCameraByWorld(Vector3 worldPosition)
+    {
+        Camera best = null;
+        float bestDist = float.MaxValue;
+        foreach (var cam in battleCameras)
+        {
+            if (cam == null)
+                continue;
+            Vector3 screenPoint = GetScreenPoint(cam, worldPosition);
+            if (float.IsNaN(screenPoint.x))
+                continue;
+            Rect rect = cam.pixelRect;
+            if (screenPoint.x < rect.xMin || screenPoint.x > rect.xMax || screenPoint.y < rect.yMin || screenPoint.y > rect.yMax)
+                continue;
+
+            float dx = (screenPoint.x - rect.center.x) / Mathf.Max(1f, rect.width);
+            float dy = (screenPoint.y - rect.center.y) / Mathf.Max(1f, rect.height);
+            float dist = dx * dx + dy * dy;
+            if (dist < bestDist)
+            {
+                bestDist = dist;
+                best = cam;
+            }
+        }
+        return best;
+    }
+
+    // 不依赖 WorldToScreenPoint 对 viewport rect 的处理差异：用投影矩阵 + pixelRect 手动换算，
+    // 保证分屏右半屏的屏幕坐标带上了 0.5 屏偏移。
+    private Vector3 GetScreenPoint(Camera cam, Vector3 worldPosition)
+    {
+        if (cam == null)
+            return new Vector3(float.NaN, float.NaN, 0f);
+
+        Vector3 cameraSpace = cam.worldToCameraMatrix.MultiplyPoint3x4(worldPosition);
+        Vector4 clip = cam.projectionMatrix * new Vector4(cameraSpace.x, cameraSpace.y, cameraSpace.z, 1f);
+        if (clip.w <= 0f)
+            return new Vector3(float.NaN, float.NaN, 0f);
+
+        float ndcX = clip.x / clip.w;
+        float ndcY = clip.y / clip.w;
+        Rect rect = cam.pixelRect;
+        float screenX = rect.x + (ndcX * 0.5f + 0.5f) * rect.width;
+        float screenY = rect.y + (ndcY * 0.5f + 0.5f) * rect.height;
+        return new Vector3(screenX, screenY, -cameraSpace.z);
     }
 
 }

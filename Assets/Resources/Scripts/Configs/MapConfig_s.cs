@@ -1,4 +1,4 @@
-﻿﻿using System;
+﻿﻿﻿﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 
@@ -46,6 +46,10 @@ namespace CommonConfig
             {"Rule", new FieldMetaInfo("地图规则（0=独立配对，1=两队混战，2=全场混战）", "int", 60)},
             {"Prefab", new FieldMetaInfo("地图prefab名（Resources/Maps 下的预制体名，如 Map1）", "string", 0)},
             {"IsTestDefault", new FieldMetaInfo("测试默认地图（调试阵容/测试战斗固定使用该地图；多个 true 时取第一个）", "bool", 0)},
+            {"AllowAvatarCameraSwitch", new FieldMetaInfo("是否支持点击玩家头像切换镜头（仅1v1独立配对地图开启；分屏启用时禁用）", "bool", 0)},
+            {"SplitDirection", new FieldMetaInfo("分屏方向（0=左右：玩家1左/玩家2右；1=上下：玩家1下/玩家2上；仅1v1独立配对地图需要配置）", "int", 60)},
+            {"CameraHeight", new FieldMetaInfo("战斗摄像头高度（世界Y坐标，进入战斗时应用；0=使用场景默认）", "float", 70)},
+            {"CameraNoRotate", new FieldMetaInfo("相机是否禁止旋转（true=保持场景默认朝向，只平移对齐战场中点）", "bool", 0)},
         };
 
         public static Dictionary<string, FieldMetaInfo> FieldMeta { get { return fieldMeta; } }
@@ -77,9 +81,25 @@ namespace CommonConfig
         ///测试默认地图（调试阵容/测试战斗固定使用该地图；多个 true 时取第一个）
         /// </summary>
         public bool IsTestDefault;
+        /// <summary>
+        ///是否支持点击玩家头像切换镜头（仅1v1独立配对地图开启；分屏启用时禁用）
+        /// </summary>
+        public bool AllowAvatarCameraSwitch;
+        /// <summary>
+        ///分屏方向（0=左右：玩家1左/玩家2右；1=上下：玩家1下/玩家2上；仅1v1独立配对地图需要配置）
+        /// </summary>
+        public int SplitDirection;
+        /// <summary>
+        ///战斗摄像头高度（世界Y坐标，进入战斗时应用；0=使用场景默认）
+        /// </summary>
+        public float CameraHeight;
+        /// <summary>
+        ///相机是否禁止旋转（true=保持场景默认朝向，只平移对齐战场中点）
+        /// </summary>
+        public bool CameraNoRotate;
 
 
-        public MapConfig(int Id, string NameE, string Des, int Rule, string Prefab, bool IsTestDefault)
+        public MapConfig(int Id, string NameE, string Des, int Rule, string Prefab, bool IsTestDefault, bool AllowAvatarCameraSwitch, int SplitDirection, float CameraHeight, bool CameraNoRotate)
         {
             this.Id = Id;
             this.NameE = NameE;
@@ -87,6 +107,10 @@ namespace CommonConfig
             this.Rule = Rule;
             this.Prefab = Prefab;
             this.IsTestDefault = IsTestDefault;
+            this.AllowAvatarCameraSwitch = AllowAvatarCameraSwitch;
+            this.SplitDirection = SplitDirection;
+            this.CameraHeight = CameraHeight;
+            this.CameraNoRotate = CameraNoRotate;
         }
 
         public MapConfig() { }
@@ -107,12 +131,12 @@ namespace CommonConfig
         public static void Load()
         {
             config.Clear();
-            config[1] = new MapConfig(1, "forest1v1", "独立配对：1-2/3-4/5-6/7-8 各自1v1，分出胜负即结束", 0, "Map1", true);
-            config[2] = new MapConfig(2, "forest4v4", "两队混战：奇数位 vs 偶数位，一队全灭即结束", 1, "Map2", false);
-            config[3] = new MapConfig(3, "islandteam", "两队混战：奇数位 vs 偶数位，一队全灭即结束", 1, "Map3", false);
-            config[4] = new MapConfig(4, "iceland", "全场混战：最后存活阵营获胜，按死亡顺序计分", 2, "Map4", false);
-            config[5] = new MapConfig(5, "river", "独立配对：1-2/3-4/5-6/7-8 各自1v1，分出胜负即结束", 0, "Map11River", false);
-            config[6] = new MapConfig(6, "snowland", "雪原战场：独立配对：1-2/3-4/5-6/7-8 各自1v1，分出胜负即结束", 0, "MapT6Snow", false);
+            config[1] = new MapConfig(1, "forest1v1", "独立配对：1-2/3-4/5-6/7-8 各自1v1，分出胜负即结束", 0, "Map1", true, true, 1, 135f, true);
+            config[2] = new MapConfig(2, "forest4v4", "两队混战：奇数位 vs 偶数位，一队全灭即结束", 1, "Map2", false, false, 0, 167f, false);
+            config[3] = new MapConfig(3, "islandteam", "两队混战：奇数位 vs 偶数位，一队全灭即结束", 1, "Map3", false, false, 0, 167f, false);
+            config[4] = new MapConfig(4, "iceland", "全场混战：最后存活阵营获胜，按死亡顺序计分", 2, "Map4", false, false, 0, 167f, false);
+            config[5] = new MapConfig(5, "river", "独立配对：1-2/3-4/5-6/7-8 各自1v1，分出胜负即结束", 0, "Map11River", false, true, 0, 130f, false);
+            config[6] = new MapConfig(6, "snowland", "雪原战场：独立配对：1-2/3-4/5-6/7-8 各自1v1，分出胜负即结束", 0, "Map6Snow", false, true, 0, 130f, false);
 
             RebuildIndex();
 

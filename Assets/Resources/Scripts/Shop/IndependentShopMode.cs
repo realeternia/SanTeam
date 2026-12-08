@@ -15,7 +15,10 @@ public class IndependentShopMode : ShopMode
 
     private const int SLOT_COUNT = 5; // 每个玩家的私有商店格数
 
-    private bool humanEnded = false;
+    private bool humanPhaseDone = false;
+    private int currentHumanPid = -1; // 当前正在操作私有商店的人类玩家（-1=没有）
+    private readonly List<int> pendingHumanPids = new List<int>(); // 本回合还没结束选牌的人类玩家（含被玩家接管的AI）
+    private readonly HashSet<int> finishedHumanPids = new HashSet<int>(); // 本回合已完成选牌的人类玩家
     private readonly Dictionary<int, List<ShopOffer>> aiShops = new Dictionary<int, List<ShopOffer>>();
 
     // AI 私有商店锁卡：pid → 锁定卡位；锁定时长1回合（锁定当回合结束生效，下回合结束自动解锁）
@@ -37,74 +40,120 @@ public class IndependentShopMode : ShopMode
     public override void Begin()
     {
         host.ClearCards();
-        // 独立买卡商店支持卡牌锁定（仅人类私有卡位）
+        // 独立买卡商店支持卡牌锁定（每个人类玩家各自一套锁定记录）
         host.SetLockMode(true);
-        humanEnded = false;
+        humanPhaseDone = false;
+        currentHumanPid = -1;
+        pendingHumanPids.Clear();
+        finishedHumanPids.Clear();
         aiShops.Clear();
 
-        var human = GameManager.Instance.GetPlayer(0);
-        // 人类已淘汰：没有可操作的商店，直接跳过人类阶段
-        if (human.isEliminated)
+        // 人类玩家（含被玩家接管的AI）依次操作自己的私有商店；
+        // 回合进行中通过背包把AI切成人类操作时，也会在下一个选牌回合被纳入
+        for (int pid = 0; pid < 8; pid++)
         {
-            humanEnded = true;
-            host.passBtn.gameObject.SetActive(false);
-            GameLog.Debug("独立买卡商店：人类玩家已淘汰，跳过人类购买阶段");
-        }
-        else
-        {
-            // 人类(pid0)私有 5 格（按本人等级概率刷牌，like 走本人收藏池）
-            // 上一商店阶段锁定的卡位在本阶段保持原卡牌与原位置
-            int humanLevel = human.level;
-            for (int i = 0; i < SLOT_COUNT; i++)
-            {
-                int lockedCardId = host.GetLockedCardId(i);
-                int heroId;
-                if (lockedCardId > 0 && HeroConfig.HasConfig(lockedCardId))
-                {
-                    heroId = lockedCardId;
-                }
-                else
-                {
-                    if (lockedCardId > 0)
-                    {
-                        GameLog.Warn($"独立买卡商店：卡位{i}的锁定卡牌 {lockedCardId} 配置不存在，改为随机刷牌");
-                        host.RemoveShopLock(i);
-                    }
-                    heroId = RollOffer(humanLevel, 0).cardId;
-                }
-
-                var view = host.CreateCardView(heroId);
-                view.shopSlotIndex = i;
-                view.SetLocked(lockedCardId > 0 && heroId == lockedCardId);
-                host.cardViews.Add(view);
-            }
-            host.LayoutCards(host.cardViews, SLOT_COUNT, 3);
-
-            host.passBtn.gameObject.SetActive(true);
-            host.SetPassButtonLabel("结束");
-
-            GameManager.Instance.OnPlayerTurn(0);
-            host.mySelect.UpdateCards(human);
+            var player = GameManager.Instance.GetPlayer(pid);
+            if (!player.isEliminated && !player.isAI)
+                pendingHumanPids.Add(pid);
         }
 
-        // AI(pid1~7)各生成私有 5 格（无 UI，各自按本人等级概率刷牌，like 走各自收藏池；已淘汰AI不参与）
-        for (int pid = 1; pid < 8; pid++)
+        // AI(未被接管的)各生成私有 5 格（无 UI，各自按本人等级概率刷牌，like 走各自收藏池；已淘汰AI不参与）
+        for (int pid = 0; pid < 8; pid++)
         {
             var aiPlayer = GameManager.Instance.GetPlayer(pid);
-            if (aiPlayer.isEliminated)
+            if (aiPlayer.isEliminated || !aiPlayer.isAI)
                 continue;
             aiShops[pid] = BuildAiOffers(pid, aiPlayer);
         }
+
+        if (pendingHumanPids.Count == 0)
+        {
+            humanPhaseDone = true;
+            host.passBtn.gameObject.SetActive(false);
+            GameLog.Debug("独立买卡商店：没有可操作的人类玩家，直接进入AI购买阶段");
+        }
+        else
+        {
+            StartNextHumanTurn();
+        }
+    }
+
+    // 切到下一个人类的私有商店：重建可见5格并等待其点击“结束”。
+    // 每次切换前重新扫描非AI玩家，确保刚被玩家接管的AI也能拿到本回合的选牌操作。
+    private void StartNextHumanTurn()
+    {
+        if (currentHumanPid >= 0)
+            finishedHumanPids.Add(currentHumanPid);
+        currentHumanPid = -1;
+
+        pendingHumanPids.Clear();
+        for (int pid = 0; pid < 8; pid++)
+        {
+            var p = GameManager.Instance.GetPlayer(pid);
+            if (!p.isEliminated && !p.isAI && !finishedHumanPids.Contains(pid))
+                pendingHumanPids.Add(pid);
+        }
+
+        if (pendingHumanPids.Count == 0)
+        {
+            humanPhaseDone = true;
+            host.ClearCards();
+            host.passBtn.gameObject.SetActive(false);
+            return;
+        }
+
+        int nextPid = pendingHumanPids[0];
+        var player = GameManager.Instance.GetPlayer(nextPid);
+        currentHumanPid = nextPid;
+
+        host.ClearCards();
+        int level = player.level;
+        for (int i = 0; i < SLOT_COUNT; i++)
+        {
+            // 上一商店阶段锁定的卡位在本阶段保持原卡牌与原位置（按玩家pid分别读取）
+            int lockedCardId = host.GetLockedCardId(nextPid, i);
+            int heroId;
+            if (lockedCardId > 0 && HeroConfig.HasConfig(lockedCardId))
+            {
+                heroId = lockedCardId;
+            }
+            else
+            {
+                if (lockedCardId > 0)
+                {
+                    GameLog.Warn($"独立买卡商店：玩家{nextPid} 卡位{i}的锁定卡牌 {lockedCardId} 配置不存在，改为随机刷牌");
+                    host.RemoveShopLock(nextPid, i);
+                }
+                heroId = RollOffer(level, nextPid).cardId;
+            }
+
+            var view = host.CreateCardView(heroId);
+            view.shopSlotIndex = i;
+            view.SetLocked(lockedCardId > 0 && heroId == lockedCardId);
+            host.cardViews.Add(view);
+        }
+        host.LayoutCards(host.cardViews, SLOT_COUNT, 3);
+
+        host.passBtn.gameObject.SetActive(true);
+        host.SetPassButtonLabel("结束");
+
+        GameManager.Instance.OnPlayerTurn(nextPid);
+        host.mySelect.UpdateCards(player);
     }
 
     public override PlayerInfo GetActingPlayer()
     {
+        if (!humanPhaseDone && currentHumanPid >= 0)
+            return GameManager.Instance.GetPlayer(currentHumanPid);
+        // AI 购买阶段没有人类在操作：返回pid0避免空引用（此时可见卡牌已清空，界面不可购买）
         return GameManager.Instance.GetPlayer(0);
     }
 
     public override List<ShopOffer> GetOffers(int pid)
     {
-        if (pid == 0)
+        // 当前人类玩家：可见卡位
+        var acting = GetActingPlayer();
+        if (acting != null && acting.pid == pid)
         {
             var list = new List<ShopOffer>();
             foreach (var v in host.cardViews)
@@ -123,41 +172,45 @@ public class IndependentShopMode : ShopMode
 
     public override void OnHumanPass()
     {
-        if (humanEnded)
+        if (humanPhaseDone)
             return;
-        humanEnded = true;
-        host.passBtn.gameObject.SetActive(false);
+        var acting = GetActingPlayer();
+        if (acting == null || acting.isAI)
+            return;
+        StartNextHumanTurn();
     }
 
     public override void OnHumanRefresh()
     {
-        if (humanEnded)
+        if (humanPhaseDone)
             return;
-        var human = GameManager.Instance.GetPlayer(0);
-        if (human.gold < CardShopManager.RefreshGoldCost)
+        var acting = GetActingPlayer();
+        if (acting == null || acting.isAI)
+            return;
+        if (acting.gold < CardShopManager.RefreshGoldCost)
         {
             SystemTip.Show($"金币不足，刷新需要{CardShopManager.RefreshGoldCost}金币");
             return;
         }
-        RefreshShopFor(0);
+        RefreshShopFor(acting.pid);
     }
 
     public override IEnumerator Drive()
     {
         host.IsShopEnd = false;
 
-        // 人类自由购买/刷新，直到点击“结束”（刷新/买卡由按钮事件驱动）
-        while (!humanEnded)
+        // 所有人类（含被接管的AI）依次自由购买/刷新，直到各自点击“结束”
+        while (!humanPhaseDone)
             yield return new WaitForSeconds(0.2f);
 
-        // 人类结束后：各 AI 依次计算并购买自己的私有商店（可刷新）
-        for (int pid = 1; pid < 8; pid++)
+        // 人类全部结束后：未被接管的 AI 依次计算并购买自己的私有商店（可刷新）
+        for (int pid = 0; pid < 8; pid++)
         {
             while (IsPanelBlocked())
                 yield return new WaitForSeconds(0.2f);
 
             var player = GameManager.Instance.GetPlayer(pid);
-            if (player.isEliminated || player.nextSkip)
+            if (player.isEliminated || player.nextSkip || !player.isAI)
                 continue;
 
             // 买卡/刷新循环：刷新次数不设上限，金币花光（付不起刷新费）自然结束；
@@ -184,7 +237,8 @@ public class IndependentShopMode : ShopMode
             // 回合末锁卡：买不起但评分明显领先（或需要升星的品质3/4上阵卡）时锁到下回合，下回合结束自动解锁
             TryLockAiCard(pid, player);
 
-            yield return new WaitForSeconds(SysRandom.Range(0.25f, 0.5f));
+            // AI 私有商店买卡纯后台结算，无需等待表现节奏
+            yield return null;
         }
 
         host.RequestEnd();
@@ -275,7 +329,8 @@ public class IndependentShopMode : ShopMode
         if (player.goldText != null)
             player.goldText.text = player.gold.ToString();
 
-        if (pid == 0)
+        var acting = GetActingPlayer();
+        if (acting != null && acting.pid == pid)
         {
             for (int i = 0; i < host.cardViews.Count; i++)
             {
@@ -283,18 +338,20 @@ public class IndependentShopMode : ShopMode
                 if (host.cardViews[i].isLocked)
                     continue;
 
-                var offer = RollOffer(player.level, 0);
+                var offer = RollOffer(player.level, pid);
                 host.ReplaceCardAt(i, offer.cardId);
                 // 新卡位重新登记槽位索引，锁定状态才可存档
                 host.cardViews[i].shopSlotIndex = i;
             }
         }
-        else
+        else if (aiShops.ContainsKey(pid))
         {
             aiShops[pid] = BuildAiOffers(pid, player);
         }
 
-        GameManager.Instance.PlaySound("Sounds/page");
+        // AI 刷新在后台进行，不播刷新音效
+        if (!player.isAI)
+            GameManager.Instance.PlaySound("Sounds/page");
     }
 
     // 随机一条英雄报价（按玩家等级品质概率 + 该玩家自己的收藏池）
