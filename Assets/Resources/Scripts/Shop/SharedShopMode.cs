@@ -74,7 +74,6 @@ public class SharedShopMode : ShopMode
 
         // 每轮固定从积分最低的玩家开始（TurnOrder 已按 mark 从低到高排序）
         round = 0;
-        shownPlayerPid = -1;
 
         ShowTurnPlayer(GameManager.Instance.GetPlayer(GetTurnPid()));
     }
@@ -163,8 +162,8 @@ public class SharedShopMode : ShopMode
         for (int i = 0; i < refreshCount; i++)
             RefreshCard(unsoldCards[i], payer.pid);
 
-        // AI 刷新在后台进行，不播刷新音效
-        if (!payer.isAI)
+        // AI 刷新默认后台结算不播音效；需要给人类展示 AI 选牌过程时正常播放
+        if (!payer.isAI || CardShopManager.AiPresentationVisible)
             GameManager.Instance.PlaySound("Sounds/page");
     }
 
@@ -184,11 +183,11 @@ public class SharedShopMode : ShopMode
             int currentPlayerId = GetTurnPid();
             var playerInfo = GameManager.Instance.GetPlayer(currentPlayerId);
 
-            // AI 回合：选卡在后台进行，不需要给玩家看节奏，直接结算推进
-            bool backgroundAiTurn = playerInfo != null && playerInfo.isAI;
+            // AI 回合同样要有选牌过程：切到 AI 头像/卡组、逐张购买/刷新，不能后台瞬间结算。
+            // AI 购买的面板刷新、金币音效、飞卡动画随之开启（人类购买本来就会表现）
+            CardShopManager.AiPresentationVisible = playerInfo != null && playerInfo.isAI;
 
-            if (!backgroundAiTurn)
-                yield return new WaitForSeconds(SysRandom.Range(0.3f, 0.5f));
+            yield return new WaitForSeconds(SysRandom.Range(0.3f, 0.5f));
 
             // 如果当前玩家已经pass，则直接进入下一回合
             if (playerPassed[currentPlayerId])
@@ -224,59 +223,26 @@ public class SharedShopMode : ShopMode
                 }
             }
 
-            // 等待（不阻塞主线程）；AI 回合只让出一帧，避免界面被 AI 选卡占住
-            if (backgroundAiTurn)
-                yield return null;
-            else
-                yield return new WaitForSeconds(SysRandom.Range(0.5f, 0.8f));
+            // 等待（不阻塞主线程），让玩家看清这一步 AI 的选牌结果
+            yield return new WaitForSeconds(SysRandom.Range(0.5f, 0.8f));
 
             if (playerInfo.isAI)
                 AfterAct();
         }
+
+        // 商店阶段结束：恢复 AI 后台结算的默认表现
+        CardShopManager.AiPresentationVisible = false;
     }
 
-    // 最近一次显示在选卡面板上的人类玩家（AI 回合界面保持在它上面）
-    private int shownPlayerPid = -1;
-
-    // 切换回合界面：人类回合显示本人；AI 回合一律后台进行，不切换面板与头像高亮
+    // 切换回合界面：人类和 AI 回合都要切换头像高亮与卡组，让玩家看到 AI 的选牌过程
     private void ShowTurnPlayer(PlayerInfo turnPlayer)
     {
         if (turnPlayer == null)
             return;
 
         host.passBtn.gameObject.SetActive(!turnPlayer.isAI);
-
-        if (!turnPlayer.isAI)
-        {
-            shownPlayerPid = turnPlayer.pid;
-            GameManager.Instance.OnPlayerTurn(turnPlayer.pid);
-            host.mySelect.UpdateCards(turnPlayer);
-            return;
-        }
-
-        // AI 回合：清掉头像高亮，面板保持最近的人类玩家；本阶段还没有人类上过场则取当前顺序里第一个人类
-        GameManager.Instance.ClearTurn();
-        if (shownPlayerPid >= 0)
-            return;
-
-        ShowFirstHumanPanel();
-    }
-
-    // 选卡面板回落到当前回合顺序中第一个存活人类（没有人类时保持原样）
-    private void ShowFirstHumanPanel()
-    {
-        if (host.TurnOrder == null)
-            return;
-
-        foreach (var pid in host.TurnOrder)
-        {
-            var p = GameManager.Instance.GetPlayer(pid);
-            if (p == null || p.isAI)
-                continue;
-            shownPlayerPid = p.pid;
-            host.mySelect.UpdateCards(p);
-            return;
-        }
+        GameManager.Instance.OnPlayerTurn(turnPlayer.pid);
+        host.mySelect.UpdateCards(turnPlayer);
     }
 
     // 当前回合序号对应的玩家pid（回合顺序按生命值低到高，仅包含存活玩家）

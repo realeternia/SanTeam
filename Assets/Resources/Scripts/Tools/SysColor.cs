@@ -167,6 +167,7 @@ public static class SysColor
         public static readonly Color BorderSelectedColor = Color.green;
 
         public static readonly Color MatchColor = new Color(0.3f, 0.7f, 0.3f, 1f);
+        public static readonly Color ConfirmGreen = new Color(0f, 0.4627f, 0.0628f, 1f); // 确认按钮-深绿（与存档面板 ButtonLoad 一致）
 
         public static readonly Color DragHighlightColor = Color.green;
         public static readonly Color DragResetColor = Color.white;
@@ -182,6 +183,7 @@ public static class SysColor
         public static readonly Color SaveMark = new Color(0.55f, 0.8f, 1f);  // 存档-积分浅蓝
         public static readonly Color SaveGold = new Color(1f, 0.55f, 0.1f);  // 存档-金钱蓝
         public static readonly Color SaveTime = new Color(0.7f, 0.7f, 0.7f);  // 存档-时间灰
+        public static readonly Color SaveItemSelected = new Color(0.12f, 0.32f, 0.16f, 1f); // 存档项选中-暗绿
         public static readonly Color BtnClickedGray = new Color(0.4f, 0.4f, 0.4f, 1f); // 已点击按钮置灰
     }
 

@@ -56,6 +56,13 @@ public class CardShopManager : MonoBehaviour
     /// <summary>当前商店是否启用卡牌锁定（仅独立买卡模式的人类私有卡位）</summary>
     public bool LockEnabled { get; private set; }
 
+    /// <summary>
+    /// AI 购买是否播放界面表现（选卡面板刷新/金币音效/飞卡动画）。
+    /// 仅当共享商店里还有人类玩家没结束选牌、需要旁观 AI 选牌过程时为 true；
+    /// 人类都结束后 AI 后台结算，不播任何表现，避免多名 AI 连买时表现堆叠。
+    /// </summary>
+    public static bool AiPresentationVisible { get; set; }
+
     private Coroutine shopCoroutine;
 
 
@@ -394,8 +401,8 @@ public class CardShopManager : MonoBehaviour
         {
             if (wasLocked)
                 SetCardLocked(ctr, false);
-            // AI 买卡在后台结算：不刷新人类选卡面板，界面保持在当前人类玩家
-            if (!player.isAI)
+            // AI 买卡默认后台结算，不刷新人类选卡面板；需要给玩家展示 AI 过程时正常刷新
+            if (!player.isAI || AiPresentationVisible)
                 mySelect.UpdateCards(player);
             // 通知模式：共享=触发售出倒计时/相邻刷新；独立=无
             Mode?.OnBought(new ShopOffer
@@ -693,6 +700,9 @@ public class CardShopManager : MonoBehaviour
 
         GameLog.Debug("ShopBegin");
 
+        // 新商店阶段：AI 购买默认后台结算（是否需要展示过程由商店模式按是否有待选牌的人类决定）
+        AiPresentationVisible = false;
+
         // 进入商店前先同步一次头像显隐：生命值≤0 的玩家一律隐藏（防止未打淘汰标记的0血玩家仍显示）
         for (int i = 0; i < GameManager.Instance.players.Length; i++)
             GameManager.Instance.GetPlayer(i).ApplyEliminatedState();
@@ -802,6 +812,8 @@ public class CardShopManager : MonoBehaviour
     private IEnumerator ShopEnd()
     {
         IsShopEnd = true;
+        // 商店阶段结束：恢复 AI 购买的默认后台表现
+        AiPresentationVisible = false;
 
         yield return new WaitForSeconds(0.5f);
         if(shopCoroutine != null)

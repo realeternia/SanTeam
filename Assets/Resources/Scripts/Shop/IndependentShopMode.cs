@@ -237,8 +237,8 @@ public class IndependentShopMode : ShopMode
             // 回合末锁卡：买不起但评分明显领先（或需要升星的品质3/4上阵卡）时锁到下回合，下回合结束自动解锁
             TryLockAiCard(pid, player);
 
-            // AI 私有商店买卡纯后台结算，无需等待表现节奏
-            yield return null;
+            // 逐个 AI 结算之间保留一点节奏，避免 AI 选牌一瞬间全部结算完、商店立刻结束
+            yield return new WaitForSeconds(SysRandom.Range(0.25f, 0.5f));
         }
 
         host.RequestEnd();

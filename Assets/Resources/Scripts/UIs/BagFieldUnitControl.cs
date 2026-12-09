@@ -104,10 +104,26 @@ public class BagFieldUnitControl : MonoBehaviour, IDropHandler, IBeginDragHandle
     }
 
     // 启动 effectForce 呼吸效果（显示↔隐藏循环）
+    // 布阵图在非英雄页签会被整体隐藏，此时不能启动协程
     private void StartBreathing()
     {
+        if (!gameObject.activeInHierarchy)
+            return;
         if (breatheCoroutine == null)
             breatheCoroutine = StartCoroutine(BreathLoop());
+    }
+
+    // 布阵图重新显示时，若阵营特效仍处于点亮状态则恢复呼吸效果
+    private void OnEnable()
+    {
+        if (effectForce != null && effectForce.gameObject.activeSelf)
+            StartBreathing();
+    }
+
+    // 对象隐藏后 Unity 会停止协程，这里同步清空引用，避免重新显示后无法再次启动
+    private void OnDisable()
+    {
+        breatheCoroutine = null;
     }
 
     // 停止呼吸效果并复位透明度为完全显示

@@ -46,6 +46,7 @@ namespace CommonConfig
             {"Imgpath", new FieldMetaInfo("图标", "string", 194)},
             {"Colorstr", new FieldMetaInfo("颜色", "string", 0)},
             {"CanPlay", new FieldMetaInfo("是否可选", "bool", 0)},
+            {"SavePlayerId", new FieldMetaInfo("绑定存档玩家Id（0=普通AI配置；>0=存档玩家，绑定该Id的账号存档）", "int", 60)},
             {"InitGold", new FieldMetaInfo("初始资金", "int", 60)},
             {"InitCards", new FieldMetaInfo("初始卡牌列表", "int[]", 0)},
             {"SameCardRate", new FieldMetaInfo("同卡倍率", "float", 60)},
@@ -93,6 +94,10 @@ namespace CommonConfig
         ///是否可选
         /// </summary>
         public bool CanPlay;
+        /// <summary>
+        ///绑定存档玩家Id（0=普通AI配置；>0=存档玩家，绑定该Id的账号存档）
+        /// </summary>
+        public int SavePlayerId;
         /// <summary>
         ///初始资金
         /// </summary>
@@ -159,7 +164,7 @@ namespace CommonConfig
         public int EliminateQuality2;
 
 
-        public PlayerConfig(int Id, string Name, string Personality, string Imgpath, string Colorstr, bool CanPlay, int InitGold, int[] InitCards, float SameCardRate, int Cardherolimit, string LikeDeck, int[] LikeJob, int[] LikeForce, int[] LikeFriend, float UpgradeSoldierRate, float OwnTooMuchCardRate, float BalanceFactor, int Intelligence, float AccumulatedCostBias, float ExpCheckOff, int EliminateQuality1, int EliminateQuality2)
+        public PlayerConfig(int Id, string Name, string Personality, string Imgpath, string Colorstr, bool CanPlay, int SavePlayerId, int InitGold, int[] InitCards, float SameCardRate, int Cardherolimit, string LikeDeck, int[] LikeJob, int[] LikeForce, int[] LikeFriend, float UpgradeSoldierRate, float OwnTooMuchCardRate, float BalanceFactor, int Intelligence, float AccumulatedCostBias, float ExpCheckOff, int EliminateQuality1, int EliminateQuality2)
         {
             this.Id = Id;
             this.Name = Name;
@@ -167,6 +172,7 @@ namespace CommonConfig
             this.Imgpath = Imgpath;
             this.Colorstr = Colorstr;
             this.CanPlay = CanPlay;
+            this.SavePlayerId = SavePlayerId;
             this.InitGold = InitGold;
             this.InitCards = InitCards;
             this.SameCardRate = SameCardRate;
@@ -203,24 +209,25 @@ namespace CommonConfig
         public static void Load()
         {
             config.Clear();
-            config[1] = new PlayerConfig(1, "旺仔", "元气满满的小吉祥物", "PlayerPic/wang", "#00FF00", false, 0, new int[0], 0f, 0, "无固定卡组偏好（不参加对局）", new int[0], new int[0], new int[0], 0.1f, 0f, 0f, 0, 0f, 0f, 0, 0);
-            config[2] = new PlayerConfig(2, "布布", "爱攒同卡急升星", "PlayerPic/bubu", "#333333", true, 0, new int[0], 1.5f, 3, "同卡升星滚雪球：骑士前排 + 蜀国 + 济世/王佐/善守续航", new int[]{101}, new int[]{1}, new int[]{7,12,28}, 0.1f, 0.7f, 0.4f, 75, 0.95f, .5f, 14, 28);
-            config[3] = new PlayerConfig(3, "翔阳", "热血青年", "PlayerPic/xiangyang", "#FF8000", true, 0, new int[0], 1.5f, 3, "热血冲锋：骑士 + 魏国 + 陷阵/虎狼/背水", new int[]{101}, new int[]{2}, new int[]{9,29,22}, 0.1f, 0.7f, 0.5f, 60, 1.00f, 0.6f, 10, 23);
-            config[4] = new PlayerConfig(4, "屁屁", "侦探机制又果决", "PlayerPic/pp", "#F9BEB0", true, 0, new int[0], 1.5f, 2, "弩手爆发+棋手机制：卫士前排 + 深谋/偷袭", new int[]{202,301,403}, new int[0], new int[]{10,23}, 0.1f, 0.7f, 0.5f, 60, 0.9f, 0.65f, 10, 22);
-            config[5] = new PlayerConfig(5, "八戒", "呆头呆脑四肢发达", "PlayerPic/bajie", "#FFCC99", true, 0, new int[0], 1.5f, 3, "蛮力肉搏：野/董侯势力 + 悍将/铁骑", new int[0], new int[]{10,4}, new int[]{14,26}, 0.1f, 0.7f, 0.6f, 50, 1.1f, .35f, 11, 24);
-            config[6] = new PlayerConfig(6, "艾沙", "勇敢美丽的少女", "PlayerPic/aisha", "#2BD9F9", true, 0, new int[0], 1.5f, 2, "治疗续航：医士 + 魏国 + 仁德/义胆/善守护卫", new int[]{503}, new int[]{2}, new int[]{5,15,28}, 0.1f, 0.7f, 0.8f, 55, 0.85f, 0.5f, 11, 24);
-            config[7] = new PlayerConfig(7, "大雄", "憧憬勇武 爱逞强自大", "PlayerPic/daxiong", "#FF9900", true, 0, new int[0], 1.5f, 2, "纯近战勇武：锤/枪/戟 + 无双/悍将", new int[]{601,602,603}, new int[0], new int[]{1,14}, 0.1f, 0.5f, 0.3f, 15, 0.6f, 0.2f, 14, 28);
-            config[8] = new PlayerConfig(8, "巴爸", "稳重和谐幽默", "PlayerPic/baba", "#FF73FF", true, 0, new int[0], 1.5f, 3, "士兵增益+龟甲防守：卫士/丞相 + 蜀国 + 严明/善守", new int[]{301,402}, new int[]{1}, new int[]{11,28}, 0.3f, 0.85f, 0.6f, 65, 1.05f, .5f, 9, 21);
-            config[9] = new PlayerConfig(9, "巴妈", "重情护友聪明憨厚", "PlayerPic/bama", "#333333", true, 0, new int[0], 1.5f, 3, "光环辅助：鼓手/丞相 + 将相/温良/安民/仁德", new int[]{501,402}, new int[0], new int[]{18,21,32,5}, 0.3f, 0.5f, 0.5f, 45, 0.88f, 0.45f, 12, 25);
-            config[10] = new PlayerConfig(10, "朱迪", "爱凑热闹 横冲直撞", "PlayerPic/zhudi", "#FF6600", true, 0, new int[0], 1.5f, 2, "炮击爆发：炮手 + 蜀国 + 野火/陷阵/背水", new int[]{203}, new int[]{1}, new int[]{2,9,22}, 0.1f, 0.5f, 0.4f, 30, 0.7f, 0.3f, 13, 27);
-            config[11] = new PlayerConfig(11, "光头", "鬼点子多 爱出风头", "PlayerPic/guangtou", "#00CC00", true, 0, new int[0], 1.5f, 2, "枪阵突袭：枪兵 + 吴国 + 骑射/王佐/虎狼", new int[]{602}, new int[]{3}, new int[]{3,12,29}, 0.1f, 0.5f, 0.3f, 18, 0.65f, 0.2f, 14, 28);
-            config[12] = new PlayerConfig(12, "可霏", "温婉重情 乐善好施", "PlayerPic/kefei", "#0099CC", true, 0, new int[0], 1.5f, 2, "乐师辅助：琴手 + 吴国 + 济世/义胆/安民", new int[]{502}, new int[]{3}, new int[]{7,15,32}, 0.1f, 0.45f, 0.5f, 40, 0.75f, 0.4f, 12, 26);
-            config[100] = new PlayerConfig(100, "魔童", "野性难驯小魔头", "PlayerPic/nezha", "#8C0000", false, 0, new int[]{409001}, 1.5f, 3, "战车突击：战车 + 迅捷/悍将/枭雄/陷阵", new int[]{102}, new int[0], new int[]{13,14,31,9}, 0.1f, 0.9f, 0.5f, 50, 0.75f, 0.6f, 11, 24);
-            config[101] = new PlayerConfig(101, "钱多", "多金老练出手阔少爷", "PlayerPic/qian", "#FFFFFF", false, 2, new int[]{409002}, 1.5f, 4, "阔少战车+谋士：战车/丞相 + 望族/文采/王佐/奇才", new int[]{102,402}, new int[0], new int[]{17,24,12,20}, 0.1f, 0.7f, 0.4f, 80, 0.8f, 0.9f, 8, 20);
-            config[102] = new PlayerConfig(102, "黄眉", "法力无边目中无人", "PlayerPic/huangmei", "#5555FF", false, 0, new int[]{409004}, 1.5f, 3, "权谋法术：智士 + 袁氏 + 权奸/善守", new int[]{401}, new int[]{6}, new int[]{16,28}, 0.1f, 0.85f, 0.6f, 90, 1.2f, .85f, 8, 20);
-            config[103] = new PlayerConfig(103, "无量", "法力无边和蔼莽撞", "PlayerPic/wuliang", "#FF3333", false, 0, new int[]{409005}, 1.5f, 3, "法力+莽撞和蔼：智士/盾兵 + 仁德/虎狼", new int[]{401,302}, new int[0], new int[]{5,29}, 0.1f, 0.9f, 0.6f, 85, 1.15f, 0.9f, 8, 20);
-            config[104] = new PlayerConfig(104, "大虎", "聪明军师", "PlayerPic/dahu", "#006633", false, 0, new int[]{409003}, 1.5f, 4, "谋略军团+亲卫：丞相/智士/盾兵 + 深谋/智勇", new int[]{302,401,402}, new int[0], new int[]{10,27}, 0.1f, 0.9f, 0.5f, 90, 0.7f, .75f, 8, 20);
-            config[999] = new PlayerConfig(999, "怪物", "守关无名怪物", "PlayerPic/tower", "#FF0000", false, 0, new int[0], 0f, 0, "无固定卡组偏好（守关怪物）", new int[0], new int[0], new int[0], 0.1f, 0f, 0f, 0, 0f, 0f, 0, 0);
+            config[2] = new PlayerConfig(2, "布布", "爱攒同卡急升星", "PlayerPic/bubu", "#333333", true, 0, 0, new int[0], 1.5f, 3, "同卡升星滚雪球：骑士前排 + 蜀国 + 济世/王佐/善守续航", new int[]{101}, new int[]{1}, new int[]{7,12,28}, 0.1f, 0.7f, 0.4f, 75, 0.95f, .5f, 14, 28);
+            config[3] = new PlayerConfig(3, "翔阳", "热血青年", "PlayerPic/xiangyang", "#FF8000", true, 0, 0, new int[0], 1.5f, 3, "热血冲锋：骑士 + 魏国 + 陷阵/虎狼/背水", new int[]{101}, new int[]{2}, new int[]{9,29,22}, 0.1f, 0.7f, 0.5f, 60, 1.00f, 0.6f, 10, 23);
+            config[4] = new PlayerConfig(4, "屁屁", "侦探机制又果决", "PlayerPic/pp", "#F9BEB0", true, 0, 0, new int[0], 1.5f, 2, "弩手爆发+棋手机制：卫士前排 + 深谋/偷袭", new int[]{202,301,403}, new int[0], new int[]{10,23}, 0.1f, 0.7f, 0.5f, 60, 0.9f, 0.65f, 10, 22);
+            config[5] = new PlayerConfig(5, "八戒", "呆头呆脑四肢发达", "PlayerPic/bajie", "#FFCC99", true, 0, 0, new int[0], 1.5f, 3, "蛮力肉搏：野/董侯势力 + 悍将/铁骑", new int[0], new int[]{10,4}, new int[]{14,26}, 0.1f, 0.7f, 0.6f, 50, 1.1f, .35f, 11, 24);
+            config[6] = new PlayerConfig(6, "艾沙", "勇敢美丽的少女", "PlayerPic/aisha", "#2BD9F9", true, 0, 0, new int[0], 1.5f, 2, "治疗续航：医士 + 魏国 + 仁德/义胆/善守护卫", new int[]{503}, new int[]{2}, new int[]{5,15,28}, 0.1f, 0.7f, 0.8f, 55, 0.85f, 0.5f, 11, 24);
+            config[7] = new PlayerConfig(7, "大雄", "憧憬勇武 爱逞强自大", "PlayerPic/daxiong", "#FF9900", true, 0, 0, new int[0], 1.5f, 2, "纯近战勇武：锤/枪/戟 + 无双/悍将", new int[]{601,602,603}, new int[0], new int[]{1,14}, 0.1f, 0.5f, 0.3f, 15, 0.6f, 0.2f, 14, 28);
+            config[8] = new PlayerConfig(8, "巴爸", "稳重和谐幽默", "PlayerPic/baba", "#FF73FF", true, 0, 0, new int[0], 1.5f, 3, "士兵增益+龟甲防守：卫士/丞相 + 蜀国 + 严明/善守", new int[]{301,402}, new int[]{1}, new int[]{11,28}, 0.3f, 0.85f, 0.6f, 65, 1.05f, .5f, 9, 21);
+            config[9] = new PlayerConfig(9, "巴妈", "重情护友聪明憨厚", "PlayerPic/bama", "#333333", true, 0, 0, new int[0], 1.5f, 3, "光环辅助：鼓手/丞相 + 将相/温良/安民/仁德", new int[]{501,402}, new int[0], new int[]{18,21,32,5}, 0.3f, 0.5f, 0.5f, 45, 0.88f, 0.45f, 12, 25);
+            config[10] = new PlayerConfig(10, "朱迪", "爱凑热闹 横冲直撞", "PlayerPic/zhudi", "#FF6600", true, 0, 0, new int[0], 1.5f, 2, "炮击爆发：炮手 + 蜀国 + 野火/陷阵/背水", new int[]{203}, new int[]{1}, new int[]{2,9,22}, 0.1f, 0.5f, 0.4f, 30, 0.7f, 0.3f, 13, 27);
+            config[11] = new PlayerConfig(11, "光头", "鬼点子多 爱出风头", "PlayerPic/guangtou", "#00CC00", true, 0, 0, new int[0], 1.5f, 2, "枪阵突袭：枪兵 + 吴国 + 骑射/王佐/虎狼", new int[]{602}, new int[]{3}, new int[]{3,12,29}, 0.1f, 0.5f, 0.3f, 18, 0.65f, 0.2f, 14, 28);
+            config[12] = new PlayerConfig(12, "可霏", "温婉重情 乐善好施", "PlayerPic/kefei", "#0099CC", true, 0, 0, new int[0], 1.5f, 2, "乐师辅助：琴手 + 吴国 + 济世/义胆/安民", new int[]{502}, new int[]{3}, new int[]{7,15,32}, 0.1f, 0.45f, 0.5f, 40, 0.75f, 0.4f, 12, 26);
+            config[102] = new PlayerConfig(102, "黄眉", "法力无边目中无人", "PlayerPic/huangmei", "#5555FF", false, 0, 0, new int[]{409004}, 1.5f, 3, "权谋法术：智士 + 袁氏 + 权奸/善守", new int[]{401}, new int[]{6}, new int[]{16,28}, 0.1f, 0.85f, 0.6f, 90, 1.2f, .85f, 8, 20);
+            config[103] = new PlayerConfig(103, "无量", "法力无边和蔼莽撞", "PlayerPic/wuliang", "#FF3333", false, 0, 0, new int[]{409005}, 1.5f, 3, "法力+莽撞和蔼：智士/盾兵 + 仁德/虎狼", new int[]{401,302}, new int[0], new int[]{5,29}, 0.1f, 0.9f, 0.6f, 85, 1.15f, 0.9f, 8, 20);
+            config[104] = new PlayerConfig(104, "大虎", "聪明军师", "PlayerPic/dahu", "#006633", false, 0, 0, new int[]{409003}, 1.5f, 4, "谋略军团+亲卫：丞相/智士/盾兵 + 深谋/智勇", new int[]{302,401,402}, new int[0], new int[]{10,27}, 0.1f, 0.9f, 0.5f, 90, 0.7f, .75f, 8, 20);
+            config[105] = new PlayerConfig(105, "魔童", "野性难驯小魔头", "PlayerPic/nezha", "#8C0000", false, 0, 0, new int[]{409001}, 1.5f, 3, "战车突击：战车 + 迅捷/悍将/枭雄/陷阵", new int[]{102}, new int[0], new int[]{13,14,31,9}, 0.1f, 0.9f, 0.5f, 50, 0.75f, 0.6f, 11, 24);
+            config[106] = new PlayerConfig(106, "钱多", "多金老练出手阔少爷", "PlayerPic/qian", "#FFFFFF", false, 0, 2, new int[]{409002}, 1.5f, 4, "阔少战车+谋士：战车/丞相 + 望族/文采/王佐/奇才", new int[]{102,402}, new int[0], new int[]{17,24,12,20}, 0.1f, 0.7f, 0.4f, 80, 0.8f, 0.9f, 8, 20);
+            config[200] = new PlayerConfig(200, "旺仔", "元气满满的小吉祥物", "PlayerPic/wang", "#00FF00", false, 200, 0, new int[0], 0f, 0, "无固定卡组偏好（不参加对局）", new int[0], new int[0], new int[0], 0.1f, 0f, 0f, 0, 0f, 0f, 0, 0);
+            config[201] = new PlayerConfig(201, "老张", "稳重和谐幽默", "PlayerPic/ba", "#FF73FF", false, 201, 0, new int[0], 1.5f, 3, "士兵增益+龟甲防守：卫士/丞相 + 蜀国 + 严明/善守", new int[]{301,402}, new int[]{1}, new int[]{11,28}, 0.3f, 0.85f, 0.6f, 65, 1.05f, .5f, 9, 21);
+            config[999] = new PlayerConfig(999, "怪物", "守关无名怪物", "PlayerPic/tower", "#FF0000", false, 0, 0, new int[0], 0f, 0, "无固定卡组偏好（守关怪物）", new int[0], new int[0], new int[0], 0.1f, 0f, 0f, 0, 0f, 0f, 0, 0);
 
             RebuildIndex();
 

@@ -11,7 +11,8 @@ description: 《三国卡牌》UI 开发规范：面板/弹窗/全屏界面必�
 
 1. **prefab 必须以资源文件形式生成并落盘**：所有界面（全屏面板、弹窗、Tooltip、列表项）的静态布局都必须存在于 `Assets/Resources/Prefabs/` 下的 `.prefab` 文件里，能在 Project 窗口看到、能双击进 Prefab Mode 编辑。
 2. **禁止运行时用代码拼静态 UI**：不允许在 `Show()/Awake()/Start()` 里用 `new GameObject(...)` + `AddComponent<Image>()/AddComponent<TMP_Text>()/AddComponent<Button>()` 现场搭标题、背景、按钮、文本、固定格子等静态结构。
-3. **运行时只做「加载 + 实例化 + 绑定」**：`Resources.Load<GameObject>(路径)` → `Instantiate` → 取组件 → 填数据/绑事件。
+3. **固定结构必须写进 prefab，运行时只实例化数据项**：面板/页签/标题/按钮/固定容器（如剧本选择面板 `ScenarioPanel` 及其标题、描述、按钮、容器）一律作为 prefab 中的静态节点存在，运行时不得用代码创建；运行时只允许以 prefab 内的 cell/模板节点（`Instantiate` 模板）生成「随数据变化」的列表项（剧本格子、英雄头像等）。
+4. **运行时只做「加载 + 实例化 + 绑定」**：`Resources.Load<GameObject>(路径)` → `Instantiate` → 取组件 → 填数据/绑事件。
 
 > 反例：在 `BuildUi()` 里逐个 `CreateText/CreateButton/CreateImage` 搭一整个面板。
 > 正例：`StudentQuizView` / `StudentTangramView`，静态布局全在 `Prefabs/UIs/*.prefab`，脚本只有 `[SerializeField]` 引用和 `Resources.Load`。
@@ -128,6 +129,7 @@ public static void Generate()
 - [ ] 界面静态布局是否已存在于 `Assets/Resources/Prefabs/UIs/GameXxxPanel.prefab`？
 - [ ] 文件名是否 `Game` 前缀、路径是否 `Prefabs/UIs/`？
 - [ ] 面板脚本是否只用 `[SerializeField]` 接引用，没有任何运行时拼静态 UI 的代码？
+- [ ] 固定面板/页签/标题/按钮/容器是否都已写进 prefab？运行时是否只按模板实例化数据列表项（剧本格子、英雄头像等）而没有用 `new GameObject` 搭固定结构？
 - [ ] `Show()` 是否做了 prefab 加载失败 / 组件缺失 / 控件缺失的 `GameLog.Error`？
 - [ ] 按钮监听是否幂等、关闭是否 `Destroy` 并清 `instance`？
 - [ ] 颜色是否走 `SysColor`、图标是否走 `IconLoader`？

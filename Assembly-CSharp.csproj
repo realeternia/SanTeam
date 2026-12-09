@@ -294,6 +294,8 @@
     <Compile Include="Assets\DOTween\Modules\DOTweenModuleEPOOutline.cs" />
     <Compile Include="Assets\Resources\Scripts\Tools\BGMPlayer.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\LikeHeroPanelControl.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\PlayerSelectCellControl.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\PlayerSelectPanelControl.cs" />
     <Compile Include="Assets\Resources\Scripts\Effect\GlowBeamController.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffDefStack.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\RankPlayerPanelManager.cs" />
@@ -314,7 +316,7 @@
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondAttackAddDamage.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\PanelManager.cs" />
     <Compile Include="Assets\Resources\Scripts\PO\AttrInfo.cs" />
-    <Compile Include="Assets\Resources\Scripts\PO\StudentSaveData.cs" />
+    <Compile Include="Assets\Resources\Scripts\PO\AccountData.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\RankCellInfo.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffDamagedAddRate.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillComBuffAura.cs" />

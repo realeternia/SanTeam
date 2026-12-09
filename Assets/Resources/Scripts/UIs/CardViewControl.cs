@@ -351,8 +351,8 @@ public class CardViewControl : MonoBehaviour, IPointerDownHandler, IPointerUpHan
         SetGrayscaleEffect();
         soldImage.color = playerInfo.lineColor;
 
-        // AI 买卡在后台结算：只更新售出状态，不播飞卡动画（多名 AI 连买时飞卡会堆叠）
-        if (playerInfo == null || !playerInfo.isAI)
+        // AI 买卡默认后台结算不播飞卡动画；需要给人类展示 AI 选牌过程时正常播放
+        if (playerInfo == null || !playerInfo.isAI || CardShopManager.AiPresentationVisible)
             MoveToPlayerInfo(playerInfo);
     }
 

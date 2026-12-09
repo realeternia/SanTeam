@@ -5,15 +5,17 @@ using CommonConfig;
 using UnityEngine;
 
 /// <summary>
-/// 场外系统管理器：全局账号存档（科技点 / 天赋点亮 / 每日答题 / 装备带入）。
-/// 存档独立于单局存档，文件为 persistentDataPath/student_save.json，跨战局永久保留。
+/// 账号维度管理器：每个存档玩家一份独立账号存档（科技点/科技树/每日答题/战绩/分数）。
+/// 存档独立于单局存档，文件为 persistentDataPath/account_save_&lt;playerId&gt;.json，跨战局永久保留。
 /// </summary>
 public static class StudentManager
 {
-    /// <summary>全局账号存档文件名（与单局存档 game_save_N.json 分开）</summary>
-    private const string SaveFileName = "student_save.json";
-    /// <summary>旧存档名（Meta 时期），首次读取时自动迁移到新文件名</summary>
-    private const string LegacySaveFileName = "meta_save.json";
+    /// <summary>账号存档文件名前缀（按玩家区分，完整为 account_save_&lt;playerId&gt;.json）</summary>
+    private const string SaveFilePrefix = "account_save_";
+    /// <summary>旧全局存档名（仅用于迁移到旺仔账号）</summary>
+    private const string LegacySaveFileName = "student_save.json";
+    /// <summary>旧存档名（Meta 时期，仅用于迁移到旺仔账号）</summary>
+    private const string LegacyMetaSaveFileName = "meta_save.json";
     /// <summary>圆形属性天赋</summary>
     private const int ShapeCircle = 1;
     /// <summary>方形装备天赋</summary>
@@ -35,17 +37,35 @@ public static class StudentManager
     /// <summary>最近战绩最多保留条数</summary>
     private const int RecentRunLimit = 5;
 
-    private static StudentSaveData data;
-    private static bool loaded;
-
-    private static string SavePath
+    /// <summary>当前账号对应的存档玩家 Id（默认旺仔 200）</summary>
+    private static int currentPlayerId = PlayerBook.GetWang();
+    /// <summary>当前账号玩家 Id（只读）</summary>
+    public static int CurrentPlayerId
     {
-        get { return Application.persistentDataPath + "/" + SaveFileName; }
+        get { return currentPlayerId; }
     }
 
+    /// <summary>当前账号数据</summary>
+    private static AccountData data;
+    /// <summary>已加载的账号缓存（playerId → 账号）</summary>
+    private static readonly Dictionary<int, AccountData> accountCache = new Dictionary<int, AccountData>();
+
+    /// <summary>指定玩家账号存档路径</summary>
+    private static string GetSavePath(int playerId)
+    {
+        return Application.persistentDataPath + "/" + SaveFilePrefix + playerId + ".json";
+    }
+
+    /// <summary>旧全局存档路径（迁移用）</summary>
     private static string LegacySavePath
     {
         get { return Application.persistentDataPath + "/" + LegacySaveFileName; }
+    }
+
+    /// <summary>旧 Meta 存档路径（迁移用）</summary>
+    private static string LegacyMetaSavePath
+    {
+        get { return Application.persistentDataPath + "/" + LegacyMetaSaveFileName; }
     }
 
     /// <summary>当前可用科技点</summary>
@@ -186,7 +206,7 @@ public static class StudentManager
     }
 
     /// <summary>
-    /// 把已点亮的圆形属性天赋按百分比叠加到指定英雄的最终属性上（仅人类玩家生效）。
+    /// 把已点亮的圆形属性天赋按百分比叠加到指定英雄的最终属性上（仅存档玩家席位生效）。
     /// 天赋 Value 统一为百分比点数（5=+5%）；由 HeroSelectionTool.GetCardAttr 统一调用，
     /// 战斗、卡片商店与 Bag/排行榜 Tooltip 因此自动一致。
     /// </summary>
@@ -194,14 +214,17 @@ public static class StudentManager
     {
         if (player == null || attr == null)
             return;
-        // 场外只作用于人类玩家，AI 不享受
-        if (player.pid != 0 || player.isAI)
+        // 场外加成按席位绑定的存档玩家账号结算，AI 不享受
+        if (player.isAI)
+            return;
+        int accountId = player.playerConfig != null ? player.playerConfig.SavePlayerId : 0;
+        if (accountId <= 0)
             return;
         if (!HeroConfig.HasConfig(heroId))
             return;
 
         var heroCfg = HeroConfig.GetConfig(heroId);
-        EnsureLoaded();
+        AccountData account = GetAccount(accountId);
 
         TalentPercents pct = default(TalentPercents);
         var applied = new HashSet<string>();
@@ -209,7 +232,7 @@ public static class StudentManager
         {
             if (cfg == null || cfg.Shape != ShapeCircle)
                 continue;
-            if (!IsUnlocked(cfg.Id))
+            if (!IsUnlockedInAccount(account, cfg.Id))
                 continue;
             // 士兵天赋不作用于英雄；全体与指定职业天赋才叠加到英雄属性
             if (cfg.TargetType == TargetSoldier)
@@ -249,7 +272,7 @@ public static class StudentManager
     }
 
     /// <summary>
-    /// 取已点亮“士兵”天赋的百分比加点（仅人类玩家；AI/空玩家返回全 0）。
+    /// 取已点亮“士兵”天赋的百分比加点（仅存档玩家席位生效；AI/空玩家返回全 0）。
     /// 战斗加成与界面展示共用这一套统计，保证显示值与实战值一致。
     /// </summary>
     public static TalentPercents GetSoldierTalentPercents(PlayerInfo player)
@@ -257,11 +280,14 @@ public static class StudentManager
         TalentPercents pct = default(TalentPercents);
         if (player == null)
             return pct;
-        // 场外只作用于人类玩家，AI 不享受
-        if (player.pid != 0 || player.isAI)
+        // 场外加成按席位绑定的存档玩家账号结算，AI 不享受
+        if (player.isAI)
+            return pct;
+        int accountId = player.playerConfig != null ? player.playerConfig.SavePlayerId : 0;
+        if (accountId <= 0)
             return pct;
 
-        EnsureLoaded();
+        AccountData account = GetAccount(accountId);
         var applied = new HashSet<string>();
         foreach (var cfg in StudentTalentConfig.ConfigList)
         {
@@ -269,7 +295,7 @@ public static class StudentManager
                 continue;
             if (cfg.TargetType != TargetSoldier)
                 continue;
-            if (!IsUnlocked(cfg.Id))
+            if (!IsUnlockedInAccount(account, cfg.Id))
                 continue;
             // 士兵每种属性只计算一次
             if (!applied.Add(TalentKey(cfg)))
@@ -319,19 +345,22 @@ public static class StudentManager
     public static HashSet<string> GetHeroTalentAttrs(PlayerInfo player, int heroId)
     {
         var attrs = new HashSet<string>();
-        if (player == null || player.pid != 0 || player.isAI)
+        if (player == null || player.isAI)
+            return attrs;
+        int accountId = player.playerConfig != null ? player.playerConfig.SavePlayerId : 0;
+        if (accountId <= 0)
             return attrs;
         if (!HeroConfig.HasConfig(heroId))
             return attrs;
 
         var heroCfg = HeroConfig.GetConfig(heroId);
-        EnsureLoaded();
+        AccountData account = GetAccount(accountId);
 
         foreach (var cfg in StudentTalentConfig.ConfigList)
         {
             if (cfg == null || cfg.Shape != ShapeCircle)
                 continue;
-            if (!IsUnlocked(cfg.Id))
+            if (!IsUnlockedInAccount(account, cfg.Id))
                 continue;
             if (cfg.TargetType == TargetSoldier)
                 continue;
@@ -351,6 +380,14 @@ public static class StudentManager
     {
         string target = cfg.TargetType == TargetJob ? cfg.TargetValue : "*";
         return target + "|" + cfg.EffectAttr;
+    }
+
+    /// <summary>指定账号是否已学会该天赋（中心起点节点恒为已学会）</summary>
+    private static bool IsUnlockedInAccount(AccountData account, int talentId)
+    {
+        if (talentId == RootTalentId)
+            return true;
+        return account != null && account.HasTalent(talentId);
     }
 
     /// <summary>数值按百分比放大：pct 为百分比点数（5=+5%），四舍五入取整。</summary>
@@ -516,25 +553,35 @@ public static class StudentManager
         return true;
     }
 
-    /// <summary>对局结算按名次发放额外科技点（数值来自 EndRewardConfig，按“第一名…第六名/其他”查表）</summary>
+    /// <summary>对局结算按名次给当前账号发放额外科技点（走指定账号重载）</summary>
     public static int AwardRunPoints(int rank)
     {
-        EnsureLoaded();
+        return AwardRunPoints(currentPlayerId, rank);
+    }
+
+    /// <summary>对局结算按名次给指定玩家账号发放额外科技点（数值来自 EndRewardConfig）</summary>
+    public static int AwardRunPoints(int playerId, int rank)
+    {
+        AccountData account = GetAccount(playerId);
         string rankName = GetRankRewardName(rank);
-        int points = 0;
+        int points = ComputeRankPoints(rank);
+        account.TechPoints += points;
+        account.TotalTechPointsEarned += points;
+        SaveAccount(playerId);
+        GameLog.Debug(string.Format("账号结算(玩家{0})：第{1}名（{2}），发放额外科技点{3}，当前{4}", playerId, rank, rankName, points, account.TechPoints));
+        return points;
+    }
+
+    /// <summary>按名次查结束奖励表得到科技点（第1~6名/其他）</summary>
+    private static int ComputeRankPoints(int rank)
+    {
+        string rankName = GetRankRewardName(rank);
         foreach (var reward in EndRewardConfig.ConfigList)
         {
             if (reward != null && reward.Name == rankName)
-            {
-                points = reward.TechPoints;
-                break;
-            }
+                return reward.TechPoints;
         }
-        data.TechPoints += points;
-        data.TotalTechPointsEarned += points;
-        Save();
-        GameLog.Debug(string.Format("场外结算：第{0}名（{1}），发放额外科技点{2}，当前{3}", rank, rankName, points, data.TechPoints));
-        return points;
+        return 0;
     }
 
     /// <summary>名次对应的结束奖励表名称（第7名及以后统一为“其他”）</summary>
@@ -552,30 +599,86 @@ public static class StudentManager
         }
     }
 
-    /// <summary>人类玩家每获胜一场获得科技点</summary>
+    /// <summary>当前账号每获胜一场获得科技点（走指定账号重载）</summary>
     public static int AwardWinPoint()
     {
-        EnsureLoaded();
-        data.TechPoints += WinTechPoints;
-        data.TotalTechPointsEarned += WinTechPoints;
-        Save();
+        return AwardWinPoint(currentPlayerId);
+    }
+
+    /// <summary>指定玩家账号每获胜一场获得科技点，并累计 PvP 胜利场次</summary>
+    public static int AwardWinPoint(int playerId)
+    {
+        AccountData account = GetAccount(playerId);
+        account.TechPoints += WinTechPoints;
+        account.TotalTechPointsEarned += WinTechPoints;
+        account.PvpWinCount++;
+        SaveAccount(playerId);
+        GameLog.Debug(string.Format("账号结算(玩家{0})：获胜奖励科技点{1}，累计胜利{2}场", playerId, WinTechPoints, account.PvpWinCount));
         return WinTechPoints;
     }
 
-    /// <summary>记录一局结算战绩（供场外首页展示）</summary>
+    /// <summary>指定玩家账号累计一场 PvP 失败</summary>
+    public static void AwardPvpLose(int playerId)
+    {
+        AccountData account = GetAccount(playerId);
+        account.PvpLoseCount++;
+        SaveAccount(playerId);
+        GameLog.Debug(string.Format("账号结算(玩家{0})：PvP失败，累计失败{1}场", playerId, account.PvpLoseCount));
+    }
+
+    /// <summary>记录指定玩家账号最近一局的分数（战力分数 / 综合分数 / 金币）</summary>
+    public static void RecordPvpScore(int playerId, int fightMark, int mark, int gold)
+    {
+        AccountData account = GetAccount(playerId);
+        account.LastFightMark = fightMark;
+        account.LastMark = mark;
+        account.LastGold = gold;
+        SaveAccount(playerId);
+        GameLog.Debug(string.Format("账号结算(玩家{0})：记录分数 战力{1} 综合{2} 金币{3}", playerId, fightMark, mark, gold));
+    }
+
+    /// <summary>当前账号的 PvP 累计胜利场次</summary>
+    public static int GetPvpWinCount(int playerId)
+    {
+        return GetAccount(playerId).PvpWinCount;
+    }
+
+    /// <summary>当前账号的 PvP 累计失败场次</summary>
+    public static int GetPvpLoseCount(int playerId)
+    {
+        return GetAccount(playerId).PvpLoseCount;
+    }
+
+    /// <summary>读取指定玩家账号最近一局的分数，返回综合分数（mark）</summary>
+    public static int GetLastScore(int playerId, out int fightMark, out int mark, out int gold)
+    {
+        AccountData account = GetAccount(playerId);
+        fightMark = account.LastFightMark;
+        mark = account.LastMark;
+        gold = account.LastGold;
+        return mark;
+    }
+
+    /// <summary>记录当前账号一局结算战绩（走指定账号重载）</summary>
     public static void RecordRunResult(int rank)
     {
-        EnsureLoaded();
-        if (data.RecentRuns == null)
-            data.RecentRuns = new List<StudentRunRecord>();
-        data.RecentRuns.Insert(0, new StudentRunRecord
+        RecordRunResult(currentPlayerId, rank);
+    }
+
+    /// <summary>记录指定玩家账号一局结算战绩（供场外首页展示，最多 RecentRunLimit 条）</summary>
+    public static void RecordRunResult(int playerId, int rank)
+    {
+        AccountData account = GetAccount(playerId);
+        if (account.RecentRuns == null)
+            account.RecentRuns = new List<StudentRunRecord>();
+        account.RecentRuns.Insert(0, new StudentRunRecord
         {
             Rank = rank,
             Date = DateTime.Now.ToString("MM-dd HH:mm")
         });
-        while (data.RecentRuns.Count > RecentRunLimit)
-            data.RecentRuns.RemoveAt(data.RecentRuns.Count - 1);
-        Save();
+        while (account.RecentRuns.Count > RecentRunLimit)
+            account.RecentRuns.RemoveAt(account.RecentRuns.Count - 1);
+        SaveAccount(playerId);
     }
 
     /// <summary>最近战绩（最新在前）</summary>
@@ -683,78 +786,133 @@ public static class StudentManager
         return DateTime.Now.ToString("yyyyMMdd");
     }
 
-    // 首次访问时懒加载全局存档；文件不存在/损坏时回退为空存档
+    // 首次访问时懒加载当前账号；账号文件不存在/损坏时回退为空账号
     private static void EnsureLoaded()
     {
-        if (loaded)
-            return;
-        loaded = true;
-        data = null;
-        bool migrated = false;
+        data = GetAccount(currentPlayerId);
+    }
 
+    /// <summary>取指定玩家账号（缓存优先；不存在则读取/新建，首次时把旧全局存档迁移到旺仔账号）</summary>
+    private static AccountData GetAccount(int playerId)
+    {
+        AccountData account;
+        if (accountCache.TryGetValue(playerId, out account))
+            return account;
+
+        account = null;
+        bool migrated = false;
+        string path = GetSavePath(playerId);
         try
         {
-            string readPath = SavePath;
-            if (!File.Exists(readPath) && File.Exists(LegacySavePath))
+            if (File.Exists(path))
             {
-                readPath = LegacySavePath;
-                migrated = true;
-            }
-            if (File.Exists(readPath))
-            {
-                string json = File.ReadAllText(readPath);
+                string json = File.ReadAllText(path);
                 if (!string.IsNullOrEmpty(json))
-                    data = JsonUtility.FromJson<StudentSaveData>(json);
+                    account = JsonUtility.FromJson<AccountData>(json);
             }
 
-            // 新档存在但损坏/为空时，回退旧档，避免丢数据
-            if (data == null && readPath != LegacySavePath && File.Exists(LegacySavePath))
+            // 旺仔（200）账号不存在或旧文件损坏时，尝试迁移旧全局存档
+            if (account == null && playerId == PlayerBook.GetWang())
             {
-                string legacyJson = File.ReadAllText(LegacySavePath);
-                if (!string.IsNullOrEmpty(legacyJson))
+                string legacyPath = null;
+                if (File.Exists(LegacySavePath))
+                    legacyPath = LegacySavePath;
+                else if (File.Exists(LegacyMetaSavePath))
+                    legacyPath = LegacyMetaSavePath;
+
+                if (legacyPath != null)
                 {
-                    data = JsonUtility.FromJson<StudentSaveData>(legacyJson);
-                    migrated = data != null;
+                    string legacyJson = File.ReadAllText(legacyPath);
+                    if (!string.IsNullOrEmpty(legacyJson))
+                        account = JsonUtility.FromJson<AccountData>(legacyJson);
+                    if (account != null)
+                    {
+                        migrated = true;
+                        GameLog.Info(string.Format("账号存档已从{0}迁移到玩家{1}账号", Path.GetFileName(legacyPath), playerId));
+                    }
                 }
             }
         }
         catch (Exception e)
         {
-            GameLog.Error("场外存档读取失败: " + e.Message);
+            GameLog.Error("账号存档读取失败(玩家" + playerId + "): " + e.Message);
         }
 
-        if (data == null)
-            data = new StudentSaveData();
-        if (data.Talents == null)
-            data.Talents = new List<int>();
-        if (data.RecentRuns == null)
-            data.RecentRuns = new List<StudentRunRecord>();
-        if (data.LastQuizDate == null)
-            data.LastQuizDate = "";
-        if (data.TangramCleared == null)
-            data.TangramCleared = new List<int>();
-        if (data.HuarongCleared == null)
-            data.HuarongCleared = new List<int>();
+        if (account == null)
+            account = new AccountData();
+        account.PlayerId = playerId;
+        NormalizeAccount(account);
 
+        accountCache[playerId] = account;
         if (migrated)
-        {
-            GameLog.Info("场外存档已从 meta_save.json 迁移到 student_save.json");
-            Save();
-        }
+            SaveAccount(playerId);
+        return account;
     }
 
-    /// <summary>写入全局存档</summary>
+    /// <summary>所有 List 字段判空初始化</summary>
+    private static void NormalizeAccount(AccountData account)
+    {
+        if (account.Talents == null)
+            account.Talents = new List<int>();
+        if (account.RecentRuns == null)
+            account.RecentRuns = new List<StudentRunRecord>();
+        if (account.LastQuizDate == null)
+            account.LastQuizDate = "";
+        if (account.TangramCleared == null)
+            account.TangramCleared = new List<int>();
+        if (account.HuarongCleared == null)
+            account.HuarongCleared = new List<int>();
+    }
+
+    /// <summary>切换当前账号：先把当前账号写盘，再加载目标玩家账号；目标玩家无存档时立即新建落盘</summary>
+    public static void SwitchPlayer(int playerId)
+    {
+        if (playerId == currentPlayerId)
+        {
+            EnsureLoaded();
+            EnsureAccountFile(playerId);
+            return;
+        }
+        Save();
+        int oldPlayerId = currentPlayerId;
+        currentPlayerId = playerId;
+        data = GetAccount(playerId);
+        EnsureAccountFile(playerId);
+        GameLog.Info(string.Format("账号切换：玩家{0} → 玩家{1}", oldPlayerId, playerId));
+    }
+
+    /// <summary>账号存档文件不存在时立即写入，保证切到新玩家时立刻生成其存档</summary>
+    private static void EnsureAccountFile(int playerId)
+    {
+        if (File.Exists(GetSavePath(playerId)))
+            return;
+        SaveAccount(playerId);
+    }
+
+    /// <summary>写入当前账号存档</summary>
     public static void Save()
     {
         EnsureLoaded();
+        SaveAccount(currentPlayerId);
+    }
+
+    /// <summary>写入指定玩家账号存档（仅写已缓存账号）</summary>
+    public static void SaveAccount(int playerId)
+    {
+        AccountData account;
+        if (!accountCache.TryGetValue(playerId, out account))
+        {
+            GameLog.Warn("账号存档写入失败：玩家" + playerId + "账号尚未加载");
+            return;
+        }
         try
         {
-            string json = JsonUtility.ToJson(data, true);
-            File.WriteAllText(SavePath, json);
+            string json = JsonUtility.ToJson(account, true);
+            File.WriteAllText(GetSavePath(playerId), json);
         }
         catch (Exception e)
         {
-            GameLog.Error("场外存档写入失败: " + e.Message);
+            GameLog.Error("账号存档写入失败(玩家" + playerId + "): " + e.Message);
         }
     }
 }

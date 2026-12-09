@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.UI;
@@ -46,16 +47,28 @@ public class GameResultPanelManager : MonoBehaviour
             return;
         GameManager.Instance.studentRunRewardGranted = true;
 
-        int aliveOthers = 0;
+        // 场外科技点/战绩按席位归属的存档玩家账号发放（同一账号本局只发一次）
+        var rewardedAccounts = new HashSet<int>();
         foreach (var player in GameManager.Instance.players)
         {
-            if (player != null && player.pid != 0 && !player.isEliminated)
-                aliveOthers++;
+            if (player == null || player.playerConfig == null || player.playerConfig.SavePlayerId <= 0)
+                continue;
+
+            int accountId = player.playerConfig.SavePlayerId;
+            if (!rewardedAccounts.Add(accountId))
+                continue;
+
+            int aliveOthers = 0;
+            foreach (var other in GameManager.Instance.players)
+            {
+                if (other != null && other != player && !other.isEliminated)
+                    aliveOthers++;
+            }
+            int rank = aliveOthers + 1;
+            int points = StudentManager.AwardRunPoints(accountId, rank);
+            StudentManager.RecordRunResult(accountId, rank);
+            GameLog.Info($"场外结算：账号{accountId} 本局第{rank}名，获得科技点{points}");
         }
-        int rank = aliveOthers + 1;
-        int points = StudentManager.AwardRunPoints(rank);
-        StudentManager.RecordRunResult(rank);
-        GameLog.Info($"场外结算：本局第{rank}名，获得科技点{points}");
     }
 
     public void OnHide()

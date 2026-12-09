@@ -7,12 +7,15 @@ using CommonConfig;
 
 public class LoadGameItem : MonoBehaviour
 {
-    public Image bgImg;
-    public TMP_Text infoText;
-    public Button deleteBtn;
+    [SerializeField] private Image bgImg;
+    [SerializeField] private TMP_Text infoText;
+    [SerializeField] private Button deleteBtn;
 
-    // 上阵英雄头像容器（预制体未绑定时运行时创建）
-    public RectTransform heroParent;
+    // 上阵英雄头像容器（预制体已内置，英雄头像由数据动态生成）
+    [SerializeField] private RectTransform heroParent;
+
+    // 存档归属玩家头像（预制体已内置，Setup 时只替换 sprite）
+    [SerializeField] private Image ownerAvatar;
 
     private const float HeroIconSize = 60f; // 英雄头像尺寸
     private const float HeroIconGap = 4f;   // 头像间距
@@ -44,13 +47,16 @@ public class LoadGameItem : MonoBehaviour
 
         if (infoText != null)
         {
+            string ownerName = string.IsNullOrEmpty(summary.ownerName) ? "旺仔" : summary.ownerName;
             string yearStr = GetYearText(summary.year, summary.scenarioId);
             string scenarioStr = SysColor.ColorText(GetScenarioText(summary.scenarioId), GetScenarioColor(summary.scenarioId));
             string markStr = SysColor.ColorText(summary.mark.ToString(), SysColor.UI.SaveMark);
             string goldStr = SysColor.ColorText(summary.gold.ToString(), SysColor.UI.SaveGold);
             string timeStr = SysColor.ColorText(GetTimeAgo(summary.saveTime), SysColor.UI.SaveTime);
-            infoText.text = scenarioStr + "  " + yearStr + "  生命:" + markStr + "  " + timeStr;
+            infoText.text = "[" + ownerName + "] " + scenarioStr + "  " + yearStr + "  生命:" + markStr + "  " + timeStr;
         }
+
+        BuildOwnerAvatar(summary);
 
         if (selfBtn != null)
         {
@@ -74,7 +80,6 @@ public class LoadGameItem : MonoBehaviour
             });
         }
 
-        LayoutChildren();
         BuildHeroImages(summary.lineHeroes);
         SetSelected(false);
         SetDeletePending(false);
@@ -84,7 +89,7 @@ public class LoadGameItem : MonoBehaviour
     public void SetSelected(bool selected)
     {
         if (bgImg != null)
-            bgImg.color = selected ? SysColor.Theme.CellSelected : SysColor.Theme.CellNormalDark;
+            bgImg.color = selected ? SysColor.UI.SaveItemSelected : SysColor.Theme.CellNormalDark;
     }
 
     // 删除待确认状态：点击删除后本项删除按钮置灰且不可再点
@@ -156,27 +161,31 @@ public class LoadGameItem : MonoBehaviour
         return (int)span.TotalDays + "天前";
     }
 
-    // 统一由代码排版（预制体布局为占位）
-    private void LayoutChildren()
+    // 归属玩家头像：预制体已内置 Image，仅按当前存档替换 sprite
+    private void BuildOwnerAvatar(GameManager.SaveSummary summary)
     {
-        if (infoText != null)
+        if (ownerAvatar == null)
         {
-            var rt = infoText.rectTransform;
-            rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
-            rt.pivot = new Vector2(0, 1);
-            rt.anchoredPosition = new Vector2(10, -8);
-            rt.sizeDelta = new Vector2(470, 34);
-            infoText.fontSize = 28;
-            infoText.alignment = TextAlignmentOptions.MidlineLeft;
+            GameLog.Error("LoadGameItem 预制体缺少 ownerAvatar 引用");
+            return;
         }
 
-        if (deleteBtn != null)
+        if (string.IsNullOrEmpty(summary.ownerImgPath))
         {
-            var rt = deleteBtn.GetComponent<RectTransform>();
-            rt.anchorMin = rt.anchorMax = new Vector2(1, 1);
-            rt.pivot = new Vector2(1, 1);
-            rt.anchoredPosition = new Vector2(-10, -8);
-            rt.sizeDelta = new Vector2(100, 40);
+            ownerAvatar.gameObject.SetActive(false);
+            return;
+        }
+
+        Sprite sprite = Resources.Load<Sprite>("Textures/" + summary.ownerImgPath);
+        if (sprite != null)
+        {
+            ownerAvatar.sprite = sprite;
+            ownerAvatar.gameObject.SetActive(true);
+        }
+        else
+        {
+            GameLog.Warn("LoadGameItem 存档归属玩家头像加载失败: Textures/" + summary.ownerImgPath);
+            ownerAvatar.gameObject.SetActive(false);
         }
     }
 
@@ -184,7 +193,10 @@ public class LoadGameItem : MonoBehaviour
     private void BuildHeroImages(List<int> heroIds)
     {
         if (heroParent == null)
-            heroParent = CreateHeroContainer();
+        {
+            GameLog.Error("LoadGameItem 预制体缺少 heroParent 引用");
+            return;
+        }
 
         for (int i = heroParent.childCount - 1; i >= 0; i--)
             Destroy(heroParent.GetChild(i).gameObject);
@@ -214,18 +226,5 @@ public class LoadGameItem : MonoBehaviour
             img.sprite = Resources.Load<Sprite>("Textures/Skins/" + HeroConfig.GetConfig(heroId).Icon);
             img.raycastTarget = false;
         }
-    }
-
-    private RectTransform CreateHeroContainer()
-    {
-        var go = new GameObject("HeroContainer", typeof(RectTransform));
-        go.transform.SetParent(transform, false);
-
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = new Vector2(0, 1);
-        rt.pivot = new Vector2(0, 1);
-        rt.anchoredPosition = new Vector2(12, -50);
-        rt.sizeDelta = new Vector2(560, HeroIconSize);
-        return rt;
     }
 }

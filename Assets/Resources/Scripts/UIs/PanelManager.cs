@@ -22,6 +22,7 @@ public class PanelManager : MonoBehaviour
     private GameObject sideBar;
     private GameObject gameResultPanel;
     private GameObject studentTalentPanel;
+    private GameObject playerSelectPanel;
 
     public GameObject tipNode;
 
@@ -229,6 +230,41 @@ public class PanelManager : MonoBehaviour
     {
         GameMiniGamePanel.Close();
         GameMiniGamePanel.Show(transform, onClosed);
+    }
+
+    // 玩家选择面板：从候选玩家中单选一位，确定/取消通过回调通知调用方
+    public void ShowPlayerSelect(List<int> candidatePlayerIds, int defaultSelectedId, System.Action<int> onConfirm, System.Action onCancel)
+    {
+        GameManager.Instance.PlaySound("Sounds/click");
+        if (playerSelectPanel == null)
+            playerSelectPanel = LoadPanel("GamePlayerSelectPanel");
+        if (playerSelectPanel == null)
+        {
+            GameLog.Error("PanelManager 玩家选择面板加载失败: Prefabs/UIs/GamePlayerSelectPanel");
+            return;
+        }
+
+        playerSelectPanel.SetActive(true);
+        playerSelectPanel.transform.SetAsLastSibling();
+
+        var control = playerSelectPanel.GetComponent<PlayerSelectPanelControl>();
+        if (control == null)
+        {
+            GameLog.Error("PanelManager 玩家选择面板上缺少 PlayerSelectPanelControl 组件");
+            return;
+        }
+        control.Initialize(candidatePlayerIds, defaultSelectedId, onConfirm, onCancel);
+
+        ChangePanelCount(playerSelectPanel, true);
+    }
+
+    public void HidePlayerSelect()
+    {
+        if (playerSelectPanel == null)
+            return;
+        playerSelectPanel.SetActive(false);
+
+        ChangePanelCount(playerSelectPanel, false);
     }
 
     public void ShowRank()

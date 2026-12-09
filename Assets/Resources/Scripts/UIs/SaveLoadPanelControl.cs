@@ -34,20 +34,26 @@ public class SaveLoadPanelControl : MonoBehaviour
     private string loadGameBtnOriginText;
     private string newGameBtnOriginText;
 
-    // 剧本选择面板（新游戏时展示，运行时创建）：3 个剧本图按钮 + 描述 + 高品质武将头像 + 确定按钮
+    // 剧本选择面板（新游戏时展示，节点来自预制体）：剧本格子 + 描述 + 高品质武将头像 + 确定按钮
     private GameObject scenarioPanel;
     private readonly List<int> scenarioIds = new List<int>();
     private readonly List<RawImage> scenarioImages = new List<RawImage>();
     private int selectedScenarioId = -1;
     private TMP_Text scenarioDesText;
     private RectTransform scenarioAvatarRoot;
+    private RectTransform scenarioRow;
+    private RawImage scenarioCellTemplate;
+    private Button scenarioConfirmBtn;
+
+    // 剧本面板右下角的「选择」存档玩家按钮及其头像/名字
+    private Button playerSelectBtn;
+    private Image playerSelectAvatar;
+    private TMP_Text playerSelectName;
+    private int selectedPlayerId = PlayerBook.GetWang(); // 当前新游戏选择的存档玩家（默认旺仔200）
 
     private const float ScenarioImageWidth = 432f;  // 剧本图宽（720:320 = 72:32 等比）
     private const float ScenarioImageHeight = 192f; // 剧本图高（432:192 = 72:32）
     private const float ScenarioImageGap = 48f;     // 剧本按钮横向间距
-    private const float ScenarioRowY = 120f;        // 剧本按钮行相对面板中心Y偏移
-    private const float ScenarioDesY = -60f;        // 剧本历史描述相对面板中心Y偏移
-    private const float ScenarioAvatarY = -150f;    // 高品质武将头像行相对面板中心Y偏移
     private const float ScenarioAvatarSize = 96f;   // 武将头像尺寸
     private const float ScenarioAvatarGap = 10f;    // 武将头像横向间距
     private const int ScenarioAvatarCount = 10;     // 预览的高品质武将数量
@@ -63,6 +69,37 @@ public class SaveLoadPanelControl : MonoBehaviour
 
         if (startPanel == null || startText == null || loadGamePanel == null || loadGameBtn == null || newGameBtn == null)
             GameLog.Error("SaveLoadPanelControl 子节点绑定失败，请检查 SaveLoadPanel 预制体结构");
+
+        // 剧本选择面板为预制体中的静态节点（由 Editor 构建器写入）
+        var scenarioRt = FindByPath<RectTransform>("ScenarioPanel");
+        scenarioPanel = scenarioRt != null ? scenarioRt.gameObject : null;
+        scenarioDesText = FindByPath<TMP_Text>("ScenarioPanel/ScenarioDes");
+        scenarioAvatarRoot = FindByPath<RectTransform>("ScenarioPanel/ScenarioAvatars");
+        scenarioRow = FindByPath<RectTransform>("ScenarioPanel/ScenarioRow");
+        scenarioCellTemplate = FindByPath<RawImage>("ScenarioPanel/ScenarioCellTemplate");
+        scenarioConfirmBtn = FindByPath<Button>("ScenarioPanel/ScenarioConfirm");
+        playerSelectBtn = FindByPath<Button>("ScenarioPanel/ScenarioPlayerSelect");
+        playerSelectAvatar = FindByPath<Image>("ScenarioPanel/ScenarioPlayerSelect/Avatar");
+        playerSelectName = FindByPath<TMP_Text>("ScenarioPanel/ScenarioPlayerSelect/Name");
+    }
+
+    // 按固定路径查找节点组件，缺失时记录错误并返回 null
+    private T FindByPath<T>(string path) where T : Component
+    {
+        var node = transform.Find(path);
+        if (node == null)
+        {
+            GameLog.Error("SaveLoadPanelControl 未找到节点: " + path);
+            return null;
+        }
+
+        var component = node.GetComponent<T>();
+        if (component == null)
+        {
+            GameLog.Error("SaveLoadPanelControl 节点缺少组件 " + typeof(T).Name + ": " + path);
+            return null;
+        }
+        return component;
     }
 
     // Start is called before the first frame update
@@ -83,6 +120,24 @@ public class SaveLoadPanelControl : MonoBehaviour
             OnNewGameClick();
         });
         loadGameBtn.gameObject.SetActive(false);
+
+        // 剧本面板的确定/选择玩家按钮（各绑定一次）
+        if (scenarioConfirmBtn != null)
+        {
+            scenarioConfirmBtn.onClick.AddListener(() =>
+            {
+                GameManager.Instance.PlaySound("Sounds/click");
+                OnScenarioConfirm();
+            });
+        }
+        if (playerSelectBtn != null)
+        {
+            playerSelectBtn.onClick.AddListener(() =>
+            {
+                GameManager.Instance.PlaySound("Sounds/click");
+                PanelManager.Instance.ShowPlayerSelect(PlayerBook.GetSavePlayerIds(), selectedPlayerId, OnPlayerSelected, null);
+            });
+        }
 
         // 缓存两个按钮的文本与原始文字（删除确认模式下需临时改成取消/确认删除）
         loadGameBtnText = GetButtonText(loadGameBtn);
@@ -151,7 +206,7 @@ public class SaveLoadPanelControl : MonoBehaviour
             loadItemRoot.anchorMin = loadItemRoot.anchorMax = new Vector2(0.5f, 0.5f);
             loadItemRoot.pivot = new Vector2(0.5f, 0.5f);
             loadItemRoot.anchoredPosition = Vector2.zero;
-            loadItemRoot.sizeDelta = new Vector2(600, 900);
+            loadItemRoot.sizeDelta = new Vector2(700, 900);
         }
 
         for (int i = loadItemRoot.childCount - 1; i >= 0; i--)
@@ -185,7 +240,7 @@ public class SaveLoadPanelControl : MonoBehaviour
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.anchoredPosition = new Vector2(-220, 260 - i * 130);
-            rt.sizeDelta = new Vector2(600, 120);
+            rt.sizeDelta = new Vector2(700, 120);
 
             var item = go.GetComponent<LoadGameItem>();
             item.Setup(slot, summary, OnLoadItemSelected, OnLoadItemDeleteRequested);
@@ -348,44 +403,45 @@ public class SaveLoadPanelControl : MonoBehaviour
         ShowScenarioPanel();
     }
 
-    // 新游戏剧本选择：3 个剧本图按钮（选中高亮、未选中暗调）+ 确定进入游戏
+    // 新游戏剧本选择：剧本格子（选中高亮、未选中暗调）+ 确定进入游戏
     private void ShowScenarioPanel()
     {
         loadGamePanel.SetActive(false);
         if (scenarioPanel == null)
-            BuildScenarioPanel();
+        {
+            GameLog.Error("SaveLoadPanelControl 剧本面板节点缺失，请检查 SaveLoadPanel 预制体（可执行菜单 Tools/UI/生成剧本选择面板 Prefab 节点）");
+            return;
+        }
+
         scenarioPanel.SetActive(true);
         scenarioPanel.transform.SetAsLastSibling();
+        BuildScenarioCells();
         SelectScenario(GameConst.DefaultScenarioId);
+
+        // 每次打开剧本面板都恢复默认旺仔，并刷新选择按钮显示
+        selectedPlayerId = PlayerBook.GetWang();
+        if (playerSelectBtn != null)
+            SelectPlayer(selectedPlayerId);
     }
 
-    // 运行时创建剧本选择面板（预制体未提供该节点，全部按代码布局）
-    private void BuildScenarioPanel()
+    // 按剧本配置实例化剧本格子（模板来自预制体 ScenarioCellTemplate）
+    private void BuildScenarioCells()
     {
-        scenarioPanel = new GameObject("ScenarioPanel", typeof(RectTransform), typeof(Image));
-        scenarioPanel.transform.SetParent(transform, false);
+        if (scenarioRow == null || scenarioCellTemplate == null)
+        {
+            GameLog.Error("SaveLoadPanelControl 剧本格子容器或模板缺失，无法生成剧本列表");
+            return;
+        }
 
-        var panelRt = scenarioPanel.GetComponent<RectTransform>();
-        panelRt.anchorMin = Vector2.zero;
-        panelRt.anchorMax = Vector2.one;
-        panelRt.offsetMin = Vector2.zero;
-        panelRt.offsetMax = Vector2.zero;
-
-        var panelImg = scenarioPanel.GetComponent<Image>();
-        panelImg.color = SysColor.Theme.CellNormalDark;
-        panelImg.raycastTarget = true;
-
-        CreateScenarioText("ScenarioTitle", "选择剧本", new Vector2(0, 300), new Vector2(800, 90), 60);
-        scenarioDesText = CreateScenarioText("ScenarioDes", "", new Vector2(0, ScenarioDesY), new Vector2(1200, 100), 30);
-        scenarioAvatarRoot = CreateScenarioAvatarRoot();
-
+        for (int i = scenarioRow.childCount - 1; i >= 0; i--)
+            Destroy(scenarioRow.GetChild(i).gameObject);
         scenarioIds.Clear();
         scenarioImages.Clear();
 
         var scenarios = ScenarioConfig.ConfigList.OrderBy(c => c.Id).ToList();
         if (scenarios.Count == 0)
         {
-            GameLog.Error("SaveLoadPanelControl 剧本配置为空，跳过剧本按钮创建");
+            GameLog.Error("SaveLoadPanelControl 剧本配置为空，跳过剧本格子创建");
             return;
         }
 
@@ -395,8 +451,9 @@ public class SaveLoadPanelControl : MonoBehaviour
             var cfg = scenarios[i];
             int scenarioId = cfg.Id;
 
-            var go = new GameObject("Scenario_" + scenarioId, typeof(RectTransform), typeof(RawImage), typeof(Button));
-            go.transform.SetParent(scenarioPanel.transform, false);
+            var go = Instantiate(scenarioCellTemplate.gameObject, scenarioRow);
+            go.name = "Scenario_" + scenarioId;
+            go.SetActive(true);
 
             var rt = go.GetComponent<RectTransform>();
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -404,12 +461,13 @@ public class SaveLoadPanelControl : MonoBehaviour
             rt.sizeDelta = new Vector2(ScenarioImageWidth, ScenarioImageHeight);
             rt.anchoredPosition = new Vector2(
                 -totalWidth / 2 + ScenarioImageWidth / 2 + i * (ScenarioImageWidth + ScenarioImageGap),
-                ScenarioRowY);
+                0);
 
             var rawImg = go.GetComponent<RawImage>();
             rawImg.texture = Resources.Load<Texture2D>("Textures/Scenario/" + cfg.Pic);
             if (rawImg.texture == null)
                 GameLog.Error("SaveLoadPanelControl 剧本图片加载失败: Textures/Scenario/" + cfg.Pic);
+            rawImg.color = SysColor.Theme.ScenarioNormal;
             rawImg.raycastTarget = true;
 
             var btn = go.GetComponent<Button>();
@@ -424,56 +482,6 @@ public class SaveLoadPanelControl : MonoBehaviour
             scenarioIds.Add(scenarioId);
             scenarioImages.Add(rawImg);
         }
-
-        BuildScenarioConfirmButton();
-    }
-
-    // 复用存档面板按钮上的 TMP 文本节点创建文本，保证字体资源一致
-    private TMP_Text CreateScenarioText(string name, string content, Vector2 anchoredPos, Vector2 size, int fontSize)
-    {
-        var template = newGameBtnText != null ? newGameBtnText : loadGameBtnText;
-        if (template == null)
-        {
-            GameLog.Warn("SaveLoadPanelControl 未找到可用文本模板，跳过剧本文本创建: " + name);
-            return null;
-        }
-
-        var go = Instantiate(template.gameObject, scenarioPanel.transform);
-        go.name = name;
-
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = anchoredPos;
-        rt.sizeDelta = size;
-
-        var text = go.GetComponent<TMP_Text>();
-        if (text == null)
-        {
-            GameLog.Warn("SaveLoadPanelControl 文本模板缺少 TMP_Text 组件: " + name);
-            return null;
-        }
-
-        text.text = content;
-        text.fontSize = fontSize;
-        text.alignment = TextAlignmentOptions.Center;
-        return text;
-    }
-
-    // 高品质武将头像容器（选中剧本后按该剧本重建头像）
-    private RectTransform CreateScenarioAvatarRoot()
-    {
-        var go = new GameObject("ScenarioAvatars", typeof(RectTransform));
-        go.transform.SetParent(scenarioPanel.transform, false);
-
-        var rt = go.GetComponent<RectTransform>();
-        rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-        rt.pivot = new Vector2(0.5f, 0.5f);
-        rt.anchoredPosition = new Vector2(0, ScenarioAvatarY);
-        rt.sizeDelta = new Vector2(
-            ScenarioAvatarCount * ScenarioAvatarSize + (ScenarioAvatarCount - 1) * ScenarioAvatarGap,
-            ScenarioAvatarSize);
-        return rt;
     }
 
     // 按剧本重建前 10 名高品质武将头像（品质降序，同品质按英雄Id）
@@ -517,41 +525,37 @@ public class SaveLoadPanelControl : MonoBehaviour
         }
     }
 
-    // 确定按钮：复用存档面板的绿色按钮，点击后按所选剧本进入游戏
-    private void BuildScenarioConfirmButton()
+    // 应用所选存档玩家：校验后更新按钮显示，并同步 GameManager 当前玩家
+    private void SelectPlayer(int playerId)
     {
-        if (loadGameBtn == null)
+        if (!PlayerConfig.HasConfig(playerId) || PlayerConfig.GetConfig(playerId).SavePlayerId <= 0)
         {
-            GameLog.Error("SaveLoadPanelControl 缺少按钮模板，无法创建剧本确定按钮");
+            GameLog.Warn("SaveLoadPanelControl 玩家Id[" + playerId + "]无效或不是存档玩家，忽略选择");
             return;
         }
 
-        var confirmGo = Instantiate(loadGameBtn.gameObject, scenarioPanel.transform);
-        confirmGo.name = "ScenarioConfirm";
-        confirmGo.SetActive(true);
+        var cfg = PlayerConfig.GetConfig(playerId);
+        selectedPlayerId = playerId;
 
-        var confirmRt = confirmGo.GetComponent<RectTransform>();
-        confirmRt.anchorMin = confirmRt.anchorMax = new Vector2(0.5f, 0.5f);
-        confirmRt.pivot = new Vector2(0.5f, 0.5f);
-        confirmRt.anchoredPosition = new Vector2(0, -300);
-        confirmRt.sizeDelta = new Vector2(200, 80);
-
-        var confirmText = confirmGo.GetComponentInChildren<TMP_Text>(true);
-        if (confirmText != null)
-            confirmText.text = "确定";
-
-        var confirmBtn = confirmGo.GetComponent<Button>();
-        if (confirmBtn == null)
+        if (playerSelectAvatar != null)
         {
-            GameLog.Error("SaveLoadPanelControl 确定按钮缺少 Button 组件");
-            return;
+            var sprite = Resources.Load<Sprite>("Textures/" + cfg.Imgpath);
+            if (sprite == null)
+                GameLog.Warn("SaveLoadPanelControl 玩家头像加载失败: Textures/" + cfg.Imgpath);
+            playerSelectAvatar.sprite = sprite;
         }
-        confirmBtn.onClick.RemoveAllListeners();
-        confirmBtn.onClick.AddListener(() =>
-        {
-            GameManager.Instance.PlaySound("Sounds/click");
-            OnScenarioConfirm();
-        });
+
+        if (playerSelectName != null)
+            playerSelectName.text = cfg.Name;
+
+        if (GameManager.Instance != null)
+            GameManager.Instance.currentPlayerId = playerId;
+    }
+
+    // 玩家选择面板确认回调（取消时回调为 null，不改变当前选择）
+    private void OnPlayerSelected(int playerId)
+    {
+        SelectPlayer(playerId);
     }
 
     // 选中剧本：选中高亮、未选中暗调
@@ -597,6 +601,10 @@ public class SaveLoadPanelControl : MonoBehaviour
     {
         if (GameManager.Instance.currentSaveSlot < 0)
             GameManager.Instance.CreateNewSaveSlot();
+
+        // 先应用所选存档玩家：玩家槽位用该玩家、账号切换到该玩家、新存档归属该玩家
+        GameManager.Instance.currentPlayerId = selectedPlayerId;
+        StudentManager.SwitchPlayer(selectedPlayerId);
 
         CardShopManager.RequestResetGameState();
         // 所选剧本决定英雄池（ResetPlayersForNewGame 内按剧本重算），进而影响商店出卡

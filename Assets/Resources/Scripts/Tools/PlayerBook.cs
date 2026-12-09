@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using CommonConfig;
 using UnityEngine;
 
@@ -11,7 +12,19 @@ public class PlayerBook
 
     public static int GetWang()
     {
-        return 1;
+        // 默认人类玩家（旺仔 id=200）
+        return 200;
+    }
+
+    /// <summary>存档玩家 Id 列表（SavePlayerId>0 的配置，按 Id 升序）</summary>
+    public static List<int> GetSavePlayerIds()
+    {
+        // 这些 Id 同时作为 PlayerConfig 配置 Id 与存档玩家身份使用
+        return PlayerConfig.ConfigList
+            .Where(cfg => cfg != null && cfg.SavePlayerId > 0)
+            .Select(cfg => cfg.Id)
+            .OrderBy(id => id)
+            .ToList();
     }
 
     public static int[] GetRandomN(int n)
@@ -22,8 +35,8 @@ public class PlayerBook
 
         foreach (PlayerConfig cfg in PlayerConfig.ConfigList)
         {
-            // 参与随机匹配的玩家 id 范围 2~900（排除 1 号真人位与 999 号怪物虚拟玩家）
-            if (cfg.Id >= 2 && cfg.Id <= 900)
+            // 参与随机匹配的玩家 id 范围 2~900，且排除已绑定存档的玩家（SavePlayerId > 0），也自然排除 999 号怪物
+            if (cfg.Id >= 2 && cfg.Id <= 900 && cfg.SavePlayerId <= 0)
             {
                 if (cfg.CanPlay)
                     trueIds.Add(cfg.Id);

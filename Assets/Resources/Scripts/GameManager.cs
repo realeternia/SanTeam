@@ -36,6 +36,8 @@ public class GameManager : MonoBehaviour
         public int year;
         /// <summary>剧本Id（1/2/3；0 = 老存档，英雄池取剧本1+2并集）</summary>
         public int scenarioId;
+        /// <summary>存档归属玩家；0=旧存档（按旺仔处理，需做玩家Id兼容映射）</summary>
+        public int ownerPlayerId;
     }
 
     // 存档摘要解析用：镜像 PlayerInfo 序列化结构 { playerData:[{key,value}] }
@@ -63,6 +65,12 @@ public class GameManager : MonoBehaviour
         public int mark;
         public List<int> lineHeroes;
         public System.DateTime saveTime;
+        /// <summary>存档归属玩家Id（旧存档回退为旺仔 200）</summary>
+        public int ownerPlayerId;
+        /// <summary>存档归属玩家名（配置缺失时为“未知玩家”）</summary>
+        public string ownerName;
+        /// <summary>存档归属玩家头像资源路径（配置缺失时为空）</summary>
+        public string ownerImgPath;
     }
 
     /// <summary>最大存档槽位数</summary>
@@ -83,6 +91,8 @@ public class GameManager : MonoBehaviour
     public bool pendingNewGameSave;
     /// <summary>本局场外科技点是否已发放（结算面板只发一次，避免重复）</summary>
     public bool studentRunRewardGranted;
+    /// <summary>当前选择的存档玩家（PlayerConfig.SavePlayerId），默认旺仔 200</summary>
+    [System.NonSerialized] public int currentPlayerId = PlayerBook.GetWang();
 
     // 调试阵容条目：武将ID + 等级（星级，1~HeroSelectionTool.MaxHeroCardLevel）+ 开局自动挂载的Buff（最多一个）
     [System.Serializable]
@@ -132,7 +142,14 @@ public class GameManager : MonoBehaviour
 
         MigrateLegacySave();
 
-        players[0].Init(0, PlayerBook.GetWang());
+        // 防御：场景里可能残留旧序列化的玩家Id（如已废弃的100），回退到默认存档玩家
+        if (!PlayerConfig.HasConfig(currentPlayerId) || PlayerConfig.GetConfig(currentPlayerId).SavePlayerId <= 0)
+        {
+            GameLog.Warn("当前存档玩家Id无效，回退默认玩家: " + currentPlayerId);
+            currentPlayerId = PlayerBook.GetWang();
+        }
+
+        players[0].Init(0, currentPlayerId);
         var pls = PlayerBook.GetRandomN(7);
         for (int i = 0; i < 7; i++)
             players[i + 1].Init(i + 1, pls[i]);
@@ -155,7 +172,7 @@ public class GameManager : MonoBehaviour
         IndependentShopMode.ClearAiLocks(); // 新开一局时清空 AI 私有商店的锁卡记录
         HeroScenario.SetCurrent(scenarioId); // 按当前剧本重算英雄面板/技能强度
 
-        players[0].ResetForNewGame(0, PlayerBook.GetWang());
+        players[0].ResetForNewGame(0, currentPlayerId);
         var pls = PlayerBook.GetRandomN(7);
         for (int i = 0; i < 7; i++)
             players[i + 1].ResetForNewGame(i + 1, pls[i]);
@@ -186,6 +203,17 @@ public class GameManager : MonoBehaviour
     public PlayerInfo GetPlayer(int pid)
     {
         return players[pid];
+    }
+
+    /// <summary>本局已绑定存档玩家的 AI 席位 pid（pid>0 且配置 SavePlayerId>0）；未绑定返回 -1。</summary>
+    public int GetBoundAiSeatPid()
+    {
+        foreach (var p in players)
+        {
+            if (p != null && p.pid > 0 && p.playerConfig != null && p.playerConfig.SavePlayerId > 0)
+                return p.pid;
+        }
+        return -1;
     }
 
     // 存活玩家pid列表（已淘汰玩家不参与商店轮转/战斗匹配，也不再显示在顶部玩家列表）
@@ -322,6 +350,21 @@ public class GameManager : MonoBehaviour
             summary.year = saveData.year;
             summary.scenarioId = saveData.scenarioId;
 
+            // 存档归属玩家：旧存档（ownerPlayerId=0）回退为旺仔
+            summary.ownerPlayerId = saveData.ownerPlayerId > 0 ? saveData.ownerPlayerId : PlayerBook.GetWang();
+            if (PlayerConfig.HasConfig(summary.ownerPlayerId))
+            {
+                var ownerCfg = PlayerConfig.GetConfig(summary.ownerPlayerId);
+                summary.ownerName = ownerCfg.Name;
+                summary.ownerImgPath = ownerCfg.Imgpath;
+            }
+            else
+            {
+                summary.ownerName = "未知玩家";
+                summary.ownerImgPath = "";
+                GameLog.Warn("读取存档摘要：存档归属玩家配置缺失 playerId=" + summary.ownerPlayerId);
+            }
+
             if (saveData.players != null && saveData.players.Count > 0)
             {
                 RawPlayerSave raw = JsonUtility.FromJson<RawPlayerSave>(saveData.players[0]);
@@ -383,12 +426,46 @@ public class GameManager : MonoBehaviour
             scenarioId = saveData.scenarioId;
             HeroScenario.SetCurrent(scenarioId);
 
+            // 存档归属玩家：旧存档（ownerPlayerId=0）回退为旺仔，并做玩家Id兼容映射
+            int owner = saveData.ownerPlayerId;
+            bool legacy = owner <= 0;
+            if (legacy)
+                owner = PlayerBook.GetWang();
+            // 过渡兼容：本次Id调整前生成的存档可能仍是旧存档玩家Id（100/101）
+            if (!PlayerConfig.HasConfig(owner))
+            {
+                int mappedOwner = owner == 100 ? 200 : (owner == 101 ? 201 : PlayerBook.GetWang());
+                GameLog.Warn("存档归属玩家Id无效，已映射: " + owner + " → " + mappedOwner);
+                owner = mappedOwner;
+            }
+            currentPlayerId = owner;
+            StudentManager.SwitchPlayer(owner);
+            GameLog.Debug("读档切换存档玩家: " + owner + (legacy ? "（旧存档兼容）" : ""));
+
             // 确保players数组不为null且长度足够
             if (saveData.players != null)
             {
                 for (int i = 0; i < saveData.players.Count; i++)
                 {
                     players[i].Deserialize(saveData.players[i]);
+                    // 旧存档兼容：存档内的玩家Id按新配置映射（1→200、100→105、101→106，其他不变）
+                    if (legacy)
+                    {
+                        int mappedId = MapLegacyPlayerId(players[i].playerId);
+                        if (mappedId != players[i].playerId)
+                        {
+                            GameLog.Debug("旧存档玩家Id映射: " + players[i].playerId + " → " + mappedId + " (pid=" + players[i].pid + ")");
+                            players[i].playerId = mappedId;
+                        }
+                    }
+                    else if (!PlayerConfig.HasConfig(players[i].playerId))
+                    {
+                        // 过渡兼容：Id调整前生成的存档仍可能记录 100/101
+                        int mappedId = players[i].playerId == 100 ? 200
+                            : (players[i].playerId == 101 ? 201 : PlayerBook.GetWang());
+                        GameLog.Warn("存档玩家Id无效，已映射: " + players[i].playerId + " → " + mappedId + " (pid=" + players[i].pid + ")");
+                        players[i].playerId = mappedId;
+                    }
                     players[i].SetPlayerData();
                     players[i].EnsureSoldierCells();
                     players[i].UpdateView();
@@ -429,6 +506,18 @@ public class GameManager : MonoBehaviour
         return true;
     }
 
+    // 旧存档玩家Id兼容映射：1→200、100→105、101→106，其他不变
+    private static int MapLegacyPlayerId(int playerId)
+    {
+        switch (playerId)
+        {
+            case 1: return 200;
+            case 100: return 105;
+            case 101: return 106;
+            default: return playerId;
+        }
+    }
+
     // 删除指定槽位存档
     public void DeleteSave(int slot)
     {
@@ -465,6 +554,7 @@ public class GameManager : MonoBehaviour
 
             saveData.year = year;
             saveData.scenarioId = scenarioId;
+            saveData.ownerPlayerId = currentPlayerId;
 
             // 序列化每个PlayerInfo对象
             foreach (PlayerInfo player in players)

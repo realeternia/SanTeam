@@ -763,8 +763,8 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         }
         if (isHero)
             boughtThisShopCards.Add(cardId); // 当回合买入的新卡当回合不卖
-        // AI 买卡在后台结算，不播买卡音效（避免多名 AI 连续买卡时音效堆叠）
-        if (!isAI)
+        // AI 买卡默认后台结算不播音效；需要给人类展示 AI 选牌过程时正常播放
+        if (!isAI || CardShopManager.AiPresentationVisible)
             GameManager.Instance.PlaySound("Sounds/gold");
         // 可见卡位才需要置灰/飞卡动画；AI 独立商店（隐藏商店，无卡位）跳过 UI 表现
         if (ctr != null)
@@ -1360,9 +1360,19 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         // 玩家等级体系：战斗获胜/失败获得经验（参考金铲铲，节奏放慢一倍：胜利+2，失败+1）
         AddExp(isWin ? GameConst.BattleWinExp : GameConst.BattleLoseExp);
 
-        // 场外：人类玩家每获胜一场获得科技点
-        if (isWin && pid == 0)
-            StudentManager.AwardWinPoint();
+        // 场外账号战绩：PvP 战绩/科技点/分数归属绑定的存档玩家（普通 AI 的 SavePlayerId=0 不记录）
+        if (isPvp)
+        {
+            int accountId = playerConfig != null ? playerConfig.SavePlayerId : 0;
+            if (accountId > 0)
+            {
+                if (isWin)
+                    StudentManager.AwardWinPoint(accountId);
+                else
+                    StudentManager.AwardPvpLose(accountId);
+                StudentManager.RecordPvpScore(accountId, lastFightMark, mark, gold);
+            }
+        }
     }
 
     /// <summary>PvP 胜率（0~100 整数百分比），无战绩时为 0</summary>

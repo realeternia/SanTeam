@@ -193,7 +193,7 @@ public class WorldManager : MonoBehaviour
         var newMapId = testMapCfg != null ? testMapCfg.Id : RollMapId(roundCfg.MapWeights);
         // 调试构建下固定地图便于验证；正式包按回合配置权重随机
         if (Debug.isDebugBuild)
-            newMapId = 3;
+            newMapId = newMapId;
         if (mapInfo == null || newMapId != mapInfo.Mapid)
         {
             // 打印加载耗时

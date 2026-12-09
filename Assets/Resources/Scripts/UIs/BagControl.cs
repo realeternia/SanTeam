@@ -110,16 +110,52 @@ public class BagControl : MonoBehaviour, IPanelEvent
         aiSwitchBtn.onClick.AddListener(() =>
         {
             GameManager.Instance.PlaySound("Sounds/click");
-            bindPlayer.isAI = !bindPlayer.isAI;
-            aiSwitchBtn.GetComponentInChildren<TMP_Text>().text = bindPlayer.isAI ? "AI模式" : "玩家模式";
-            if (bagInfo != null)
-                bagInfo.gameObject.SetActive(!bindPlayer.isAI && currentTab == BagTab.Hero);
-            if (fieldAutoBtn != null)
-                fieldAutoBtn.gameObject.SetActive(!bindPlayer.isAI);
-            if (buyExpBtn != null)
-                buyExpBtn.gameObject.SetActive(!bindPlayer.isAI);
-            if (sodLvupBtn != null)
-                sodLvupBtn.gameObject.SetActive(!bindPlayer.isAI);
+            if (bindPlayer == null)
+            {
+                GameLog.Warn("BagControl.aiSwitchBtn: 未绑定玩家，忽略切换");
+                return;
+            }
+
+            // 已绑定存档玩家的席位：交还 AI，保留 playerId/playerConfig/头像，不弹面板
+            if (!bindPlayer.isAI)
+            {
+                bindPlayer.isAI = true;
+                Bind(bindPlayer);
+                return;
+            }
+
+            // AI 席位：切换为玩家，需要选择绑定的存档玩家
+            int boundPid = GameManager.Instance.GetBoundAiSeatPid();
+            if (boundPid == bindPlayer.pid)
+            {
+                // 本局唯一已绑定的席位：再次切回玩家，沿用已绑定身份，不弹选择面板
+                bindPlayer.isAI = false;
+                Bind(bindPlayer);
+                GameLog.Info($"玩家{bindPlayer.pid} 已切回存档玩家{bindPlayer.playerId}");
+                return;
+            }
+            if (boundPid >= 0 && boundPid != bindPlayer.pid)
+            {
+                SystemTip.Show("本局已绑定过 AI 玩家，无法再切换");
+                return;
+            }
+
+            int humanCount = GameManager.Instance.players.Count(x => !x.isAI);
+            if (humanCount >= 2)
+            {
+                SystemTip.Show("本局人类玩家已满");
+                return;
+            }
+
+            var candidates = BuildBindCandidates();
+            if (candidates.Count == 0)
+            {
+                SystemTip.Show("没有可绑定的存档玩家");
+                return;
+            }
+
+            PlayerInfo seat = bindPlayer;
+            PanelManager.Instance.ShowPlayerSelect(candidates, candidates[0], id => BindSeatToSavePlayer(seat, id), null);
         });
         buyExpBtn.onClick.AddListener(() =>
         {
@@ -232,14 +268,94 @@ public class BagControl : MonoBehaviour, IPanelEvent
         UpdateExpView();
         UpdateSodView();
 
-        var humanCount = GameManager.Instance.players.Count(x => !x.isAI);
-        aiSwitchBtn.gameObject.SetActive(bindPlayer.pid != 0 && bindPlayer.playerConfig.CanPlay && (!bindPlayer.isAI || humanCount < 2));
-        aiSwitchBtn.GetComponentInChildren<TMP_Text>().text = bindPlayer.isAI ? "AI模式" : "玩家模式";
+        RefreshAiSwitchState();
         // 非英雄页签重新绑定玩家时，保持布阵图/自动/AI 切换隐藏
         if (currentTab != BagTab.Hero)
             SetFieldChromeActive(false);
 
         RefreshWishButtons();
+
+        // 世界页签打开时切换查看玩家：按新绑定的玩家刷新科技点/战绩，AI 则清空
+        if (currentTab == BagTab.World && worldPanel != null && worldPanel.activeSelf && worldTab != null)
+            worldTab.OnShow(bindPlayer);
+    }
+
+    // AI 切换按钮状态：空/人类玩家隐藏；已绑定席位显示（用于交还 AI）；AI 仅在无人绑定、人类<2 且存在候选时显示
+    private void RefreshAiSwitchState()
+    {
+        if (aiSwitchBtn == null)
+            return;
+
+        bool visible;
+        if (bindPlayer == null || bindPlayer.pid == 0)
+        {
+            visible = false;
+        }
+        else if (!bindPlayer.isAI)
+        {
+            visible = true;
+        }
+        else
+        {
+            // 本局唯一已绑定的席位可再次接管；其他 AI 仅在无人绑定、人类<2 且有候选时可切换
+            if (GameManager.Instance.GetBoundAiSeatPid() == bindPlayer.pid)
+            {
+                visible = true;
+            }
+            else
+            {
+                int humanCount = GameManager.Instance.players.Count(x => !x.isAI);
+                visible = GameManager.Instance.GetBoundAiSeatPid() < 0
+                    && humanCount < 2
+                    && BuildBindCandidates().Count > 0;
+            }
+        }
+
+        aiSwitchBtn.gameObject.SetActive(visible);
+        aiSwitchBtn.GetComponentInChildren<TMP_Text>().text = bindPlayer != null && bindPlayer.isAI ? "AI模式" : "玩家模式";
+    }
+
+    // 可绑定的存档玩家候选：排除本局已在场（players 中已占用的 playerId）
+    private List<int> BuildBindCandidates()
+    {
+        var occupiedIds = new HashSet<int>();
+        foreach (var p in GameManager.Instance.players)
+        {
+            if (p != null)
+                occupiedIds.Add(p.playerId);
+        }
+
+        var candidates = new List<int>();
+        foreach (var id in PlayerBook.GetSavePlayerIds())
+        {
+            if (!occupiedIds.Contains(id))
+                candidates.Add(id);
+        }
+        return candidates;
+    }
+
+    // AI 席位切换为玩家：绑定到指定存档玩家账号
+    private void BindSeatToSavePlayer(PlayerInfo seat, int savePlayerId)
+    {
+        if (seat == null)
+        {
+            GameLog.Error("BagControl.BindSeatToSavePlayer: 席位为空，绑定失败");
+            return;
+        }
+
+        if (!PlayerConfig.HasConfig(savePlayerId) || PlayerConfig.GetConfig(savePlayerId).SavePlayerId <= 0)
+        {
+            GameLog.Error($"BagControl.BindSeatToSavePlayer: 玩家配置{savePlayerId}不存在或不是存档玩家，绑定失败");
+            return;
+        }
+
+        seat.playerId = savePlayerId;
+        seat.SetPlayerData();
+        seat.isAI = false;
+        seat.UpdateView();
+
+        Bind(seat);
+        GameLog.Info($"玩家{seat.pid} 已绑定存档玩家{savePlayerId}");
     }
 
     // 初始化许愿按钮：注册点击
@@ -418,7 +534,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
             {
                 worldPanel.SetActive(true);
                 if (worldTab != null)
-                    worldTab.OnShow();
+                    worldTab.OnShow(bindPlayer);
             }
         }
 
@@ -433,7 +549,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
     public void RefreshWorldTab()
     {
         if (worldPanel != null && worldPanel.activeSelf && worldTab != null)
-            worldTab.OnShow();
+            worldTab.OnShow(bindPlayer);
     }
 
     // 布阵图 + 自动布阵 + AI 切换：仅英雄页签可见，世界/战略页签统一隐藏
