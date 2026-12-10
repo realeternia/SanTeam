@@ -28,6 +28,14 @@ public class AccountData
     public List<int> Talents = new List<int>();
     /// <summary>每日答题最近一次作答日期（yyyyMMdd；空=未作答）</summary>
     public string LastQuizDate = "";
+    /// <summary>每日答题进行中：当日抽到的题目 Id（按作答顺序；空=无进行中的答题）</summary>
+    public List<int> QuizQuestionIds = new List<int>();
+    /// <summary>每日答题进行中：已作答题数（再次进入从该索引对应的下一题继续）</summary>
+    public int QuizAnsweredCount;
+    /// <summary>每日答题进行中：已答对题数</summary>
+    public int QuizCorrectCount;
+    /// <summary>每日答题进行中的日期（yyyyMMdd；与今天不一致时进度作废）</summary>
+    public string QuizProgressDate = "";
     /// <summary>最近战绩（最新在前，最多保留 RecentRunLimit 条）</summary>
     public List<StudentRunRecord> RecentRuns = new List<StudentRunRecord>();
     /// <summary>已首次完成的七巧板题目 Id（首通发科技点，重复完成不再发）</summary>

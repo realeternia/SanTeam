@@ -7,7 +7,8 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 七巧板小游戏全屏面板：可依次挑战题库全部题目，每题首次完成按难度发放科技点（不占每日次数）。
+/// 七巧板小游戏全屏面板：点击「选关」呼出通用选关面板，可随时循环切换题库全部题目（与华容道一致），
+/// 每题首次完成按难度发放科技点（不占每日次数）。
 /// 拖动拼块，点选后用「左转 / 右转 / 翻转」按钮调整；拼块边靠近轮廓或其他拼块的边时自动磁吸对齐。
 /// 静态布局来自 Resources/Prefabs/UIs/GameTangramPanel.prefab（可在 Inspector 调整），
 /// 拼块与轮廓按题目数量运行时创建。
@@ -121,8 +122,8 @@ public class StudentTangramView : MonoBehaviour
     [SerializeField] private TMP_Text progressText;
     [SerializeField] private TMP_Text tipText;
     [SerializeField] private Button closeBtn;
+    [SerializeField] private Button levelSelectBtn;
     [SerializeField] private Button resetBtn;
-    [SerializeField] private Button nextBtn;
     [SerializeField] private Button rotateLeftBtn;
     [SerializeField] private Button rotateRightBtn;
     [SerializeField] private Button flipBtn;
@@ -140,9 +141,6 @@ public class StudentTangramView : MonoBehaviour
     private readonly List<TangramPieceView> pieces = new List<TangramPieceView>();
     private TangramPieceView selectedPiece;
     private bool roundSolved;
-    private int solvedCount;
-    /// <summary>本次打开面板累计获得的科技点（用于结束提示）</summary>
-    private int sessionPoints;
 
     /// <summary>打开七巧板全屏面板。parent 为所在面板根节点；onClosed 在关闭时回调。</summary>
     public static void Show(Transform parent, Action onClosed)
@@ -195,10 +193,10 @@ public class StudentTangramView : MonoBehaviour
 
         if (closeBtn != null)
             closeBtn.onClick.AddListener(CloseSelf);
+        if (levelSelectBtn != null)
+            levelSelectBtn.onClick.AddListener(OpenLevelSelect);
         if (resetBtn != null)
             resetBtn.onClick.AddListener(ResetRound);
-        if (nextBtn != null)
-            nextBtn.onClick.AddListener(NextRound);
         if (rotateLeftBtn != null)
             rotateLeftBtn.onClick.AddListener(OnRotateLeft);
         if (rotateRightBtn != null)
@@ -257,16 +255,14 @@ public class StudentTangramView : MonoBehaviour
         puzzleQueue = new List<Puzzle>(allPuzzles);
 
         puzzleIndex = 0;
-        solvedCount = 0;
-        sessionPoints = 0;
         StartRound();
     }
 
     private void StartRound()
     {
-        if (puzzleIndex >= puzzleQueue.Count)
+        if (puzzleQueue == null || puzzleQueue.Count == 0)
         {
-            ShowFinish();
+            GameLog.Error("StudentTangramView.StartRound: 七巧板题库为空");
             return;
         }
 
@@ -289,7 +285,6 @@ public class StudentTangramView : MonoBehaviour
         CreatePieces();
         SelectNextUnplaced(null);
 
-        if (nextBtn != null) nextBtn.gameObject.SetActive(false);
         if (resetBtn != null) resetBtn.gameObject.SetActive(true);
         if (tipText != null)
         {
@@ -307,13 +302,39 @@ public class StudentTangramView : MonoBehaviour
         StartRound();
     }
 
-    private void NextRound()
+    /// <summary>切到指定题（选关回调），越界循环。</summary>
+    private void StartRoundAt(int index)
     {
-        puzzleIndex++;
-        if (puzzleIndex >= puzzleQueue.Count)
-            ShowFinish();
-        else
-            StartRound();
+        if (puzzleQueue == null || puzzleQueue.Count == 0)
+            return;
+        puzzleIndex = ((index % puzzleQueue.Count) + puzzleQueue.Count) % puzzleQueue.Count;
+        StartRound();
+    }
+
+    /// <summary>呼出通用选关面板：列出全部题目、难度与通关状态，选中后切题。</summary>
+    private void OpenLevelSelect()
+    {
+        if (puzzleQueue == null || puzzleQueue.Count == 0)
+            return;
+
+        var items = new List<MinigameLevelSelectPanel.LevelItem>(puzzleQueue.Count);
+        for (int i = 0; i < puzzleQueue.Count; i++)
+        {
+            var puzzle = puzzleQueue[i];
+            items.Add(new MinigameLevelSelectPanel.LevelItem
+            {
+                name = puzzle.name,
+                difficulty = puzzle.difficulty,
+                cleared = StudentManager.IsTangramCleared(puzzle.id)
+            });
+        }
+        MinigameLevelSelectPanel.Show(GetOverlayParent(), "选择七巧板关卡", items, puzzleIndex, StartRoundAt);
+    }
+
+    /// <summary>选关面板与面板挂同一父节点，保证叠在面板上方。</summary>
+    private Transform GetOverlayParent()
+    {
+        return transform.parent != null ? transform.parent : transform;
     }
 
     /// <summary>GM：仅调试构建可用。把当前题换成配置表里的下一题（换一关）；全部结束后重新开始一轮</summary>
@@ -335,24 +356,6 @@ public class StudentTangramView : MonoBehaviour
         int next = (idx + 1) % allPuzzles.Count;
         puzzleQueue[puzzleIndex] = allPuzzles[next];
         StartRound();
-    }
-
-    private void ShowFinish()
-    {
-        SelectPiece(null);
-        ClearLayer(ghostLayer, null);
-        ClearLayer(pieceLayer, pieces);
-        if (nextBtn != null) nextBtn.gameObject.SetActive(false);
-        if (resetBtn != null) resetBtn.gameObject.SetActive(false);
-        if (progressText != null) progressText.text = "全部完成";
-
-        if (tipText != null)
-        {
-            tipText.text = sessionPoints > 0
-                ? string.Format("太棒了! 所有七巧板题目都完成啦，本次获得科技点 +{0}", sessionPoints)
-                : "太棒了! 所有七巧板题目都完成啦";
-            tipText.color = SysColor.UI.NextLv;
-        }
     }
 
     private void ClearLayer(Transform layer, List<TangramPieceView> list)
@@ -832,18 +835,17 @@ public class StudentTangramView : MonoBehaviour
 
     private void OnRoundSolved()
     {
-        solvedCount++;
         int points = current != null ? StudentManager.SubmitTangramPuzzle(current.id, current.techPoints) : 0;
-        sessionPoints += points;
         if (tipText != null)
         {
             tipText.text = points > 0
-                ? string.Format("完成! 首次通关获得科技点 +{0}，点击下一题继续", points)
-                : "完成! 点击下一题继续";
+                ? string.Format("完成! 首次通关获得科技点 +{0}，点击选关切换题目", points)
+                : "完成! 点击选关切换题目";
             tipText.color = SysColor.UI.NextLv;
         }
-        if (nextBtn != null)
-            nextBtn.gameObject.SetActive(true);
+        // 已完成本关，隐藏重置按钮避免误点打乱已拼好的图形
+        if (resetBtn != null)
+            resetBtn.gameObject.SetActive(false);
         RefreshProgressText();
     }
 

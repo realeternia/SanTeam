@@ -55,9 +55,8 @@ public class GameHuarongPanel : MonoBehaviour
     [SerializeField] private TMP_Text moveText;
     [SerializeField] private TMP_Text tipText;
     [SerializeField] private Button closeBtn;
-    [SerializeField] private Button prevBtn;
+    [SerializeField] private Button levelSelectBtn;
     [SerializeField] private Button resetBtn;
-    [SerializeField] private Button nextBtn;
     [SerializeField] private Button gmNextBtn;
 
     private readonly List<Level> levels = new List<Level>();
@@ -146,13 +145,33 @@ public class GameHuarongPanel : MonoBehaviour
         buttonsBound = true;
         if (closeBtn != null) closeBtn.onClick.AddListener(CloseSelf);
         if (resetBtn != null) resetBtn.onClick.AddListener(ResetLevel);
-        if (prevBtn != null) prevBtn.onClick.AddListener(() => StartLevel(levelIndex - 1));
-        if (nextBtn != null) nextBtn.onClick.AddListener(() => StartLevel(levelIndex + 1));
+        if (levelSelectBtn != null) levelSelectBtn.onClick.AddListener(OpenLevelSelect);
         if (gmNextBtn != null)
         {
             gmNextBtn.gameObject.SetActive(Debug.isDebugBuild);
             gmNextBtn.onClick.AddListener(OnGmNext);
         }
+    }
+
+    /// <summary>呼出通用选关面板：列出全部关卡、难度与通关状态，选中后切关。</summary>
+    private void OpenLevelSelect()
+    {
+        if (levels.Count == 0)
+            return;
+
+        var items = new System.Collections.Generic.List<MinigameLevelSelectPanel.LevelItem>(levels.Count);
+        for (int i = 0; i < levels.Count; i++)
+        {
+            var cfg = levels[i].cfg;
+            items.Add(new MinigameLevelSelectPanel.LevelItem
+            {
+                name = cfg.Name,
+                difficulty = cfg.Difficulty,
+                cleared = StudentManager.IsHuarongCleared(cfg.Id)
+            });
+        }
+        var parent = transform.parent != null ? transform.parent : transform;
+        MinigameLevelSelectPanel.Show(parent, "选择华容道关卡", items, levelIndex, StartLevel);
     }
 
     /// <summary>GM：仅调试构建可用，直接切到下一关</summary>
@@ -477,8 +496,8 @@ public class GameHuarongPanel : MonoBehaviour
         if (tipText != null)
         {
             tipText.text = points > 0
-                ? string.Format("过关！首次通关获得科技点 +{0}，点击“下一关”继续", points)
-                : "过关！点击“下一关”继续";
+                ? string.Format("过关！首次通关获得科技点 +{0}，点击“选关”切换关卡", points)
+                : "过关！点击“选关”切换关卡";
             tipText.color = SysColor.UI.NextLv;
         }
         RefreshProgressText();

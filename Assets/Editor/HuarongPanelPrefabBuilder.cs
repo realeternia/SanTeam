@@ -81,9 +81,7 @@ public static class HuarongPanelPrefabBuilder
 
         var closeBtn = CreateButton(root.transform, "CloseBtn", "关闭",
             new Vector2(700f, 485f), new Vector2(140f, 54f), SysColor.UI.DropDownNormal, font);
-        var prevBtn = CreateButton(root.transform, "PrevBtn", "上一关",
-            new Vector2(280f, 230f), new Vector2(150f, 54f), SysColor.UI.DropDownNormal, font);
-        var nextBtn = CreateButton(root.transform, "NextBtn", "下一关",
+        var selectBtn = CreateButton(root.transform, "SelectBtn", "选关",
             new Vector2(460f, 230f), new Vector2(150f, 54f), SysColor.UI.MatchColor, font);
         var resetBtn = CreateButton(root.transform, "ResetBtn", "重来",
             new Vector2(360f, 155f), new Vector2(180f, 54f), SysColor.UI.DropDownNormal, font);
@@ -99,9 +97,8 @@ public static class HuarongPanelPrefabBuilder
         so.FindProperty("moveText").objectReferenceValue = moveText;
         so.FindProperty("tipText").objectReferenceValue = tip;
         so.FindProperty("closeBtn").objectReferenceValue = closeBtn;
-        so.FindProperty("prevBtn").objectReferenceValue = prevBtn;
+        so.FindProperty("levelSelectBtn").objectReferenceValue = selectBtn;
         so.FindProperty("resetBtn").objectReferenceValue = resetBtn;
-        so.FindProperty("nextBtn").objectReferenceValue = nextBtn;
         so.ApplyModifiedPropertiesWithoutUndo();
 
         PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);

@@ -64,7 +64,7 @@ public static class TangramPanelPrefabBuilder
             new Vector2(630f, 485f), new Vector2(140f, 56f), SysColor.UI.DropDownNormal, font);
         var resetBtn = CreateButton(root.transform, "ResetBtn", "重来",
             new Vector2(-260f, -470f), new Vector2(160f, 56f), SysColor.UI.DropDownNormal, font);
-        var nextBtn = CreateButton(root.transform, "NextBtn", "下一题",
+        var selectBtn = CreateButton(root.transform, "SelectBtn", "选关",
             new Vector2(260f, -470f), new Vector2(160f, 56f), SysColor.UI.MatchColor, font);
         var rotateLeftBtn = CreateButton(root.transform, "RotateLeftBtn", "左转",
             new Vector2(380f, -400f), new Vector2(120f, 50f), SysColor.UI.DropDownNormal, font);
@@ -81,8 +81,8 @@ public static class TangramPanelPrefabBuilder
         so.FindProperty("progressText").objectReferenceValue = progress;
         so.FindProperty("tipText").objectReferenceValue = tip;
         so.FindProperty("closeBtn").objectReferenceValue = closeBtn;
+        so.FindProperty("levelSelectBtn").objectReferenceValue = selectBtn;
         so.FindProperty("resetBtn").objectReferenceValue = resetBtn;
-        so.FindProperty("nextBtn").objectReferenceValue = nextBtn;
         so.FindProperty("rotateLeftBtn").objectReferenceValue = rotateLeftBtn;
         so.FindProperty("rotateRightBtn").objectReferenceValue = rotateRightBtn;
         so.FindProperty("flipBtn").objectReferenceValue = flipBtn;

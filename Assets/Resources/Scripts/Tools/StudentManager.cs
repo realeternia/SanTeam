@@ -696,6 +696,64 @@ public static class StudentManager
     }
 
     /// <summary>
+    /// 读取今日未完成的答题进度：题目 Id、已答题数、已答对数。
+    /// 无进度或进度已过期（非今日）返回 false。
+    /// </summary>
+    public static bool TryGetQuizProgress(List<int> questionIds, out int answeredCount, out int correctCount)
+    {
+        EnsureLoaded();
+        answeredCount = 0;
+        correctCount = 0;
+        if (data.QuizQuestionIds == null || data.QuizQuestionIds.Count == 0)
+            return false;
+
+        // 跨天后旧进度作废，重新抽题
+        if (data.QuizProgressDate != TodayKey())
+        {
+            ClearQuizProgress();
+            Save();
+            return false;
+        }
+
+        questionIds.AddRange(data.QuizQuestionIds);
+        answeredCount = Mathf.Clamp(data.QuizAnsweredCount, 0, questionIds.Count);
+        correctCount = Mathf.Clamp(data.QuizCorrectCount, 0, answeredCount);
+        return true;
+    }
+
+    /// <summary>保存今日答题进度（题目 Id、已答题数、已答对数），中途退出后可按原题继续</summary>
+    public static void SaveQuizProgress(List<int> questionIds, int answeredCount, int correctCount)
+    {
+        EnsureLoaded();
+        if (questionIds == null || questionIds.Count == 0)
+        {
+            GameLog.Warn("StudentManager.SaveQuizProgress: 题目列表为空，忽略保存");
+            return;
+        }
+
+        if (data.QuizQuestionIds == null)
+            data.QuizQuestionIds = new List<int>();
+        data.QuizQuestionIds.Clear();
+        data.QuizQuestionIds.AddRange(questionIds);
+        data.QuizAnsweredCount = Mathf.Clamp(answeredCount, 0, questionIds.Count);
+        data.QuizCorrectCount = Mathf.Clamp(correctCount, 0, data.QuizAnsweredCount);
+        data.QuizProgressDate = TodayKey();
+        Save();
+    }
+
+    /// <summary>清空今日答题进度（交卷或 GM 重置时调用，不写盘）</summary>
+    public static void ClearQuizProgress()
+    {
+        EnsureLoaded();
+        if (data.QuizQuestionIds == null)
+            data.QuizQuestionIds = new List<int>();
+        data.QuizQuestionIds.Clear();
+        data.QuizAnsweredCount = 0;
+        data.QuizCorrectCount = 0;
+        data.QuizProgressDate = "";
+    }
+
+    /// <summary>
     /// 提交每日考试结果：每天只能考一次，每答对 2 题发 1 科技点。返回本次获得的科技点。
     /// </summary>
     public static int SubmitExam(int correctCount)
@@ -705,6 +763,7 @@ public static class StudentManager
             return 0;
 
         data.LastQuizDate = TodayKey();
+        ClearQuizProgress();
         int points = Mathf.Clamp(correctCount, 0, ExamQuestionCount) / 2;
         if (points > 0)
         {
@@ -721,6 +780,7 @@ public static class StudentManager
     {
         EnsureLoaded();
         data.LastQuizDate = "";
+        ClearQuizProgress();
         Save();
         GameLog.Debug("GM：已重置今日考试次数");
     }
@@ -858,6 +918,10 @@ public static class StudentManager
             account.RecentRuns = new List<StudentRunRecord>();
         if (account.LastQuizDate == null)
             account.LastQuizDate = "";
+        if (account.QuizQuestionIds == null)
+            account.QuizQuestionIds = new List<int>();
+        if (account.QuizProgressDate == null)
+            account.QuizProgressDate = "";
         if (account.TangramCleared == null)
             account.TangramCleared = new List<int>();
         if (account.HuarongCleared == null)

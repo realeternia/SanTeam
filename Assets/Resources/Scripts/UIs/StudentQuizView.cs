@@ -7,9 +7,10 @@ using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// 每日考试视图（语文/数学等，每次从 StudentQuizConfig 抽 10 题，4 选 1）。
+/// 每日考试视图（语文/数学/英语/科学混合，每次从 StudentQuizConfig 随机抽 10 题，4 选 1）。
 /// 全屏面板，静态布局来自 Resources/Prefabs/UIs/StudentQuizPanel.prefab（可在 Inspector 调整）。
-/// 每天一次：语文/数学等从 StudentQuizConfig 抽 10 题（每答对 2 题 +1 科技点）；
+/// 每天一次：打开后直接从全部题库随机抽题（每答对 2 题 +1 科技点），不再按科目选择；
+/// 抽到的题目与作答进度会写入账号存档，中途退出再次进入从下一题继续，题目不变。
 /// 七巧板/华容道已拆分为独立小游戏，不在此处。
 /// </summary>
 public class StudentQuizView : MonoBehaviour
@@ -23,17 +24,12 @@ public class StudentQuizView : MonoBehaviour
     private int examIndex;
     private int examCorrect;
 
-    [Header("科目选择")]
+    [Header("科目选择（已废弃，保留预制体引用用于隐藏）")]
     [SerializeField] private GameObject categoryPanel;
-    [SerializeField] private RectTransform categoryRoot;
-    [SerializeField] private Button categoryButtonTemplate;
-    [SerializeField] private Button categoryCloseBtn;
 
     [Header("考试")]
     [SerializeField] private GameObject examPanel;
-    [SerializeField] private TMP_Text examTitleText;
     [SerializeField] private TMP_Text examProgressText;
-    [SerializeField] private TMP_Text examScoreText;
     [SerializeField] private TMP_Text examQuestionText;
     [SerializeField] private TMP_Text examFeedbackText;
     [SerializeField] private Button examCloseBtn;
@@ -81,7 +77,14 @@ public class StudentQuizView : MonoBehaviour
     private void Initialize()
     {
         BindButtons();
-        ShowCategorySelect();
+        if (categoryPanel != null) categoryPanel.SetActive(false);
+        if (StudentManager.HasAnsweredQuizToday())
+        {
+            SystemTip.Show("今日已考过，明天再来");
+            CloseSelf();
+            return;
+        }
+        StartExam();
     }
 
     private void BindButtons()
@@ -89,7 +92,6 @@ public class StudentQuizView : MonoBehaviour
         if (buttonsBound)
             return;
         buttonsBound = true;
-        if (categoryCloseBtn != null) categoryCloseBtn.onClick.AddListener(CloseSelf);
         if (examCloseBtn != null) examCloseBtn.onClick.AddListener(CloseSelf);
         if (examFinishBtn != null)
         {
@@ -102,8 +104,6 @@ public class StudentQuizView : MonoBehaviour
             if (examOptionButtons[i] != null)
                 examOptionButtons[i].onClick.AddListener(() => OnExamOption(optIndex));
         }
-        if (categoryButtonTemplate != null)
-            categoryButtonTemplate.gameObject.SetActive(false);
         if (gmResetBtn != null)
         {
             gmResetBtn.gameObject.SetActive(Debug.isDebugBuild);
@@ -117,82 +117,25 @@ public class StudentQuizView : MonoBehaviour
         SystemTip.Show("已重置今日考试次数");
     }
 
-    // ---------------- 科目选择 ----------------
-
-    private void ShowCategorySelect()
-    {
-        var categories = new List<string>();
-        foreach (var cfg in StudentQuizConfig.ConfigList)
-        {
-            if (cfg == null || string.IsNullOrEmpty(cfg.Category))
-                continue;
-            if (!categories.Contains(cfg.Category))
-                categories.Add(cfg.Category);
-        }
-        if (categories.Count == 0)
-        {
-            GameLog.Error("StudentQuizView.ShowCategorySelect: StudentQuizConfig 题目为空");
-            SystemTip.Show("题库为空");
-            CloseSelf();
-            return;
-        }
-
-        if (categoryPanel != null) categoryPanel.SetActive(true);
-        if (examPanel != null) examPanel.SetActive(false);
-
-        // 清掉上次动态生成的科目按钮（保留模板）
-        if (categoryRoot != null && categoryButtonTemplate != null)
-        {
-            for (int i = categoryRoot.childCount - 1; i >= 0; i--)
-            {
-                var child = categoryRoot.GetChild(i).gameObject;
-                if (child == categoryButtonTemplate.gameObject)
-                    continue;
-                child.SetActive(false);
-                Destroy(child);
-            }
-
-            float totalWidth = categories.Count * 220f + (categories.Count - 1) * 40f;
-            for (int i = 0; i < categories.Count; i++)
-            {
-                string category = categories[i];
-                var btn = Instantiate(categoryButtonTemplate, categoryRoot);
-                btn.gameObject.SetActive(true);
-                var rt = btn.GetComponent<RectTransform>();
-                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-                rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(220f, 90f);
-                rt.anchoredPosition = new Vector2(-totalWidth * 0.5f + 110f + i * 260f, -40f);
-                var label = btn.GetComponentInChildren<TMP_Text>();
-                if (label != null)
-                {
-                    label.text = category;
-                }
-                btn.onClick.AddListener(() => StartExam(category));
-            }
-        }
-    }
-
     // ---------------- 考试 ----------------
 
-    private void StartExam(string category)
+    private void StartExam()
     {
-        if (StudentManager.HasAnsweredQuizToday())
-        {
-            SystemTip.Show("今日已考过，明天再来");
+        // 今日有未完成的答题进度：沿用原题目与进度继续
+        if (TryResumeExam())
             return;
-        }
 
         var pool = new List<StudentQuizConfig>();
         foreach (var cfg in StudentQuizConfig.ConfigList)
         {
-            if (cfg != null && cfg.Category == category)
+            if (cfg != null)
                 pool.Add(cfg);
         }
         if (pool.Count == 0)
         {
-            GameLog.Error("StudentQuizView.StartExam: 分类[" + category + "]没有题目");
-            SystemTip.Show("该科目暂无题目");
+            GameLog.Error("StudentQuizView.StartExam: StudentQuizConfig 题目为空");
+            SystemTip.Show("题库为空");
+            CloseSelf();
             return;
         }
 
@@ -211,16 +154,63 @@ public class StudentQuizView : MonoBehaviour
 
         examIndex = 0;
         examCorrect = 0;
+        SaveQuizProgress();
+        ShowExamPanel();
+        RenderQuestion();
+    }
+
+    /// <summary>恢复今日未完成的答题进度：题目顺序、已答题数、已答对数都不变。</summary>
+    private bool TryResumeExam()
+    {
+        var ids = new List<int>();
+        int answered;
+        int correct;
+        if (!StudentManager.TryGetQuizProgress(ids, out answered, out correct))
+            return false;
+
+        var questions = new List<StudentQuizConfig>();
+        for (int i = 0; i < ids.Count; i++)
+        {
+            if (!StudentQuizConfig.HasConfig(ids[i]))
+            {
+                // 题库调整导致旧题目失效，丢弃进度重新出题
+                GameLog.Warn("StudentQuizView.TryResumeExam: 进度含无效题目 id=" + ids[i] + "，重新出题");
+                StudentManager.ClearQuizProgress();
+                StudentManager.Save();
+                return false;
+            }
+            questions.Add(StudentQuizConfig.GetConfig(ids[i]));
+        }
+
+        examQuestions.Clear();
+        examQuestions.AddRange(questions);
+        examIndex = Mathf.Clamp(answered, 0, examQuestions.Count);
+        examCorrect = Mathf.Clamp(correct, 0, examIndex);
+        ShowExamPanel();
+        RenderQuestion();
+        return true;
+    }
+
+    /// <summary>切到答题页并重置选项按钮状态。</summary>
+    private void ShowExamPanel()
+    {
         if (categoryPanel != null) categoryPanel.SetActive(false);
         if (examPanel != null) examPanel.SetActive(true);
-        if (examTitleText != null) examTitleText.text = category + "考试";
         if (examFinishBtn != null) examFinishBtn.gameObject.SetActive(false);
         for (int i = 0; i < examOptionButtons.Length; i++)
         {
             if (examOptionButtons[i] != null)
                 examOptionButtons[i].gameObject.SetActive(true);
         }
-        RenderQuestion();
+    }
+
+    /// <summary>把当前题目与答题进度写入账号存档，中途退出后可继续。</summary>
+    private void SaveQuizProgress()
+    {
+        var ids = new List<int>(examQuestions.Count);
+        for (int i = 0; i < examQuestions.Count; i++)
+            ids.Add(examQuestions[i].Id);
+        StudentManager.SaveQuizProgress(ids, examIndex, examCorrect);
     }
 
     private void RenderQuestion()
@@ -235,9 +225,7 @@ public class StudentQuizView : MonoBehaviour
 
         var q = examQuestions[examIndex];
         if (examProgressText != null)
-            examProgressText.text = string.Format("第 {0}/{1} 题", examIndex + 1, examQuestions.Count);
-        if (examScoreText != null)
-            examScoreText.text = string.Format("答对 {0}", examCorrect);
+            examProgressText.text = FormatScoreText();
         if (examQuestionText != null)
             examQuestionText.text = q.Question;
 
@@ -251,6 +239,17 @@ public class StudentQuizView : MonoBehaviour
         }
         if (examFeedbackText != null)
             examFeedbackText.text = "";
+    }
+
+    /// <summary>成绩富文本："答对数/总题数  答对数对答错数错"，对错数量分别着色。</summary>
+    private string FormatScoreText()
+    {
+        int wrong = Mathf.Max(0, examIndex - examCorrect);
+        string correctHex = ColorUtility.ToHtmlStringRGB(SysColor.UI.NextLv);
+        string wrongHex = ColorUtility.ToHtmlStringRGB(SysColor.Battle.DamageColor);
+        return string.Format(
+            "<color=#{0}>{1}</color>/{2}  <color=#{0}>{3}对</color><color=#{4}>{5}错</color>",
+            correctHex, examCorrect, examQuestions.Count, examCorrect, wrongHex, wrong);
     }
 
     private void OnExamOption(int index)
@@ -275,6 +274,7 @@ public class StudentQuizView : MonoBehaviour
         }
 
         examIndex++;
+        SaveQuizProgress();
         StartCoroutine(NextQuestionRoutine());
     }
 
@@ -291,11 +291,9 @@ public class StudentQuizView : MonoBehaviour
         int points = StudentManager.SubmitExam(examCorrect);
 
         if (examProgressText != null)
-            examProgressText.text = "考试结束";
-        if (examScoreText != null)
-            examScoreText.text = "";
+            examProgressText.text = "考试结束  " + FormatScoreText();
         if (examQuestionText != null)
-            examQuestionText.text = string.Format("答对 {0}/{1} 题", examCorrect, examQuestions.Count);
+            examQuestionText.text = "本次考试已完成";
         if (examFeedbackText != null)
         {
             examFeedbackText.text = points > 0

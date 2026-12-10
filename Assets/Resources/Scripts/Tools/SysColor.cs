@@ -329,6 +329,20 @@ public static class SysColor
         public static readonly Color Tip = new Color(0.75f, 0.8f, 0.85f, 1f);              // 操作提示
     }
 
+    // 小游戏选关面板配色（华容道 / 七巧板共用）
+    public static class LevelSelect
+    {
+        public static readonly Color MaskBg = new Color(0f, 0f, 0f, 0.65f);                 // 全屏遮罩
+        public static readonly Color PanelBg = new Color(0.06f, 0.07f, 0.09f, 1f);          // 面板底色
+        public static readonly Color CellNormal = new Color(0.20f, 0.20f, 0.25f, 0.95f);    // 格子-未通关
+        public static readonly Color CellCleared = new Color(0.16f, 0.38f, 0.20f, 0.95f);   // 格子-已通关
+        public static readonly Color CellCurrent = new Color(0.72f, 0.58f, 0.15f, 1f);      // 格子-当前关卡
+        public static readonly Color Text = new Color(1f, 0.95f, 0.85f);                    // 关卡名
+        public static readonly Color Difficulty = new Color(1f, 0.75f, 0.1f);               // 难度
+        public static readonly Color Cleared = new Color(0.4f, 1f, 0.4f);                   // 已通关
+        public static readonly Color Uncleared = new Color(0.6f, 0.6f, 0.6f);               // 未通关
+    }
+
     // 七巧板小游戏配色
     public static class Tangram
     {
