@@ -157,6 +157,10 @@ public class WorldManager : MonoBehaviour
         currentMatch = null; // 重置号位分配，本场重新随机
         var roundCfg = GameRoundConfig.GetConfig(Math.Min(100, GameManager.Instance.year));
         isPveRound = roundCfg.RoundType == 1;
+        // 调试阵容是 1 号位 vs 2 号位的对抗测试，强制按 PVP 结算：
+        // PVE 回合的敌我判定只认「同号位+8」的怪物，会让 1/2 号位互不算敌人，导致双方索敌为空、全程原地不动
+        if (GameManager.Instance.HasDebugLineup())
+            isPveRound = false;
         // GameRoundConfig 只维护 PVE 回合（RoundType=1）的怪物布阵；PVP 回合（含单数玩家补位野怪）
         // 往前找最近一个 PVE 回合的阵容复用，避免每一行都重复填同一套 SoldierList。
         var pveLineupCfg = roundCfg;
