@@ -330,6 +330,15 @@ namespace UnityEngine
         public static float Pow(float f, float p) { return (float)Math.Pow(f, p); }
         public static float Sin(float f) { return (float)Math.Sin(f); }
         public static float Cos(float f) { return (float)Math.Cos(f); }
+        public static float Atan2(float y, float x) { return (float)Math.Atan2(y, x); }
+        /// <summary>两个角度(度)之间的最短差值，范围 -180~180</summary>
+        public static float DeltaAngle(float current, float target)
+        {
+            float delta = (target - current) % 360f;
+            if (delta > 180f) delta -= 360f;
+            if (delta < -180f) delta += 360f;
+            return delta;
+        }
 
         public static float Lerp(float a, float b, float t) { return a + (b - a) * Clamp01(t); }
         public static float MoveTowards(float current, float target, float maxDelta)

@@ -71,11 +71,11 @@ public class BattleSim
         Game = new GameManager();
         GameManager.Instance = Game;
         Game.players = new PlayerInfo[2];
-        // pid 0 = 甲（side1），pid 1 = 乙（side2）；PlayerConfig 用 1 旺仔 / 2 布布
+        // pid 0 = 甲（side1），pid 1 = 乙（side2）；PlayerConfig 用 2 布布 / 3 翔阳
         Game.players[0] = new PlayerInfo();
-        Game.players[0].Init(0, 1);
+        Game.players[0].Init(0, 2);
         Game.players[1] = new PlayerInfo();
-        Game.players[1].Init(1, 2);
+        Game.players[1].Init(1, 3);
 
         World = new WorldManager();
         WorldManager.Instance = World;

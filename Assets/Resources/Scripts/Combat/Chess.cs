@@ -65,19 +65,10 @@ public class Chess : MonoBehaviour
     // 治疗结算事件：healer, target, effectiveHeal(不超过目标生命缺口的有效治疗量)。仅真实治疗(isHeal=true)触发，供战斗模拟器统计治疗榜
     public static event System.Action<Chess, Chess, int> OnHealDealt;
 
-    private Vector3? moveDest = null;
-    // 挤人：后方单位本 tick 传来的前推方向(被推单位处理完即清零；顺序不同最多延后一帧)
-    private Vector3 pendingPush;
-    // 临时诊断：每个单位只打一条"本单位为什么不动"的日志（定位完删除）
-    private bool diagDone;
-    // 临时诊断：最近一次步长计算失败原因（定位完删除）
-    private string lastStepFail = "";
-    // 本 tick 是否已通过寻路移动过(移动单位由移动互斥力控制间距，未移动的走位置级间距松弛，避免重复施加)
-    private bool movedThisTick;
-    // 上次短程寻路重规划时间(移动目标远距离变化大，定期重算途经点)
-    private float moveDestPlanTime = -1f;
-    // 单位侧向错位方向(±1，按id奇偶分边)：拥挤时叠加横向分量打散同向队列，独行不偏移
-    private float laneBias;
+    // 索敌决策(候选筛选/打分/目标粘性/攻击槽位登记)
+    private readonly UnitTargeting targeting = new UnitTargeting();
+    // 移动决策(转向移动/包抄/挤人/间距松弛)
+    private readonly UnitMovement movement = new UnitMovement();
     // 地面基准高度与微调偏移：贴脸单位按id微调y错开(0/0.15/0.3三档)，避免模型重叠z-fighting闪面
     public float baseY;
     public float heightOffset;
@@ -138,14 +129,6 @@ public class Chess : MonoBehaviour
     public float attackSpeed; //攻击频率（每秒攻击次数，=攻速值/30；攻速20=1.5秒/次，15=2秒/次）
     public float attackSpeedRate; //攻速比例加成（0.1=+10%，最终攻速=attackSpeed×(1+attackSpeedRate)）
     private float lastAttackTime = 0f;
-    private float lastTargetUpdateTime = 0f; // 上次更新目标的时间
-    // 邻居/间距查询复用列表：每 tick 调用，避免重复分配
-    private readonly List<Chess> nearUnitsBuffer = new List<Chess>();
-    // 索敌复用缓冲：FindTarget 每3秒/单位调用，避免生成多个临时 List
-    private readonly List<Chess> enemyBuffer = new List<Chess>();
-    private readonly List<(Chess chess, float distance)> targetCandidates = new List<(Chess, float)>();
-    private readonly List<(Chess chess, float distance)> targetFiltered = new List<(Chess, float)>();
-    private readonly List<(Chess chess, float score)> targetScored = new List<(Chess, float)>();
 
     public HeroInfo heroInfo;
 
@@ -201,8 +184,8 @@ public class Chess : MonoBehaviour
             ApplyEntitySize(SoldierConfig.GetConfig(soldierId).EntitySize);
             entitySize = Mathf.Max(transform.localScale.x, transform.localScale.z);
         }
-        // 侧向错位方向按id奇偶分边，避免同向部队整齐排队成一条线
-        laneBias = id % 2 == 0 ? 1f : -1f;
+        // 移动状态初始化：侧向错位方向按id奇偶分边，避免同向部队整齐排队成一条线
+        movement.Reset(id);
         // 记录地面基准高度并微调y错开：贴脸单位高度差0.15m三档，避免模型重叠z-fighting闪面
         baseY = transform.position.y;
         heightOffset = (id % 10) * 0.0015f;
@@ -382,11 +365,11 @@ public class Chess : MonoBehaviour
         MoveAndFight(deltaTime);
 
         // 挤人：被后方单位顶着时，前方有空隙就慢慢往前挤让位
-        ApplyPush();
+        movement.ApplyPush(this);
 
         // 单位间距松弛：射程内/引导/眩晕等已停止移动的单位同样执行，防止围拢堆叠、位移后叠点
         // (本 tick 已移动的单位普通贴边接触由移动步长限制接管，这里只校正瞬移/位移造成的重度叠点)
-        ResolveUnitSpacing(movedThisTick ? 1f : 0f);
+        movement.ResolveUnitSpacing(this);
 
         // 兜底落地：移动/间距只改 x/z，y 一旦被写成空中高度就不会自动回落，此处每 tick 校正一次
         EnsureOnGround();
@@ -529,204 +512,76 @@ public class Chess : MonoBehaviour
             heroInfo.SetAttr(this.ap, this.atk);
     }
 
+    /// <summary>锁定指定目标(技能用)：设置当前目标并重新开始索敌计时</summary>
     public void LockTarget(Chess target1)
     {
-        targetChess = target1;
-        lastTargetUpdateTime = Time.time;
+        targeting.LockTarget(this, target1);
     }
 
     // 寻找side不等于自己的单位
     public void FindTarget()
     {
-        if (attackRange == 0)
-            return;
-
-        // 混乱：索敌改为最近的己方单位（攻击自己人）
-        if (chaosCount > 0)
-        {
-            FindChaosTarget();
-            return;
-        }
-
-        // 嘲讽：身上挂着嘲讽 Buff(BuffTaunt) 时强制把嘲讽者(BuffTaunt.caster)作为目标；
-        // 嘲讽者已阵亡/已离场则忽略该嘲讽，回落到常规索敌（Buff 由技能 BuffId="嘲" 命中时施加）；
-        // 嘲讽者带隐匿(BuffStealth)时同样忽略（隐匿是嘲讽的反效果，无法被锁定）
-        var tauntBuff = GetBuff(CombatConst.TauntBuffId);
-        if (tauntBuff != null && tauntBuff.caster != null && tauntBuff.caster.hp > 0
-            && !tauntBuff.caster.HasBuff(CombatConst.StealthBuffId))
-        {
-            targetChess = tauntBuff.caster;
-            return;
-        }
-
-        // 获取所有敌方单位：range传0表示全地图索敌（单位必须知道远处敌人的位置才能向其推进，近战单位射程近不能因此失去索敌能力）
-        WorldManager.Instance.GetEnemyInRange(transform.position, 0, side, enemyBuffer);
-
-        // 收集所有有效目标及其距离（复用缓冲，避免每3秒生成临时 List）
-        targetCandidates.Clear();
-        foreach (Chess chess in enemyBuffer)
-        {
-            if (chess == this || chess == null)
-                continue;
-            // 隐匿：身上挂着隐匿 Buff 的敌方单位无法被锁定（嘲讽的反效果），直接跳过
-            if (chess.HasBuff(CombatConst.StealthBuffId))
-                continue;
-            float distance = WorldManager.Instance.GetRange(transform.position, chess.transform.position);
-            targetCandidates.Add((chess, distance));
-        }
-
-        // 组队模式（两大阵营）：优先锁定与自己号位配对的 1v1 对手（1↔2、3↔4、5↔6、7↔8），
-        // 配对对手全部阵亡/隐匿后再回落到其他号位的敌人
-        if (WorldManager.Instance.MapRule == 1)
-        {
-            bool hasPaired = false;
-            for (int i = 0; i < targetCandidates.Count; i++)
-            {
-                if ((targetCandidates[i].chess.side + 1) / 2 == (side + 1) / 2)
-                {
-                    hasPaired = true;
-                    break;
-                }
-            }
-            if (hasPaired)
-            {
-                int write = 0;
-                for (int i = 0; i < targetCandidates.Count; i++)
-                {
-                    var candidate = targetCandidates[i];
-                    if ((candidate.chess.side + 1) / 2 == (side + 1) / 2)
-                        targetCandidates[write++] = candidate;
-                }
-                targetCandidates.RemoveRange(write, targetCandidates.Count - write);
-            }
-        }
-
-        // 如果没有有效目标，直接返回
-        if (targetCandidates.Count == 0)
-        {
-            targetChess = null;
-            return;
-        }
-
-        // 按距离排序
-        targetCandidates.Sort((a, b) => a.distance.CompareTo(b.distance));
-
-        // 获取最近单位的距离
-        float nearestDistance = targetCandidates[0].distance;
-        // 判定"射程内"同样叠加双方占位半径，与 CheckInAttackRange 的命中口径保持一致
-        float nearestReach = attackRange + UnitRadius + targetCandidates[0].chess.UnitRadius;
-
-        targetFiltered.Clear();
-        if (nearestDistance <= nearestReach)
-        {
-            // 有射程内的，就继续找一个射程内的
-            float reach = attackRange + UnitRadius;
-            for (int i = 0; i < targetCandidates.Count; i++)
-            {
-                var candidate = targetCandidates[i];
-                if (candidate.distance <= reach + candidate.chess.UnitRadius)
-                    targetFiltered.Add(candidate);
-            }
-        }
-        else
-        {
-            float limit = nearestDistance + 10f;
-            for (int i = 0; i < targetCandidates.Count; i++)
-            {
-                var candidate = targetCandidates[i];
-                if (candidate.distance <= limit)
-                    targetFiltered.Add(candidate);
-            }
-        }
-
-        // 如果筛选后不足3个，则取全部；只对前3个打分
-        int takeCount = Mathf.Min(3, targetFiltered.Count);
-        targetScored.Clear();
-        for (int i = 0; i < takeCount; i++)
-        {
-            var candidate = targetFiltered[i];
-            targetScored.Add((candidate.chess, CalculateTargetScore(candidate.chess)));
-        }
-
-        // 按分数降序排序
-        targetScored.Sort((a, b) => b.score.CompareTo(a.score));
-
-        // 选择分数最高的作为目标
-        targetChess = targetScored[0].chess;
+        targeting.FindTarget(this);
     }
 
-    // 混乱：在己方存活单位中选最近的作为攻击目标
-    private void FindChaosTarget()
+    /// <summary>本单位周围还剩多少个空闲攻击槽位(供需贴身攻击的敌人索敌时择优)</summary>
+    public int GetFreeAttackSlotCount(Chess attacker)
     {
-        WorldManager.Instance.GetUnitsInRangeAll(transform.position, 0, side, nearUnitsBuffer);
-        var allUnits = nearUnitsBuffer;
-        Chess nearest = null;
-        float nearestDist = float.MaxValue;
-        foreach (var other in allUnits)
-        {
-            if (other == null || other == this || other.hp <= 0 || other.side != side)
-                continue;
-            float d = WorldManager.Instance.GetRange(transform.position, other.transform.position);
-            if (d < nearestDist)
-            {
-                nearestDist = d;
-                nearest = other;
-            }
-        }
-        targetChess = nearest;
+        return targeting.GetFreeAttackSlotCount(this, attacker);
     }
 
-    // 计算目标分数
-    private float CalculateTargetScore(Chess target)
+    /// <summary>
+    /// 为攻击者分配本单位周围的攻击槽位并返回槽位世界坐标；
+    /// 槽位已满或全部被墙占用时返回 false，由调用方退回为直接走向本单位中心。
+    /// </summary>
+    public bool TryGetAttackSlot(Chess attacker, out Vector3 pos)
     {
-        float score = target.isHero ? 10 : 30;
+        return targeting.TryGetAttackSlot(this, attacker, out pos);
+    }
 
-        // 生命值权重（生命值越低分数越高）
-        var targetHpRate = (float)target.hp / target.maxHp;
-        if (targetHpRate < 0.5f)
-            score += (0.5f - targetHpRate) * 100f + 10;
-
-        return score;
+    /// <summary>挤推请求：后方单位被堵住且两侧都绕不过去时调用，请前方同阵营单位往前让位(实际位移见 UnitMovement.ApplyPush)</summary>
+    public void RequestPush(Vector3 dir)
+    {
+        movement.RequestPush(dir);
     }
 
     private void MoveAndFight(float deltaTime)
     {
-        movedThisTick = false;
+        movement.BeginTick();
 
         // 眩晕(noActionCount>0)或引导中(castingSkillId>0)都无法移动/普攻
         if (noActionCount > 0 || castingSkillId > 0)
         {
-            DiagOnce("眩晕/引导");
+            movement.DiagOnce(this, "眩晕/引导");
             return;
         }
 
         // 空中位移（跳跃/俯冲）期间位置由技能协程接管，屏蔽寻路、普攻与叛逃回退
         if (isJumping)
         {
-            DiagOnce("空中位移");
+            movement.DiagOnce(this, "空中位移");
             return;
         }
 
         // 木桩：调试用固定靶，不索敌、不移动也不攻击
         if (isDummy)
         {
-            DiagOnce("木桩");
+            movement.DiagOnce(this, "木桩");
             return;
         }
 
         // 叛逃：不受控制，持续朝初始位置后退（不索敌/不攻击）
         if (fleeCount > 0)
         {
-            DiagOnce("叛逃后退");
-            MoveBackToSpawn();
+            movement.DiagOnce(this, "叛逃后退");
+            movement.MoveBackToSpawn(this);
             return;
         }
 
-        // 每3秒重新寻找目标
-        if (Time.time - lastTargetUpdateTime >= 3f)
+        // 定时重新索敌(目标粘性在 UnitTargeting 内处理：分数接近时不换目标)
+        if (targeting.IsRetargetDue)
         {
             FindTarget();
-            lastTargetUpdateTime = Time.time;
         }
 
         // 检查目标是否存在（目标阵亡或进入隐匿后需立即重新索敌，避免继续锁定无法被选中的单位）
@@ -737,7 +592,7 @@ public class Chess : MonoBehaviour
 
             if (targetChess == null)
             {
-                DiagOnce("无目标(索敌为空)");
+                movement.DiagOnce(this, "无目标(索敌为空)");
                 return;
             }
         }
@@ -745,13 +600,17 @@ public class Chess : MonoBehaviour
         // 检查是否有辅助技能
         if (SkillManager.CheckAidSkill(this))
         {
-            DiagOnce("辅助技能接管");
+            movement.DiagOnce(this, "辅助技能接管");
             return;
         }
 
         // 检查目标是否在攻击范围内（射程 + 双方占位半径，见 CheckInAttackRange）
         if (CheckInAttackRange(targetChess, attackRange))
         {
+            // 贴身攻击的单位登记占用目标的一个攻击槽位，供后来索敌的敌人判断哪些位置已经有人
+            if (UnitTargeting.UsesAttackSlots(this))
+                targetChess.TryGetAttackSlot(this, out _);
+
             attackPoint += deltaTime * attackSpeed * (1 + attackSpeedRate);
             // 检查攻击冷却（攻击频率累积满1次即可出手，attackSpeed=攻速值/30，attackSpeedRate为乘法比例加成）
             if (attackPoint >= 1f)
@@ -771,344 +630,12 @@ public class Chess : MonoBehaviour
                 }
             }
             lastAttackTime = Time.time;
-            DiagOnce("已在射程内普攻");
+            movement.DiagOnce(this, "已在射程内普攻");
             return;
         }
 
-        if (noMoveCount > 0 || moveSpeed == 0)
-        {
-            DiagOnce("强制位移/移速为0");
-            return;
-        }
-
-        // 短程寻路重规划：无目的地/到达途经点/定期重算，绕墙取下一格
-        float now = Time.time;
-        if (moveDest == null
-            || now - moveDestPlanTime >= CombatConst.MoveReplanInterval
-            || WorldManager.Instance.GetRange(transform.position, moveDest.Value) <= moveSpeed * 0.1f)
-        {
-            ReplanMoveDest();
-        }
-
-        if (moveDest != null)
-        {
-            // 基础移动方向：朝向途经点(直线通畅时途经点即目标位置)
-            Vector3 moveDir = moveDest.Value - transform.position;
-            moveDir.y = 0;
-            float dist = moveDir.magnitude;
-            if (dist < 0.01f)
-            {
-                DiagOnce("已到途经点");
-                return;
-            }
-            moveDir /= dist;
-
-            // 互斥力：与周围过近的单位互相推开(目标除外)，防止贴脸黏住、顺势绕人
-            float step = moveSpeed * 0.05f;
-            Vector3 separation = GetSeparationPush();
-            if (separation.sqrMagnitude > 0.0001f)
-            {
-                // 只保留侧向分量：去掉与前进方向相反的推力，否则被前方单位顶住时会被反复推回
-                float backward = Vector3.Dot(separation, moveDir);
-                if (backward < 0f)
-                    separation -= moveDir * backward;
-                if (separation.sqrMagnitude > 0.0001f)
-                    moveDir = (moveDir + separation).normalized;
-            }
-
-            // 侧向错位：拥挤(存在互斥力)时叠加横向分量，打散同向队列；独行时不偏移
-            Vector3 lateral = Vector3.Cross(Vector3.up, moveDir) * laneBias
-                * CombatConst.MoveLaneBias * Mathf.Min(separation.magnitude, 1f);
-            moveDir = (moveDir + lateral).normalized;
-
-            // 直行→左右包抄→挤人：直行被单位/墙挡住时先尝试从两侧绕(不往后方绕，太远)，
-            // 两侧都走不通才原地停住，并请正前方挡路的同阵营单位往前挤让位
-            Vector3 sideDir = Vector3.Cross(Vector3.up, moveDir) * laneBias;
-            if (TryGetStepDelta(moveDir * step, step * 0.3f, false, out var delta, out Chess blocker)
-                || TryGetStepDelta((moveDir + sideDir).normalized * step, step * 0.3f, false, out delta, out _)
-                || TryGetStepDelta((moveDir - sideDir).normalized * step, step * 0.3f, false, out delta, out _))
-            {
-                DiagOnce($"移动成功 delta={delta} moveDir={moveDir} step={step}");
-                transform.position += delta;
-                movedThisTick = true;
-                return;
-            }
-
-            // 前后左右都被堵死：向正前方同阵营单位传递挤推(由它自行判断前方是否有空隙，有空隙才慢慢前移)
-            DiagOnce($"三方向全堵 blocker={ (blocker != null ? blocker.name : "null" ) } moveDir={moveDir} step={step} fail={lastStepFail}");
-            if (blocker != null && blocker.side == side)
-                blocker.RequestPush(moveDir);
-        }
-    }
-
-    // 临时诊断：每个单位只记录第一条决策日志，用于定位"原地不动"卡在哪个分支（定位完删除）
-    private void DiagOnce(string reason)
-    {
-        if (diagDone)
-            return;
-        diagDone = true;
-        var targetName = targetChess != null ? targetChess.name : "null";
-        var destText = moveDest.HasValue ? moveDest.Value.ToString() : "null";
-        GameLog.Debug($"[MoveDiag] {name} side={side} hp={hp} pos={transform.position} target={targetName} " +
-            $"moveDest={destText} moveSpeed={moveSpeed} attackSpeed={attackSpeed} attackRange={attackRange} " +
-            $"moveDirCountdown={noMoveCount} noAction={noActionCount} casting={castingSkillId} reason={reason}");
-    }
-
-    // 计算某个方向的移动步长：按前方单位的最小间距收紧，只削掉"朝对方推进"的分量、保留切向分量(可贴着对方侧身绕行)；
-    // 收得太狠(<minStep)或下一位置踩墙都视为走不通，返回 false。
-    // includeTarget=true 时连自身目标/以自身为目标的单位也参与收紧(挤推用：不能把单位挤进对方身体)
-    private bool TryGetStepDelta(Vector3 dir, float minStep, bool includeTarget, out Vector3 delta, out Chess blocker)
-    {
-        delta = dir;
-        blocker = null;
-        float step = dir.magnitude;
-        if (step < 0.0001f)
-            return false;
-
-        var queryRange = Mathf.Max(CombatConst.UnitSpacingQueryMeters,
-            UnitRadius * 2f + CombatConst.UnitSpacingPadding + step);
-        WorldManager.Instance.GetUnitsInRangeAll(transform.position, queryRange, side, nearUnitsBuffer);
-        float removedMax = 0f;
-        foreach (var other in nearUnitsBuffer)
-        {
-            if (other == this || other.hp <= 0 || other.isShadow)
-                continue;
-            // 与自身目标/以自身为目标的单位、完全重合的单位不做间距收紧(与 ResolveUnitSpacing 的豁免一致，
-            // 否则被顶住又没人能推开，会永久卡死)
-            if (!includeTarget && (other == targetChess || other.targetChess == this))
-                continue;
-            Vector3 offset = other.transform.position - transform.position;
-            offset.y = 0f;
-            float dist = offset.magnitude;
-            if (dist < 0.01f)
-                continue;
-            float minDist = UnitRadius + other.UnitRadius + CombatConst.UnitSpacingPadding;
-            float gap = dist - minDist;
-            Vector3 u = offset / dist;
-            float along = Vector3.Dot(delta, u);
-            if (along <= 0f || gap >= along)
-                continue;
-            float allowed = Mathf.Max(0f, gap);
-            delta -= u * (along - allowed);
-            if (along - allowed > removedMax)
-            {
-                removedMax = along - allowed;
-                blocker = other;
-            }
-        }
-
-        if (delta.magnitude < minStep)
-        {
-            lastStepFail = $"步长不足 delta={delta.magnitude:0.###}<minStep={minStep:0.###}";
-            return false;
-        }
-        if (WorldManager.Instance.CheckPositionBlocked(this, transform.position + delta))
-        {
-            lastStepFail = $"踩墙 next={transform.position + delta}";
-            return false;
-        }
-        return true;
-    }
-
-    /// <summary>
-    /// 挤推请求：后方单位被堵住且两侧都绕不过去时调用，请前方单位往前让位。
-    /// 这里只记录前推方向，实际位移由被推单位在自己逻辑里判断"前方是否有空隙"后执行。
-    /// </summary>
-    public void RequestPush(Vector3 dir)
-    {
-        dir.y = 0f;
-        if (dir.sqrMagnitude < 0.0001f)
-            return;
-        pendingPush = dir.normalized;
-    }
-
-    // 挤人：被后方单位顶着时，前方有空隙就慢慢往前挤让位(近战已贴脸/前方无空隙则不动)
-    private void ApplyPush()
-    {
-        Vector3 pushDir = pendingPush;
-        pendingPush = Vector3.zero;
-        if (pushDir.sqrMagnitude < 0.0001f)
-            return;
-        // 自己本 tick 已经在走的单位不需要被推(避免叠加加速)，只挤站在原地不动的单位
-        if (movedThisTick)
-            return;
-        // 眩晕/引导/空中/强制位移/静止单位不响应挤推
-        if (noActionCount > 0 || castingSkillId > 0 || isJumping || noMoveCount > 0 || moveSpeed <= 0f || isDummy)
-            return;
-
-        // 只能往自身目标方向挤：否则会被挤出射程/推离目标后再自己走回来，形成来回晃
-        if (targetChess != null && targetChess.hp > 0)
-        {
-            Vector3 toTarget = targetChess.transform.position - transform.position;
-            toTarget.y = 0f;
-            if (toTarget.sqrMagnitude > 0.0001f && Vector3.Dot(pushDir, toTarget.normalized) < 0.2f)
-                return;
-        }
-
-        // 慢慢挤：单次挤推位移只有正常移动步长的一小段；挤推连自身目标也算间距，不会把单位挤进对方身体
-        float step = moveSpeed * 0.05f * 0.4f;
-        if (!TryGetStepDelta(pushDir * step, step * 0.5f, true, out var delta, out _))
-            return;
-        transform.position += delta;
-        movedThisTick = true;
-    }
-
-    // 叛逃后退：朝初始位置直线移动（不寻路），踩墙则本次不动
-    private void MoveBackToSpawn()
-    {
-        if (moveSpeed <= 0f)
-            return;
-        Vector3 dir = spawnPosition - transform.position;
-        dir.y = 0f;
-        float dist = dir.magnitude;
-        if (dist < 0.05f)
-            return;
-        dir /= dist;
-        Vector3 next = transform.position + dir * moveSpeed * 0.05f;
-        if (WorldManager.Instance.CheckPositionBlocked(this, next))
-            return;
-        transform.position = next;
-        movedThisTick = true;
-    }
-
-    // 短程寻路重规划：朝目标绕墙取下一个途经点；直线通畅则直接朝目标
-    private void ReplanMoveDest()
-    {
-        moveDestPlanTime = Time.time;
-
-        // 隐匿期间：移动到离自己最远的敌方单位身后，再外推自身攻击射程（深入敌后偷袭，落点被挡则回退到该单位位置）
-        if (HasBuff(CombatConst.StealthBuffId) && TryGetStealthMoveDest(out var stealthDest))
-        {
-            moveDest = stealthDest;
-            return;
-        }
-
-        var wp = WorldManager.Instance.FindMoveWaypoint(transform.position, targetChess.transform.position);
-        if (wp.HasValue)
-        {
-            var p = wp.Value;
-            p.y = transform.position.y;
-            moveDest = p;
-        }
-        else
-        {
-            // 直线通畅(或无法寻路时直接朝目标)，由踩墙校验兜底
-            moveDest = targetChess.transform.position;
-        }
-    }
-
-    /// <summary>
-    /// 隐匿移动目的点：取全地图离自身最远的存活敌方单位，目的点 = 该单位位置 + 沿"自身→该单位"方向外推自身攻击射程。
-    /// 落点踩墙时回退到该单位位置；找不到敌人返回 false。
-    /// </summary>
-    private bool TryGetStealthMoveDest(out Vector3 dest)
-    {
-        dest = Vector3.zero;
-        WorldManager.Instance.GetEnemyInRange(transform.position, 0, side, enemyBuffer);
-        var enemies = enemyBuffer;
-        Chess farthest = null;
-        float farthestDist = -1f;
-        foreach (var e in enemies)
-        {
-            if (e == null || e.hp <= 0)
-                continue;
-            float d = WorldManager.Instance.GetRange(transform.position, e.transform.position);
-            if (d > farthestDist)
-            {
-                farthestDist = d;
-                farthest = e;
-            }
-        }
-        if (farthest == null)
-            return false;
-
-        var dir = farthest.transform.position - transform.position;
-        dir.y = 0f;
-        if (dir.sqrMagnitude < 0.0001f)
-            return false;
-
-        var farPos = farthest.transform.position;
-        var target = farPos + dir.normalized * attackRange;
-        target.y = transform.position.y;
-        dest = WorldManager.Instance.CheckPositionBlocked(this, target) ? farPos : target;
-        dest.y = transform.position.y;
-        return true;
-    }
-
-    // 互斥力：与周围过近的单位互相推开(目标除外)，防止贴脸黏住导致移动卡死
-    private Vector3 GetSeparationPush()
-    {
-        Vector3 push = Vector3.zero;
-        // 邻居查询半径按自身占位尺寸扩展，确保大体积单位也能扫到会重叠的对象
-        var queryRange = Mathf.Max(CombatConst.UnitSpacingQueryMeters, UnitRadius * 2f + CombatConst.UnitSpacingPadding);
-        WorldManager.Instance.GetUnitsInRangeAll(transform.position, queryRange, side, nearUnitsBuffer);
-        var nearUnits = nearUnitsBuffer;
-        foreach (var other in nearUnits)
-        {
-            if (other == this || other == targetChess || other.hp <= 0 || other.isShadow)
-                continue;
-            Vector3 offset = transform.position - other.transform.position;
-            offset.y = 0;
-            float dist = offset.magnitude;
-            // 间距阈值按双方占位半径计算（与 ResolveUnitSpacing 的最小中心距同一口径）
-            float minDist = UnitRadius + other.UnitRadius + CombatConst.UnitSpacingPadding;
-            if (dist < 0.01f || dist >= minDist)
-                continue;
-            // 同阵营：恒定强推力(>1 压住前进意图)，防止跟屁股堆叠黏住；
-            // 敌方(非目标)：线性衰减推开，顺滑擦身而过
-            float strength = other.side == side
-                ? CombatConst.MoveSeparationAllyForce
-                : CombatConst.MoveSeparationForce * (1f - dist / minDist);
-            push += offset / dist * strength;
-        }
-        return push;
-    }
-
-    // 单位间距松弛(位置级硬约束)：与过近单位沿连线各退一步(本方法负责自身那一半)，
-    // 每 tick 执行，覆盖射程内/引导/眩晕/被位移后等所有状态，避免单位围拢成一坨或位移后叠点。
-    // minOverlap：只处理重叠深度超过该值的邻居(本 tick 已移动的单位传正值，仅校正瞬移/位移后的重度叠点，
-    // 普通贴边接触已由移动步长限制接管，避免重复施加)
-    private void ResolveUnitSpacing(float minOverlap)
-    {
-        // 静止召唤物(法术场等 moveSpeed=0)、影子不参与；被强制位移中(noMoveCount>0)交由位移协程控制，避免互相打架
-        if (moveSpeed <= 0 || isShadow || noMoveCount > 0)
-            return;
-
-        var queryRange = Mathf.Max(CombatConst.UnitSpacingQueryMeters, UnitRadius * 2f + CombatConst.UnitSpacingPadding);
-        WorldManager.Instance.GetUnitsInRangeAll(transform.position, queryRange, side, nearUnitsBuffer);
-        var nearUnits = nearUnitsBuffer;
-        Vector3 push = Vector3.zero;
-        Vector3 self = transform.position;
-        foreach (var other in nearUnits)
-        {
-            if (other == this || other.hp <= 0 || other.isShadow || other.moveSpeed <= 0)
-                continue;
-            // 与自身目标(及以自身为目标的单位)不互斥：否则会被推出攻击距离，来回抖动
-            if (other == targetChess || other.targetChess == this)
-                continue;
-
-            Vector3 offset = self - other.transform.position;
-            offset.y = 0;
-            float dist = offset.magnitude;
-            float minDist = UnitRadius + other.UnitRadius + CombatConst.UnitSpacingPadding;
-            if (dist >= minDist || minDist - dist < minOverlap)
-                continue;
-            // 完全重合时按 id 奇偶分边给一个固定方向，避免除零且能分开
-            if (dist < 0.01f)
-                offset = new Vector3(laneBias, 0f, 0f);
-            push += offset.normalized * ((minDist - dist) * 0.5f);
-        }
-
-        if (push.sqrMagnitude < 0.0001f)
-            return;
-        // 限制单 tick 位移，逐步推开，避免瞬移抖动
-        if (push.magnitude > CombatConst.UnitSpacingMaxStep)
-            push = push.normalized * CombatConst.UnitSpacingMaxStep;
-
-        Vector3 next = self + push;
-        if (WorldManager.Instance.CheckPositionBlocked(this, next))
-            return; // 推开方向踩墙则本次不动，等下次重规划
-        transform.position = next;
+        // 被目标/单位/墙挡住时的移动决策(直行/包抄/挤人)见 UnitMovement
+        movement.MoveTowardsTarget(this);
     }
 
     /// <summary>地面高度容差(米)：y 超出「地面基准 + 该容差」即视为异常悬空</summary>

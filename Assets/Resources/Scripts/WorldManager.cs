@@ -40,6 +40,9 @@ public class WorldManager : MonoBehaviour
     private bool[] sideBattleOver = new bool[8]; // 各阵营战斗是否已结束（无存活敌方：如地图规则0 独立配对中对手先被全灭）
     private bool[] sideDefeated = new bool[8]; // 各阵营是否已战败（本场参战过且已无存活单位），战败表现只处理一次
     private bool[] sideHadUnits = new bool[8]; // 各阵营本场是否参战过（避免从未参战的空阵营被判战败）
+    /// <summary>玩家自己的战斗全部结束后，剩余（其他玩家/AI）战斗的加速倍率（作用于 Time.timeScale）</summary>
+    private const float RemainingBattleSpeed = 4f;
+    private bool remainingBattleSpeedApplied; // 剩余战斗加速是否已生效（避免每 tick 重复设置与重复日志）
     // 城堡被消融替换前的原始材质（Renderer -> 原始材质数组），下一场开局恢复
     private readonly Dictionary<Renderer, Material[]> castleOriginalMats = new Dictionary<Renderer, Material[]>();
     // 本场被战败消融隐藏的城堡，下一场开局重新显示
@@ -150,6 +153,7 @@ public class WorldManager : MonoBehaviour
 
         // 从回合配置表读取本回合可刷地图权重，按权重随机选一张
         gameFinish = false;
+        ResetRemainingBattleSpeed(); // 上一场若因玩家战斗结束而加速过，开局先恢复时间流速
         isBattleActive = true;
         ResetCameraToDefault();
         hasWin = false; // 本场重置胜负标记（阵亡处理里不再重置，见 OnUnitDying）
@@ -335,6 +339,7 @@ public class WorldManager : MonoBehaviour
         }
         battleResultCells.Clear();
         isBattleActive = false;
+        ResetRemainingBattleSpeed(); // 战斗结束恢复时间流速（剩余战斗加速可能已生效）
         DisableDualCameraView();
         
         foreach (Transform child in Units.transform)
@@ -1721,6 +1726,53 @@ public class WorldManager : MonoBehaviour
         p.castleHUD = hud;
     }
 
+    /// <summary>
+    /// 玩家自己的战斗是否已全部分出胜负：所有本场参战的人类玩家（分屏双人时为两场）都结束才算。
+    /// 已淘汰/本场未参战的玩家不参与判定；某方无存活敌方（赢了）或己方全灭（输了）都算该场结束。
+    /// </summary>
+    private bool AreHumanBattlesOver()
+    {
+        if (GameManager.Instance == null || GameManager.Instance.players == null)
+            return false;
+
+        bool anyHumanInBattle = false;
+        foreach (var player in GameManager.Instance.players)
+        {
+            if (player == null || player.isAI || player.isEliminated)
+                continue;
+            int side = player.battleSide;
+            if (side < 1 || side > sideBattleOver.Length)
+                continue;
+            if (!sideHadUnits[side - 1])
+                continue; // 本场没参战（无单位），不存在"战斗结束"
+
+            anyHumanInBattle = true;
+            if (!sideBattleOver[side - 1] && !sideDefeated[side - 1])
+                return false; // 还有人类玩家的战斗在进行
+        }
+        return anyHumanInBattle;
+    }
+
+    /// <summary>玩家自己的战斗结束后，把剩余（其他玩家/AI）战斗整体加速进行，减少观战等待</summary>
+    private void UpdateRemainingBattleSpeed()
+    {
+        if (remainingBattleSpeedApplied || !AreHumanBattlesOver())
+            return;
+        remainingBattleSpeedApplied = true;
+        Time.timeScale = RemainingBattleSpeed;
+        GameLog.Info($"玩家战斗已全部结束，剩余战斗加速{RemainingBattleSpeed}倍进行");
+    }
+
+    /// <summary>恢复时间流速：战斗结束/新一场开局时调用（剩余战斗加速可能已生效）</summary>
+    private void ResetRemainingBattleSpeed()
+    {
+        if (!remainingBattleSpeedApplied)
+            return;
+        remainingBattleSpeedApplied = false;
+        Time.timeScale = 1f;
+        GameLog.Info("恢复时间流速");
+    }
+
     private IEnumerator GameUpdate()
     {
         yield return new WaitForSeconds(0.5f);
@@ -1740,9 +1792,15 @@ public class WorldManager : MonoBehaviour
 
             // 按玩家战斗刷新表现层可见性：场外战斗不再创建飘字/特效/动画/音效等
             RefreshPresentationVisibility();
+
+            // 玩家自己的战斗（分屏双人时为两场）全部分出胜负后，剩余其他战斗加速进行
+            UpdateRemainingBattleSpeed();
         }
 
         {
+            // 全场结束：恢复时间流速，后续掉落/结算表现按正常速度播放
+            ResetRemainingBattleSpeed();
+
             // 怪物掉落包变成卡牌飞向玩家头像，全部到达后等2秒再出结算界面
             if (bagDrops.Count > 0)
             {

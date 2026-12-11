@@ -201,6 +201,12 @@ namespace UnityEngine
         {
             return _gameObject.GetComponent(type);
         }
+
+        // 桩：Unity 的 Component 同样提供 GetComponentsInChildren，转给 GameObject
+        public T[] GetComponentsInChildren<T>(bool includeInactive) where T : Component, new()
+        {
+            return _gameObject.GetComponentsInChildren<T>(includeInactive);
+        }
     }
 
     public class Behaviour : Component
@@ -589,6 +595,15 @@ namespace UnityEngine
 
         public void Play() { }
         public void Stop() { }
+        public void Pause() { }
+        /// <summary>桩：headless 不做真实粒子模拟，恒为未暂停/未播放</summary>
+        public bool isPaused { get { return false; } }
+        public bool isPlaying { get { return false; } }
+    }
+
+    /// <summary>拖尾桩：headless 只关心 enabled 开关</summary>
+    public class TrailRenderer : Behaviour
+    {
     }
 
     public class Texture : Object
@@ -620,8 +635,11 @@ namespace UnityEngine
     {
     }
 
+    public enum AnimatorCullingMode { AlwaysAnimate = 0, CullUpdateTransforms = 1, CullCompletely = 2 }
+
     public class Animator : Behaviour
     {
+        public AnimatorCullingMode cullingMode { get; set; }
         public void Play(string stateName) { }
     }
 

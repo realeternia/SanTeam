@@ -489,6 +489,39 @@ public class WorldManager : MonoBehaviour
         return unitsInRange;
     }
 
+    // ---- 复用缓冲的重载：签名与游戏 WorldManager 一致，结果写入调用方列表(会先 Clear) ----
+
+    public void GetEnemyInRange(Vector3 wPos, float range, int mySide, List<Chess> result)
+    {
+        result.Clear();
+        result.AddRange(GetEnemyInRange(wPos, range, mySide));
+    }
+
+    public void GetUnitsInRangeAll(Vector3 wPos, float range, int mySide, List<Chess> result)
+    {
+        result.Clear();
+        result.AddRange(GetUnitsInRangeAll(wPos, range));
+    }
+
+    public void GetMySideInRange(Vector3 wPos, float range, int mySide, List<Chess> result)
+    {
+        result.Clear();
+        result.AddRange(GetMySideInRange(wPos, range, mySide));
+    }
+
+    public List<Chess> GetUnitsInRangeByTag(Vector3 wPos, float range, string summonTag, int mySide)
+    {
+        return GetUnitsInRangeByTag(wPos, range, summonTag);
+    }
+
+    // 桩：headless 无 Missile 注册表，创建后由协程自销毁，无需反注册
+    public void UnregisterMissile(Missile missile) { }
+
+    // 桩：headless 无镜头概念，所有阵营都按"可见"处理
+    public bool IsPresentationVisible(int side) { return true; }
+
+    public bool IsPresentationVisibleForWorld(Vector3 worldPosition) { return true; }
+
     // 随机保留 limit 个（用 SysRandom 保证可复现）
     public void RandomSelect(List<Chess> unitsInRange, int limit)
     {
