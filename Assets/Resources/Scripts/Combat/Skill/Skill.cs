@@ -104,11 +104,14 @@ public class Skill
     /// <summary>
     /// 统一护盾公式（除国家护盾外，所有套盾技能统一走此公式，随法强成长）：
     /// 护盾量 = Strength2[key] × (100 + ap) / 100，ap=0 时护盾量 = Strength2[key]（配置中直接写基础值）。
-    /// 默认键为 "shield"；未配置该键返回 0，不回退到最大生命或攻击比例。
+    /// 默认键为 "shield"；未配置该键时回退到 "shieldPerLv"（Strength2 值 × 技能等级，Lv1=×1 … Lv5=×5，
+    /// 用于只配一个基准值就让护盾随等级成长），两者都未配置返回 0，不回退到最大生命或攻击比例。
     /// </summary>
     public int GetSkillShield(string key = "shield")
     {
         var v = GetStr2(key);
+        if (v <= 0f && key == "shield")
+            v = GetStr2("shieldPerLv") * Mathf.Max(1, Level);
         if (v <= 0f)
             return 0;
         return Mathf.Max(1, (int)(v * (100 + owner.GetAttr("ap")) / 100f));
@@ -515,15 +518,15 @@ public class Skill
             target.transform.position = pushPos;
     }
 
-    /// <summary>拖回出生点：配置 pullToSpawn 键时把目标强制拉到我方出生点（owner.spawnPosition），无视阻挡。</summary>
+    /// <summary>拖回出生点：配置 pullToSpawn 键时把目标强制拉回其自己一方的出生点（target.spawnPosition），无视阻挡。</summary>
     protected void PullTargetToSpawn(Chess target)
     {
         if (target == null || target.isJumping)
             return;
         if (GetStr2("pullToSpawn") <= 0f)
             return;
-        target.MoveTo(owner.spawnPosition, true);
-        GameLog.Debug($"拖回出生点：{target.name} 被拉到我方出生点 技能id={id}");
+        target.MoveTo(target.spawnPosition, true);
+        GameLog.Debug($"拖回出生点：{target.name} 被拉回其己方出生点 技能id={id}");
     }
 
     /// <summary>苦肉反噬：selfHurt 标记时按本次伤害比例扣自身生命，濒死不致死（最少留 1 点）。</summary>

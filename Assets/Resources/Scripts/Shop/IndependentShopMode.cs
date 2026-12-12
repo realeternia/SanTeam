@@ -139,6 +139,8 @@ public class IndependentShopMode : ShopMode
 
         GameManager.Instance.OnPlayerTurn(nextPid);
         host.mySelect.UpdateCards(player);
+        // 切到下一个人：卡面提示（已拥有/好友/同职业）必须按该玩家重算
+        host.RefreshCardEffects(player);
     }
 
     public override PlayerInfo GetActingPlayer()

@@ -5,7 +5,7 @@ using UnityEngine.UI;
 using TMPro;
 using CommonConfig;
 
-// 游戏结算面板：显示当前名次（存活玩家数+1）与人类玩家全部上阵武将头像，点关闭直接退出游戏
+// 游戏结算面板：显示本局最终名次（人类出局后由后台模拟定出）与人类玩家全部上阵武将头像，点关闭直接退出游戏
 public class GameResultPanelManager : MonoBehaviour
 {
     public TMP_Text resultTxt;
@@ -20,10 +20,7 @@ public class GameResultPanelManager : MonoBehaviour
         closeBtn.onClick.AddListener(() =>
         {
             GameManager.Instance.PlaySound("Sounds/click");
-            // 游戏结束退出：删除本局存档
-            if (GameManager.Instance.currentSaveSlot >= 0)
-                GameManager.Instance.DeleteSave(GameManager.Instance.currentSaveSlot);
-            // 关闭游戏
+            // 本局存档已在游戏结束时删除（不能继续玩），这里只退出游戏
             Application.Quit();
 #if UNITY_EDITOR
             UnityEditor.EditorApplication.isPlaying = false;
@@ -58,13 +55,18 @@ public class GameResultPanelManager : MonoBehaviour
             if (!rewardedAccounts.Add(accountId))
                 continue;
 
-            int aliveOthers = 0;
-            foreach (var other in GameManager.Instance.players)
+            // 名次优先取游戏结束时的最终名次（后台模拟得出）；缺省时按当前存活玩家数推算
+            int rank;
+            if (!GameManager.Instance.finalRanks.TryGetValue(player.pid, out rank) || rank <= 0)
             {
-                if (other != null && other != player && !other.isEliminated)
-                    aliveOthers++;
+                int aliveOthers = 0;
+                foreach (var other in GameManager.Instance.players)
+                {
+                    if (other != null && other != player && !other.isEliminated)
+                        aliveOthers++;
+                }
+                rank = aliveOthers + 1;
             }
-            int rank = aliveOthers + 1;
             int points = StudentManager.AwardRunPoints(accountId, rank);
             StudentManager.RecordRunResult(accountId, rank);
             GameLog.Info($"场外结算：账号{accountId} 本局第{rank}名，获得科技点{points}");
@@ -75,16 +77,21 @@ public class GameResultPanelManager : MonoBehaviour
     {
     }
 
-    // 名次 = 当前存活玩家数（不含自己）+ 1
+    // 名次优先取游戏结束时的最终名次（后台模拟得出）；缺省时按当前存活玩家数+1
     private void ShowRankText()
     {
-        int aliveOthers = 0;
-        foreach (var player in GameManager.Instance.players)
+        int rank;
+        if (!GameManager.Instance.finalRanks.TryGetValue(0, out rank) || rank <= 0)
         {
-            if (player != null && player.pid != 0 && !player.isEliminated)
-                aliveOthers++;
+            int aliveOthers = 0;
+            foreach (var player in GameManager.Instance.players)
+            {
+                if (player != null && player.pid != 0 && !player.isEliminated)
+                    aliveOthers++;
+            }
+            rank = aliveOthers + 1;
         }
-        resultTxt.text = $"第{aliveOthers + 1}名";
+        resultTxt.text = $"第{rank}名";
     }
 
     // 横向铺开人类玩家所有上阵武将的头像

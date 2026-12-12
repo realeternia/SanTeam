@@ -612,7 +612,12 @@ public class WorldManager : MonoBehaviour
         var img = go.GetComponent<Image>();
         img.color = SysColor.UI.BorderColor;
         img.raycastTarget = false;
-        rect.SetAsLastSibling();
+        // 层级：只压在世界层（HUD）之上，排在所有面板/战斗文字之下，
+        // 否则中间那条线会盖住战斗结束等全屏面板的中缝区域
+        if (HudNode != null && HudNode.transform.parent == canvas.transform)
+            rect.SetSiblingIndex(HudNode.transform.GetSiblingIndex() + 1);
+        else
+            rect.SetAsFirstSibling();
         splitDivider = rect;
     }
 
@@ -1808,7 +1813,7 @@ public class WorldManager : MonoBehaviour
                 yield return new WaitForSeconds(2f);
             }
 
-            // PVE：所有存活玩家都参与战斗，不再给未参战玩家补掉落（仅玩家1的怪物掉落物品）
+            // PVE：所有存活玩家都参与战斗，怪物掉落按配对发放给各自玩家（人类与 AI 一致）
             if (hasWin)
                 textRestart.text = "你获胜了!!!";
             else
@@ -2245,13 +2250,17 @@ public class WorldManager : MonoBehaviour
     {
         int[] match = GetMatch();
 
-        // 怪物死亡：仅玩家1(人类，1号位)对应的怪物掉落物品，其余玩家的怪物只有战斗没有掉落。
+        // 怪物死亡：掉落给该怪物配对的玩家（每组玩家只吃自己那组怪物的掉落，人类与 AI 一致）。
         // 怪物号位 = 玩家号位 + PveMonsterSideOffset；掉落包在战斗结束时变成卡牌飞向玩家头像。
         if (dieUnit.playerId == PlayerBook.MonsterPlayerId && dieUnit.side > PveMonsterSideOffset)
         {
             int pairIdx = dieUnit.side - PveMonsterSideOffset - 1;
             int pid = (pairIdx >= 0 && pairIdx < match.Length) ? match[pairIdx] : -1;
-            if (pid == 0)
+            if (pid < 0)
+            {
+                GameLog.Warn($"[PVE] 怪物{dieUnit.soldierId} 号位{dieUnit.side} 对应的{pairIdx + 1}号配对没有玩家，跳过掉落");
+            }
+            else
             {
                 var p = GameManager.Instance.GetPlayer(pid);
                 var drops = new List<int>();
@@ -2269,8 +2278,8 @@ public class WorldManager : MonoBehaviour
                     GameLog.Debug($"[PVE] 玩家{p.pid} 击杀怪物{dieUnit.soldierId} 掉落 {itemName}({itemId})");
                 }
 
-                // 有掉落时在怪物位置创建掉落包模型，战斗结束时变成卡牌飞向玩家头像
-                if (drops.Count > 0)
+                // 掉落包飞卡表现只给人类玩家（pid 0）显示，AI 玩家只结算道具、不播飞卡动画
+                if (drops.Count > 0 && pid == 0)
                 {
                     var bagPrefab = Resources.Load<GameObject>("Prefabs/Battles/BagDrop");
                     var bag = Instantiate(bagPrefab, dieUnit.transform.position, Quaternion.identity, Units.transform);

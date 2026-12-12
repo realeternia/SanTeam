@@ -261,27 +261,29 @@ public class CardViewControl : MonoBehaviour, IPointerDownHandler, IPointerUpHan
             icon.color = isLocked ? SysColor.Card.LockOn : SysColor.Card.LockOff;
     }
 
-    // 根据玩家0的卡牌/好友情况重算效果标记（卡片刷新后也会重新计算）
+    // 根据当前显示玩家的卡牌/好友情况重算效果标记（卡片刷新后也会重新计算）
     private void UpdateEffects()
     {
-        var player0 = GameManager.Instance.GetPlayer(0);
+        var owner = ResolveEffectPlayer();
+        if (owner == null)
+            return;
 
         if (isHeroCard)
         {
             var heroCfg = HeroConfig.GetConfig(cardId);
-            if (player0.HasCard(cardId))
+            if (owner.HasCard(cardId))
             {
                 effectGreen.SetActive(true);
                 effectYellow.SetActive(false);
                 effectGray.SetActive(false);
             }
-            else if (player0.HasFriend(cardId))
+            else if (owner.HasFriend(cardId))
             {
                 effectGreen.SetActive(false);
                 effectYellow.SetActive(true);
                 effectGray.SetActive(false);
             }
-            else if (HasSameJob(player0, heroCfg.Job))
+            else if (HasSameJob(owner, heroCfg.Job))
             {
                 effectGreen.SetActive(false);
                 effectYellow.SetActive(false);
@@ -296,7 +298,7 @@ public class CardViewControl : MonoBehaviour, IPointerDownHandler, IPointerUpHan
         }
         else
         {
-            if (player0.HasCard(cardId))
+            if (owner.HasCard(cardId))
                 effectGreen.SetActive(true);
             else
                 effectGreen.SetActive(false);
@@ -304,6 +306,26 @@ public class CardViewControl : MonoBehaviour, IPointerDownHandler, IPointerUpHan
 
         // 刷新的同时同步特效层容器（进入战斗前容器会被隐藏，回到商店换卡后需要重新显示）
         UpdateEffectLayer();
+    }
+
+    // 卡面提示参照的玩家：优先商店“当前切换到的玩家”，未设置时回退到玩家0
+    private PlayerInfo ResolveEffectPlayer()
+    {
+        var shop = CardShopManager.Instance;
+        var player = shop != null ? shop.GetEffectPlayer() : null;
+        return player != null ? player : GameManager.Instance.GetPlayer(0);
+    }
+
+    /// <summary>
+    /// 重算卡面提示（绿=已拥有 / 黄=好友关联 / 灰=同职业）。
+    /// 多人商店切到某个玩家后必须按该玩家重算，否则提示会停留在上一个玩家的数据上；
+    /// 已售出的卡保持售出态（提示节点由 OnSold 关闭），不重新点亮。
+    /// </summary>
+    public void RefreshEffects()
+    {
+        if (isSold)
+            return;
+        UpdateEffects();
     }
 
     // 玩家已拥有（卡牌集合中）与指定职业相同的英雄

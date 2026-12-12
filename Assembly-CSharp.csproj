@@ -111,6 +111,8 @@
     <Compile Include="Assets\Lana Studio\Casual RPG VFX\Demo\Scripts\_InputKeyBoard.cs" />
     <Compile Include="Assets\Resources\Scripts\Tools\GameLog.cs" />
     <Compile Include="Assets\Resources\Scripts\Tools\StudentManager.cs" />
+    <Compile Include="Assets\Resources\Scripts\Tools\RunLineupArchiveManager.cs" />
+    <Compile Include="Assets\Resources\Scripts\Tools\PostGameSimulator.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffArmorDown.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffTimeDamage.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffLifeLink.cs" />

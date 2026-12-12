@@ -44,17 +44,17 @@ public class BuffDefStack : Buff
         if (add <= 0)
             return;
         chess.armor += add;
-        //chess.magicRes += add;
+        chess.magicRes += add;
         armorBonus += add;
-        //magicResBonus += add;
+        magicResBonus += add;
     }
 
     public override void OnRemove(Chess chess)
     {
         base.OnRemove(chess);
         chess.armor -= armorBonus;
-        //chess.magicRes -= magicResBonus;
+        chess.magicRes -= magicResBonus;
         armorBonus = 0;
-        //magicResBonus = 0;
+        magicResBonus = 0;
     }
 }

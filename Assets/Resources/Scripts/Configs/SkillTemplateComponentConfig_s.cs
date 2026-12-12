@@ -185,7 +185,7 @@ namespace CommonConfig
             config[2062] = new SkillTemplateComponentConfig(2062, "加移速", "状态效果", null, "Buff:速:moveSpeed=0.1;BuffTime=5", 1, 0.5f, "提升移动速度", "按属性类型、强度、持续时间、覆盖人数综合估值", false);
             config[2082] = new SkillTemplateComponentConfig(2082, "加生命回复", "状态效果", null, "Buff:血:hpRegen=10;BuffTime=5", 1, 1.2f, "提升每秒生命回复", "按战斗时长折算总量后估值", false);
             config[2092] = new SkillTemplateComponentConfig(2092, "自身增伤", "状态效果", null, "Buff:重:damageUp=0.15;BuffTime=5", 2, 1.8f, "提升自身造成的伤害（重）", "与使目标受伤提升区分，按持续时间内输出增量估值", false);
-            config[2102] = new SkillTemplateComponentConfig(2102, "护盾", "状态效果", null, "Buff:盾;Strength2:shield=100;BuffTime=10", 2, 2.5f, "吸收伤害的护盾（盾）", "护盾与治疗量分别估值", false);
+            config[2102] = new SkillTemplateComponentConfig(2102, "护盾", "状态效果", null, "Buff:盾;Strength2:shield=100,150,220,320,450;BuffTime=10", 2, 2.5f, "吸收伤害的护盾（盾），护盾量逐级 100/150/220/320/450", "护盾与治疗量分别估值", false);
             config[2112] = new SkillTemplateComponentConfig(2112, "减伤", "状态效果", null, "Buff:硬:shieldReduce=0.15;BuffTime=5", 2, 2f, "按百分比降低受到的伤害（硬）", "按持续时间内吸收的伤害量估值", false);
             config[2122] = new SkillTemplateComponentConfig(2122, "暴击", "状态效果", null, "Buff:暴:critRate=0.2;BuffTime=5", 2, 2f, "提升暴击率（暴）", "按期望输出增量估值", false);
             config[2132] = new SkillTemplateComponentConfig(2132, "法术暴击", "状态效果", null, "Buff:法暴:magicCritChance=0.3;Buff:法暴:magicCritRate=2;BuffTime=5", 2, 2f, "获得法术暴击：法术技能伤害 30% 概率翻倍（法暴，Buff 300020）", "按法术伤害占比×暴击概率×(倍率-1)折算期望增伤", false);
@@ -251,11 +251,11 @@ namespace CommonConfig
             config[8000] = new SkillTemplateComponentConfig(8000, "士兵士气", "士兵", null, "TargetType:morale;BuffTime=999", 2, 1.5f, "施放后为我方全体小兵各叠一层士兵士气（每层+5攻击、+5护甲，战斗内近似永久）", "按覆盖士兵数与每层攻击/护甲折算", false);
             config[8010] = new SkillTemplateComponentConfig(8010, "士兵增伤", "士兵", null, "Strength2:soldierDamage=0.02,0.025,0.03,0.035,0.04", 2, 2f, "伤害随我方存活士兵数提升：伤害 × (1 + 士兵数 × soldierDamage)", "按平均存活士兵数与每兵增伤折算期望收益", false);
             config[8020] = new SkillTemplateComponentConfig(8020, "士兵回蓝", "士兵", null, "Strength2:soldierMpRestore=0.1,0.15,0.2,0.25,0.3", 2, 1.5f, "施放成功后按我方存活士兵数直接回复 MP：每名士兵 0.1~0.3 点，单次最多回复 3 点", "按平均存活士兵数与每兵回蓝折算 MP 收益", false);
-            config[8030] = new SkillTemplateComponentConfig(8030, "周围友军加盾", "士兵", new string[]{"Damage"}, "Buff:盾;Strength2:shield=100;BuffTime=4;TargetType:allyShield", 2, 2f, "施放时为自身与 Area 内其他友军套护盾（盾，含小兵），持续 BuffTime 秒", "按覆盖友军数与护盾量估值", false);
+            config[8030] = new SkillTemplateComponentConfig(8030, "周围友军加盾", "士兵", new string[]{"Damage"}, "Buff:盾;Strength2:shieldPerLv=100;BuffTime=4;TargetType:allyShield", 2, 2f, "施放时为自身与 Area 内其他友军套护盾（盾，含小兵），护盾量 =100×技能等级（Lv1 100 … Lv5 500），持续 BuffTime 秒", "按覆盖友军数与护盾量估值", false);
             config[9010] = new SkillTemplateComponentConfig(9010, "驱散", "特殊机制", new string[]{"Damage","Heal"}, "TargetType:dispel", 2, 2.5f, "移除目标增益/减益", "特殊机制，人工评审", true);
             config[9020] = new SkillTemplateComponentConfig(9020, "破盾", "特殊机制", null, "TargetType:antiShield;TargetType:armorIgnore;Strength2:antiShieldRate=0.9", 2, 2.5f, "绕过或击破护盾", "特殊机制，人工评审", true);
             config[9030] = new SkillTemplateComponentConfig(9030, "位移", "特殊机制", null, "Strength2:pushMin=15;Strength2:pushMax=25", 2, 1.5f, "击退/拉近/换位", "特殊机制，人工评审", true);
-            config[9031] = new SkillTemplateComponentConfig(9031, "拖回出生点", "特殊机制", new string[]{"单体伤害大","单体伤害中","单体伤害小"}, "Strength2:pullToSpawn=1;Buff:停;BuffTime=1.5", 3, 4f, "命中后将目标强制拖到我方出生点（pullToSpawn），并挂「停」1.5 秒，防止其立刻走回", "强控：位移+定身，按控制时长与位移距离计价，人工评审", true);
+            config[9031] = new SkillTemplateComponentConfig(9031, "拖回出生点", "特殊机制", new string[]{"单体伤害大","单体伤害中","单体伤害小"}, "Strength2:pullToSpawn=1;Buff:停;BuffTime=3", 3, 4f, "命中后将目标强制拖回其自己一方的出生点（pullToSpawn），并挂「停」3 秒，防止其立刻走回", "强控：位移+定身，按控制时长与位移距离计价，人工评审", true);
             config[9040] = new SkillTemplateComponentConfig(9040, "治疗诅咒", "特殊机制", new string[]{"Heal"}, "TargetType:curseNearest;Strength2:curseRange=60", 2, 2.5f, "治疗时把 BuffId 挂给被治疗目标周围 curseRange 内最近的 TargetCount 名敌人", "按可覆盖敌人数与 debuff 强度估值，人工评审", true);
             config[9041] = new SkillTemplateComponentConfig(9041, "链接双方", "特殊机制", new string[]{"Heal"}, "TargetType:linkBoth", 2, 1.5f, "治疗目标后，把 BuffId 同时挂给目标与施法者自身（双方生命链接）", "按链接双方的自损/分摊收益估值，人工评审", true);
             config[9042] = new SkillTemplateComponentConfig(9042, "向前冲锋", "特殊机制", new string[]{"Damage"}, "TargetType:selfDash;Strength2:dashStop=10;Strength2:dashTime=0.3", 2, 2f, "施法后平滑冲到目标身前 dashStop 处（dashTime 秒），落地再结算伤害/Buff", "位移本身不增值，按战术收益人工评审", true);

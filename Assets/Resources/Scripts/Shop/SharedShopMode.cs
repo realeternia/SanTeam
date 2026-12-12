@@ -243,6 +243,9 @@ public class SharedShopMode : ShopMode
         host.passBtn.gameObject.SetActive(!turnPlayer.isAI);
         GameManager.Instance.OnPlayerTurn(turnPlayer.pid);
         host.mySelect.UpdateCards(turnPlayer);
+        // 只有轮换到玩家控制的玩家才切卡面提示；AI 回合维持上一个玩家控制的玩家的判定
+        if (!turnPlayer.isAI)
+            host.RefreshCardEffects(turnPlayer);
     }
 
     // 当前回合序号对应的玩家pid（回合顺序按生命值低到高，仅包含存活玩家）

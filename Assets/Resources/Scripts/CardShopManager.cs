@@ -56,6 +56,42 @@ public class CardShopManager : MonoBehaviour
     /// <summary>当前商店是否启用卡牌锁定（仅独立买卡模式的人类私有卡位）</summary>
     public bool LockEnabled { get; private set; }
 
+    /// <summary>卡面提示（已拥有/好友/同职业）参照的玩家：只跟随玩家控制的玩家，AI 回合保持上一个玩家控制的玩家</summary>
+    private PlayerInfo effectPlayer;
+
+    /// <summary>
+    /// 卡面提示参照的玩家：取最近一次切到的玩家控制玩家；
+    /// 还没切到过时按商店当前操作玩家（非AI），仍没有则回退到人类玩家(pid0)
+    /// </summary>
+    public PlayerInfo GetEffectPlayer()
+    {
+        if (effectPlayer != null)
+            return effectPlayer;
+
+        var acting = GetCurrentPlayer();
+        if (acting != null && !acting.isAI)
+            return acting;
+
+        return GameManager.Instance.GetPlayer(0);
+    }
+
+    /// <summary>
+    /// 以指定玩家为准重算全部商店卡面的提示（绿=已拥有 / 黄=好友关联 / 灰=同职业）。
+    /// 切到玩家控制的玩家（共享商店轮换到人类、独立买卡切换到下一个人、点头像看人类）时传该玩家；
+    /// 传 null 表示沿用上一次的参照玩家只做重算（AI 回合/买卡后/关闭面板回到商店）。
+    /// AI 回合不切换参照，避免提示跟着 AI 的收藏跳动。
+    /// </summary>
+    public void RefreshCardEffects(PlayerInfo player)
+    {
+        if (player != null)
+            effectPlayer = player;
+        for (int i = 0; i < cardViews.Count; i++)
+        {
+            if (cardViews[i] != null)
+                cardViews[i].RefreshEffects();
+        }
+    }
+
     /// <summary>
     /// AI 购买是否播放界面表现（选卡面板刷新/金币音效/飞卡动画）。
     /// 仅当共享商店里还有人类玩家没结束选牌、需要旁观 AI 选牌过程时为 true；
@@ -86,6 +122,9 @@ public class CardShopManager : MonoBehaviour
             .ToArray();
         LayoutPlayersInCenterSlots(aliveIds);
 
+        // 收尾结算：后台快速模拟剩余对局定出完整名次 → 写设备维度前三阵容记录 → 删除本局存档（结束后不能继续玩）
+        GameManager.Instance.SettleGameOver();
+
         GameLog.Info("玩家生命值耗尽，游戏结束：已回到商店界面并停止");
     }
 
@@ -105,6 +144,7 @@ public class CardShopManager : MonoBehaviour
         pendingResetGameState = false;
         GameOver = false;
         IsShopEnd = false;
+        effectPlayer = null;
         passBtn.gameObject.SetActive(true);
         refreshBtn.gameObject.SetActive(true);
         GameLog.Debug("商店状态已重置（新游戏/读档）");
@@ -165,9 +205,8 @@ public class CardShopManager : MonoBehaviour
 
     public void OnShow()
     {
-        // 回到商店（背包/排行关闭等）：逐张同步特效层容器，亮起与背包卡重复/好友/同职业关联的商店卡
-        for (int i = 0; i < cardViews.Count; i++)
-            cardViews[i].UpdateEffectLayer();
+        // 回到商店（背包/排行关闭等）：沿用当前参照玩家重算卡面提示（已拥有/好友/同职业），并同步特效层容器
+        RefreshCardEffects(null);
     }
 
     // ---- 宿主工具方法（供各商店模式复用） ----
@@ -403,7 +442,11 @@ public class CardShopManager : MonoBehaviour
                 SetCardLocked(ctr, false);
             // AI 买卡默认后台结算，不刷新人类选卡面板；需要给玩家展示 AI 过程时正常刷新
             if (!player.isAI || AiPresentationVisible)
+            {
                 mySelect.UpdateCards(player);
+                // 买卡后该玩家收藏变化，剩余卡片的“已拥有/同职业”提示需要重算（参照玩家不变）
+                RefreshCardEffects(null);
+            }
             // 通知模式：共享=触发售出倒计时/相邻刷新；独立=无
             Mode?.OnBought(new ShopOffer
             {
@@ -429,9 +472,19 @@ public class CardShopManager : MonoBehaviour
     public void QuickView(int pid)
     {
         if (pid >= 0)
-            mySelect.QuickView(GameManager.Instance.GetPlayer(pid));
+        {
+            var viewPlayer = GameManager.Instance.GetPlayer(pid);
+            mySelect.QuickView(viewPlayer);
+            // 只有切到玩家控制的玩家才切换卡面提示；切到 AI 时维持上一个玩家控制的玩家的判定
+            if (!viewPlayer.isAI)
+                RefreshCardEffects(viewPlayer);
+        }
         else
+        {
             mySelect.QuickViewFin();
+            // 结束观战：回到上一个玩家控制的玩家的判定
+            RefreshCardEffects(null);
+        }
     }
 
     // 商店开始时：只对存活玩家按生命值(mark)从低到高排序，生命相同金币少的排前，再相同按pid排

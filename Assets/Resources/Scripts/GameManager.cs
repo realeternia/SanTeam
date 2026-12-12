@@ -93,6 +93,10 @@ public class GameManager : MonoBehaviour
     public bool studentRunRewardGranted;
     /// <summary>当前选择的存档玩家（PlayerConfig.SavePlayerId），默认旺仔 200</summary>
     [System.NonSerialized] public int currentPlayerId = PlayerBook.GetWang();
+    /// <summary>本局最终名次（pid → 名次，1起）：人类出局后由后台模拟填充，结算面板/场外奖励按此取名次</summary>
+    [System.NonSerialized] public Dictionary<int, int> finalRanks = new Dictionary<int, int>();
+    /// <summary>人类玩家本局名次（出局瞬间确定：场上存活的其他玩家数 + 1）</summary>
+    [System.NonSerialized] public int humanFinalRank;
 
     // 调试阵容条目：武将ID + 等级（星级，1~HeroSelectionTool.MaxHeroCardLevel）+ 开局自动挂载的Buff（最多一个）
     [System.Serializable]
@@ -142,6 +146,9 @@ public class GameManager : MonoBehaviour
 
         MigrateLegacySave();
 
+        // 启动检查：清理旧版本/异常退出留下的"已结束对局"存档（人类玩家已淘汰，不能继续玩）
+        CleanupFinishedSaves();
+
         // 防御：场景里可能残留旧序列化的玩家Id（如已废弃的100），回退到默认存档玩家
         if (!PlayerConfig.HasConfig(currentPlayerId) || PlayerConfig.GetConfig(currentPlayerId).SavePlayerId <= 0)
         {
@@ -169,6 +176,8 @@ public class GameManager : MonoBehaviour
         year = 0;
         shopLocks.Clear();
         studentRunRewardGranted = false;
+        finalRanks.Clear();
+        humanFinalRank = 0;
         IndependentShopMode.ClearAiLocks(); // 新开一局时清空 AI 私有商店的锁卡记录
         HeroScenario.SetCurrent(scenarioId); // 按当前剧本重算英雄面板/技能强度
 
@@ -496,6 +505,8 @@ public class GameManager : MonoBehaviour
 
             currentSaveSlot = slot;
             studentRunRewardGranted = false;
+            finalRanks.Clear();
+            humanFinalRank = 0;
             GameLog.Debug("游戏数据加载成功 slot=" + slot + " year=" + year);
         }
         catch (System.Exception e)
@@ -537,6 +548,106 @@ public class GameManager : MonoBehaviour
         catch (System.Exception e)
         {
             GameLog.Error("删除存档失败: " + e.Message);
+        }
+    }
+
+    /// <summary>删除本局存档（游戏结束时调用；未分配槽位时按 SaveToFile 的兜底规则处理槽位0）</summary>
+    public void DeleteCurrentSave()
+    {
+        int slot = currentSaveSlot >= 0 ? currentSaveSlot : 0;
+        if (!File.Exists(GetSavePath(slot)))
+        {
+            GameLog.Debug("删除本局存档：文件不存在，跳过 slot=" + slot);
+            return;
+        }
+        DeleteSave(slot);
+    }
+
+    /// <summary>
+    /// 人类出局后的收尾：确定人类名次 → 后台快速模拟剩余对局得出完整名次 →
+    /// 写设备维度阵容记录（前三阵容）→ 删除本局存档（结束后不能继续玩）。
+    /// </summary>
+    public void SettleGameOver()
+    {
+        finalRanks.Clear();
+
+        // 人类出局瞬间的名次 = 当时存活的其他玩家数 + 1
+        int aliveOthers = 0;
+        foreach (var p in players)
+        {
+            if (p != null && p.pid != 0 && !p.isEliminated)
+                aliveOthers++;
+        }
+        humanFinalRank = aliveOthers + 1;
+
+        List<int> ranking;
+        try
+        {
+            ranking = PostGameSimulator.SimulateFinalRanking();
+        }
+        catch (System.Exception e)
+        {
+            GameLog.Error("游戏结束后台模拟失败: " + e.Message);
+            ranking = new List<int> { 0 };
+        }
+
+        for (int i = 0; i < ranking.Count; i++)
+            finalRanks[ranking[i]] = i + 1;
+        finalRanks[0] = humanFinalRank; // 人类名次以出局瞬间为准
+
+        // 调试阵容对局（开发用）不写入设备维度记录，避免污染正式数据
+        if (HasDebugLineup())
+            GameLog.Warn("调试阵容对局：跳过设备维度阵容记录");
+        else
+            RunLineupArchiveManager.RecordRunFinished(ranking, humanFinalRank);
+
+        // 结束后立即删档：本局不能继续玩（正常流程走不到启动检查，异常退出时由 CleanupFinishedSaves 兜底）
+        DeleteCurrentSave();
+    }
+
+    /// <summary>
+    /// 启动检查：清理"已结束对局"的残留存档（0号玩家已淘汰，本局无法继续）。
+    /// 正常结束时存档会被立即删除，这里只处理旧版本/异常退出留下的文件。
+    /// </summary>
+    private void CleanupFinishedSaves()
+    {
+        foreach (int slot in GetUsedSaveSlots())
+        {
+            if (!IsSaveFinished(slot))
+                continue;
+
+            GameLog.Info("启动检查：存档槽位" + slot + "为已结束对局（人类玩家已淘汰），自动删除，不能继续");
+            DeleteSave(slot);
+        }
+    }
+
+    // 存档是否属于已结束对局：读 0 号玩家（人类）的淘汰标记；老存档无该字段时视为未结束
+    private bool IsSaveFinished(int slot)
+    {
+        try
+        {
+            string json = File.ReadAllText(GetSavePath(slot));
+            SaveData saveData = JsonUtility.FromJson<SaveData>(json);
+            if (saveData == null || saveData.players == null || saveData.players.Count == 0)
+                return false;
+
+            RawPlayerSave raw = JsonUtility.FromJson<RawPlayerSave>(saveData.players[0]);
+            if (raw == null || raw.playerData == null)
+                return false;
+
+            foreach (var pair in raw.playerData)
+            {
+                if (pair.key != "isEliminated")
+                    continue;
+                bool eliminated;
+                return bool.TryParse(pair.value, out eliminated) && eliminated;
+            }
+            return false;
+        }
+        catch (System.Exception e)
+        {
+            GameLog.Error("启动检查：解析存档失败 slot=" + slot + " " + e.Message);
+            return false;
         }
     }
 
