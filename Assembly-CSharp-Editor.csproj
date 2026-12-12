@@ -64,6 +64,7 @@
     <Compile Include="Assets\SineVFX\TopDownEffects\Scripts\Editor\CustomRampGeneratorEditor.cs" />
     <Compile Include="Assets\Editor\MasterMagicFXShaderFixer.cs" />
     <Compile Include="Assets\Editor\DebugLineupWindow.cs" />
+    <Compile Include="Assets\Editor\PresetSimulatorWindow.cs" />
     <Compile Include="Assets\Editor\EffectPrefabScaleFixer.cs" />
     <Compile Include="Assets\MasterMagicFX\Scripts\Editor\ParticleMappingControllerEditor.cs" />
     <Compile Include="Assets\Editor\IconLoaderEditor.cs" />

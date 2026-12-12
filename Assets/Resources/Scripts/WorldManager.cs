@@ -364,6 +364,15 @@ public class WorldManager : MonoBehaviour
             return;
         }
 
+        // 人类玩家成为最后存活者：胜利结束（第1名），与失败共用同一套结算/阵容记录/删档流程
+        if (GameManager.Instance.GetAlivePlayerIds().Count <= 1)
+        {
+            GameLog.Info("人类玩家成为最后存活者，胜利结束");
+            CardShopManager.Instance.EndGame();
+            PanelManager.Instance.ShowGameResult();
+            return;
+        }
+
         CardShopManager.Instance.ShopBegin();
     }
 

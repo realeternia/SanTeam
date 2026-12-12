@@ -126,15 +126,15 @@ namespace CommonConfig
         {
             config.Clear();
             config[1] = new PlayerLevelConfig(1, 2, 1, 1, 0, 0, 0, 0, 0);
-            config[2] = new PlayerLevelConfig(2, 6, 2, 1, 0, 10, 0, 0, 0);
-            config[3] = new PlayerLevelConfig(3, 10, 3, 2, 0, 20, 5, 0, 0);
-            config[4] = new PlayerLevelConfig(4, 16, 4, 2, 1, 30, 10, 0, 0);
-            config[5] = new PlayerLevelConfig(5, 24, 5, 3, 1, 35, 17, 3, 0);
-            config[6] = new PlayerLevelConfig(6, 36, 6, 3, 2, 40, 22, 8, 1);
-            config[7] = new PlayerLevelConfig(7, 50, 7, 4, 2, 33, 28, 14, 3);
-            config[8] = new PlayerLevelConfig(8, 64, 8, 4, 3, 26, 32, 20, 5);
-            config[9] = new PlayerLevelConfig(9, 88, 9, 5, 3, 20, 28, 26, 10);
-            config[10] = new PlayerLevelConfig(10, 0, 10, 5, 4, 14, 25, 30, 20);
+            config[2] = new PlayerLevelConfig(2, 6, 2, 1, 0, 15, 0, 0, 0);
+            config[3] = new PlayerLevelConfig(3, 10, 3, 2, 0, 25, 5, 0, 0);
+            config[4] = new PlayerLevelConfig(4, 16, 4, 2, 1, 28, 12, 0, 0);
+            config[5] = new PlayerLevelConfig(5, 24, 5, 3, 1, 30, 17, 3, 0);
+            config[6] = new PlayerLevelConfig(6, 36, 6, 3, 2, 30, 21, 6, 1);
+            config[7] = new PlayerLevelConfig(7, 50, 7, 4, 2, 29, 24, 9, 2);
+            config[8] = new PlayerLevelConfig(8, 64, 8, 4, 3, 29, 25, 10, 3);
+            config[9] = new PlayerLevelConfig(9, 80, 9, 5, 3, 29, 26, 11, 4);
+            config[10] = new PlayerLevelConfig(10, 0, 10, 5, 4, 28, 26, 13, 6);
 
             RebuildIndex();
 

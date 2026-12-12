@@ -58,6 +58,7 @@
     <Compile Include="..\..\..\Assets\Resources\Scripts\Tools\SysColor.cs" Link="Game\Tools\SysColor.cs" />
     <Compile Include="..\..\..\Assets\Resources\Scripts\Tools\PlayerBook.cs" Link="Game\Tools\PlayerBook.cs" />
     <Compile Include="..\..\..\Assets\Resources\Scripts\Tools\HeroSelectionTool.cs" Link="Game\Tools\HeroSelectionTool.cs" />
+    <Compile Include="..\..\..\Assets\Resources\Scripts\Tools\HeroScenario.cs" Link="Game\Tools\HeroScenario.cs" />
     <Compile Include="..\..\..\Assets\Resources\Scripts\Tools\GameLog.cs" Link="Game\Tools\GameLog.cs" />
     <Compile Include="..\..\..\Assets\Resources\Scripts\Tools\GameConst.cs" Link="Game\Tools\GameConst.cs" />
     <Compile Include="..\..\..\Assets\Resources\Scripts\Tools\AIConst.cs" Link="Game\Tools\AIConst.cs" />
@@ -65,6 +66,7 @@
     <!-- 游戏选牌/商店源码（链接引用，零修改）：复用真实 AI 选牌与商店买牌流程 -->
     <Compile Include="..\..\..\Assets\Resources\Scripts\PlayerInfo.cs" Link="Game\PlayerInfo.cs" />
     <Compile Include="..\..\..\Assets\Resources\Scripts\PlayerAI.cs" Link="Game\PlayerAI.cs" />
+    <Compile Include="..\..\..\Assets\Resources\Scripts\AI\PresetStrategies\*.cs" Link="Game\AI\PresetStrategies\%(Filename)%(Extension)" />
     <Compile Include="..\..\..\Assets\Resources\Scripts\CardShopManager.cs" Link="Game\CardShopManager.cs" />
     <Compile Include="..\..\..\Assets\Resources\Scripts\Shop\*.cs" Link="Game\Shop\%(Filename)%(Extension)" />
     <Compile Include="..\..\..\Assets\Resources\Scripts\UIs\CardViewControl.cs" Link="Game\UIs\CardViewControl.cs" />

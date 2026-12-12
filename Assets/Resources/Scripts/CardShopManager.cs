@@ -102,7 +102,7 @@ public class CardShopManager : MonoBehaviour
     private Coroutine shopCoroutine;
 
 
-    // 人类玩家生命耗尽：游戏结束，回到商店界面并停住（不再开启新回合、不再进入战斗）
+    // 游戏结束（人类出局或成为最后存活者）：回到商店界面并停住（不再开启新回合、不再进入战斗）
     public void EndGame()
     {
         if (GameOver)
@@ -125,7 +125,7 @@ public class CardShopManager : MonoBehaviour
         // 收尾结算：后台快速模拟剩余对局定出完整名次 → 写设备维度前三阵容记录 → 删除本局存档（结束后不能继续玩）
         GameManager.Instance.SettleGameOver();
 
-        GameLog.Info("玩家生命值耗尽，游戏结束：已回到商店界面并停止");
+        GameLog.Info("游戏结束：已回到商店界面并停止（本局存档已删除）");
     }
 
     // 商店面板是运行时动态创建的（选牌阶段还不存在），这里用静态标记让创建时执行一次重置

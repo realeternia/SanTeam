@@ -57,6 +57,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     public bool isEliminated;
     [CustomSerializeField]
     public Dictionary<int, int> cards = new Dictionary<int, int>(); // cardid - > exp（仅英雄卡）
+    public List<int> fixCards = new List<int>();   // 预设阵容卡牌（开局按 Like 生成，随存档保存）
     // 英雄技能选择：heroId -> 所选技能缩写 Sname；无记录=使用 HeroConfig.Skill1；AI 不写入
     [CustomSerializeField]
     public Dictionary<int, string> heroSkillChoices = new Dictionary<int, string>();
@@ -935,7 +936,12 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             var heroConfig = HeroConfig.GetConfig(cardId);
             var heroPrice = HeroSelectionTool.GetPrice(heroConfig);
 
-            sortDataList.Add(new Tuple<int, int>(cardId, heroPrice * HeroSelectionTool.GetCardLevel(cards[cardId], true)));
+            float weight = heroPrice * HeroSelectionTool.GetCardLevel(cards[cardId], true);
+            // 预设阵容：名单内的卡强制优先上阵（拿了就上，不卖）
+            var fixCards = PlayerAI.GetFixCards(playerConfig != null ? playerConfig.Id : -1);
+            if (isAI && fixCards != null && fixCards.Contains(cardId))
+                weight *= 1f + AIConst.PresetLineupWeight;
+            sortDataList.Add(new Tuple<int, int>(cardId, Mathf.RoundToInt(weight)));
         }
 
         sortDataList.Sort((a, b) => b.Item2.CompareTo(a.Item2));
@@ -1413,6 +1419,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         isOnTurn = false;
         SetRoundOver(false);
         ApplyEliminatedState();
+        // 记录出局顺序，供游戏结束后的最终名次计算使用（越晚出局名次越高）
+        if (GameManager.Instance != null)
+            GameManager.Instance.RecordElimination(pid);
         GameLog.Info($"玩家{pid}({playerName}) 生命值耗尽，已移出游戏");
     }
 
@@ -1902,6 +1911,10 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         {
             if (string.IsNullOrEmpty(json))
                 return;
+
+            // 预设名单不随存档持久化：读档后清空，进入商店买牌时按当前配置重新生成一次
+            fixCards.Clear();
+            PlayerAI.ClearFixCardCache();   // 清掉上一局残留的预设缓存，避免复用旧名单
             
             // 使用JsonUtility反序列化
             SerializableData serializableData = JsonUtility.FromJson<SerializableData>(json);

@@ -56,15 +56,18 @@ public static class PostGameSimulator
         for (int i = eliminatedOrder.Count - 1; i >= 0; i--)
             ranking.Add(eliminatedOrder[i]);
 
-        // 人类（pid0）本局模拟前已出局；其余更早出局的玩家排在人类之后
+        // 人类（pid0）：还活着说明本局是“最后存活”的胜利结束，直接就是第1名；
+        // 已出局则按出局瞬间的名次排；其余更早出局的玩家按出局顺序倒序排在后面（越晚出局名次越高）
         if (!ranking.Contains(0))
             ranking.Add(0);
+
+        var rest = new List<int>();
         foreach (var p in gm.players)
         {
-            if (p == null || ranking.Contains(p.pid))
-                continue;
-            ranking.Add(p.pid);
+            if (p != null && !ranking.Contains(p.pid))
+                rest.Add(p.pid);
         }
+        ranking.AddRange(rest.OrderByDescending(pid => gm.eliminateOrder.IndexOf(pid)).ThenBy(pid => pid));
 
         GameLog.Info(string.Format("后台模拟完成：模拟{0}回合，最终名次(pid) {1}", rounds, string.Join("→", ranking)));
         return ranking;

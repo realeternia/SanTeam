@@ -29,9 +29,13 @@ public class CardPickSim
     private const int MaxStepsPerRound = 20000;
 
     /// <summary>日志回调（逐行输出到界面）</summary>
-    public Action<string> OnLog;
-    /// <summary>运行结束回调（success, message）</summary>
+    public Action<string> OnLog;    /// <summary>运行结束回调（success, message）</summary>
     public Action<bool, string> OnFinished;
+    /// <summary>策略覆盖（A/B 评测用）：非空时强制所有玩家的 PlayerConfig.Strategy 为该值，便于对比各打法强度</summary>
+    public static string StrategyOverride;
+    /// <summary>预设配额覆盖（A/B 评测用）：>=0 时强制所有玩家的 PlayerConfig.FixCardQuota 为该值（四位配额码，如 1222）</summary>
+    public static int FixCardQuotaOverride = -1;    /// <summary>本局剧本Id（与真机开局一致，决定英雄池；0 = 老存档口径，取剧本1+2并集）</summary>
+    public int ScenarioId = GameConst.DefaultScenarioId;
 
     private CardShopManager shop;
     private readonly List<PlayerState> states = new List<PlayerState>();
@@ -57,6 +61,21 @@ public class CardPickSim
     private int totalSells;
     private int totalRefreshes;
     private int totalBuyExps;
+
+    // 诊断：预设卡"出现在回合末货架却没被买走"的次数（"pid_英雄Id" → [可见, 缺钱, 可见且买得起, 买得起且有卡位]）
+    private readonly Dictionary<string, int[]> presetShelfSeen = new Dictionary<string, int[]>();
+    // 诊断汇总：货架可见/缺钱/买得起却跳过/买得起且有卡位，以及卡种类顶到软上限的玩家回合数
+    private int diagSeen;
+    private int diagPoor;
+    private int diagAffordable;
+    private int diagDirect;
+    private int diagNeedSwap;
+    private int diagSwapNoCard;
+    private int diagSwapCheap;
+    private int diagSwapYearGap;
+    private int diagSwapOk;
+    private int diagSlotFullRounds;
+    private int diagPlayerRounds;
 
     public void Run()
     {
@@ -99,6 +118,10 @@ public class CardPickSim
     private void BuildGameManager()
     {
         GameManager.Instance = new GameManager();
+        // 与真机开局一致（SaveLoadPanelControl.StartNewGame）：先按剧本切换品质/面板口径，再按剧本生成英雄池
+        GameManager.Instance.scenarioId = ScenarioId;
+        HeroScenario.SetCurrent(ScenarioId);
+        Log($"当前剧本：{HeroScenario.GetScenarioName(HeroScenario.CurrentId)}（Id={HeroScenario.CurrentId}）");
         GameManager.Instance.InitFriend(false);
         GameManager.Instance.InitHeros(false);
     }
@@ -239,6 +262,12 @@ public class CardPickSim
 
         // Init(pid, playerId)：playerId 决定 PlayerConfig（AI 性格/偏好）
         info.Init(pid, playerConfigId);
+        // 策略覆盖：评测时强制统一打法风格，消除性格差异对结论的干扰
+        if (!string.IsNullOrEmpty(StrategyOverride) && info.playerConfig != null)
+            info.playerConfig.Strategy = StrategyOverride;
+        // 预设配额覆盖：受控对比不同配额码（如 0/222/433）预设阵容的效果
+        if (FixCardQuotaOverride >= 0 && info.playerConfig != null)
+            info.playerConfig.FixCardQuota = FixCardQuotaOverride;
         // 全部作为 AI 参与（模拟 8 个 AI 玩家）
         info.isAI = true;
         return info;
@@ -306,6 +335,9 @@ public class CardPickSim
         }
 
         Log($"[第 {round} 回合] 商店阶段结束");
+
+        // 诊断：记录"预设卡出现在回合末货架却没被买走"的情况（区分"没刷到"还是"刷到但没买/买不起"）
+        CollectPresetShelfDiagnostics();
 
         // 商店结束后的战斗结算：按真机规则近似推进等级（复用游戏真实经验曲线）
         AdvanceLevelOneRound(round);
@@ -566,7 +598,7 @@ public class CardPickSim
             return false;
 
         var likeForce = p.playerConfig.LikeForce;
-        if (likeForce != null && likeForce.Length > 0 && Array.IndexOf(likeForce, cfg.Side) >= 0)
+        if (likeForce != null && likeForce.Length > 0 && Array.IndexOf(likeForce, HeroScenario.GetSide(cfg)) >= 0)
             return true;
 
         // 职业：HeroConfig.Job 是 JobConfig.NameS，需映射回 JobConfig.Id 再比对 LikeJob
@@ -632,7 +664,8 @@ public class CardPickSim
             var cfg = HeroConfig.GetConfig(id);
             if (cfg == null)
                 continue;
-            sideCounts[cfg.Side] = sideCounts.TryGetValue(cfg.Side, out var sc) ? sc + 1 : 1;
+            int cfgSide = HeroScenario.GetSide(cfg);
+            sideCounts[cfgSide] = sideCounts.TryGetValue(cfgSide, out var sc) ? sc + 1 : 1;
         }
         foreach (var kv in sideCounts)
         {
@@ -665,9 +698,99 @@ public class CardPickSim
 
     // ---------------- 结算与日志 ----------------
 
+    // 诊断：每回合商店结束时，检查"还没拿到的预设卡"是否正躺在自己的货架上。
+    // 可见却没买 ⇒ 瓶颈是"AI 不优先买预设卡 / 买不起"，而不是"商店刷不到"。
+    private void CollectPresetShelfDiagnostics()
+    {
+        if (shop == null || shop.Mode == null)
+            return;
+        foreach (var st in states)
+        {
+            var p = st.info;
+            if (p.fixCards == null || p.fixCards.Count == 0)
+                continue;
+
+            // 卡种类压力：英雄卡种类数已经顶到软上限（新预设卡只能靠挤掉弱卡换入）
+            diagPlayerRounds++;
+            if (p.GetHeroCardList().Count >= PlayerAI.GetHeroCardSoftCap(p))
+                diagSlotFullRounds++;
+
+            var offers = shop.Mode.GetOffers(p.pid);
+            if (offers == null || offers.Count == 0)
+                continue;
+            foreach (int fixId in p.fixCards)
+            {
+                if (p.cards.ContainsKey(fixId))
+                    continue;
+                ShopOffer hit = null;
+                foreach (var off in offers)
+                {
+                    if (off.cardId == fixId && !off.sold)
+                    {
+                        hit = off;
+                        break;
+                    }
+                }
+                if (hit == null)
+                    continue;
+                string key = p.pid + "_" + fixId;
+                int[] stat;
+                if (!presetShelfSeen.TryGetValue(key, out stat))
+                {
+                    stat = new int[4];
+                    presetShelfSeen[key] = stat;
+                }
+                stat[0]++;
+                diagSeen++;
+                if (p.gold < hit.price)
+                {
+                    stat[1]++;
+                    diagPoor++;
+                    continue;
+                }
+                stat[2]++;
+                diagAffordable++;
+                // 买得起却没舍得买的原因拆解：卡种类未满可直接买；已满则需要挤掉一张更弱的卡
+                if (p.GetHeroCardList().Count < PlayerAI.GetHeroCardSoftCap(p))
+                {
+                    stat[3]++;
+                    diagDirect++;
+                }
+                else
+                {
+                    diagNeedSwap++;
+                    var weak = PlayerAI.FindWeakCard(p);
+                    if (weak == null)
+                        diagSwapNoCard++;
+                    else if (hit.price < weak.Item2)
+                        diagSwapCheap++;
+                    else if (GameManager.Instance.year > 8 && hit.price < weak.Item2 + GameManager.Instance.year - 8)
+                        diagSwapYearGap++;
+                    else
+                        diagSwapOk++;
+                }
+            }
+        }
+    }
+
+    // 诊断：某张缺卡在回合末货架的可见次数（括号内为其中因金币不足放弃的次数）
+    private string ShelfSeenText(int pid, int fixId)
+    {
+        int[] stat;
+        if (!presetShelfSeen.TryGetValue(pid + "_" + fixId, out stat))
+            return "货架0";
+        return $"货架{stat[0]}(缺钱{stat[1]}/买得起{stat[2]}/直接可买{stat[3]})";
+    }
+
     private void PrintSummary()
     {
         Log("");
+        Log("---------- 预设卡获取瓶颈诊断 ----------");
+        int fullPct = diagPlayerRounds > 0 ? Mathf.RoundToInt(100f * diagSlotFullRounds / diagPlayerRounds) : 0;
+        Log($"  卡种类顶满(≥软上限)的玩家回合：{diagSlotFullRounds}/{diagPlayerRounds}（{fullPct}%）");
+        Log($"  回合末货架出现未拿到的预设卡：{diagSeen} 次 ｜ 金币不足 {diagPoor} 次 ｜ 买得起但没买 {diagAffordable} 次");
+        Log($"    没买原因：卡种类未满可直接买 {diagDirect} 次 ｜ 需挤掉弱卡 {diagNeedSwap} 次（无弱卡可卖 {diagSwapNoCard} ｜ 预设卡比弱卡便宜 {diagSwapCheap} ｜ 价格差不够 year-8 {diagSwapYearGap} ｜ 换得起 {diagSwapOk}）");
+        Log("--------------------------------------");
         Log("---------- 玩家结算 ----------");
         foreach (var st in states)
         {
@@ -704,18 +827,99 @@ public class CardPickSim
             int benchValue = CalcLineupValue(benchIds, p);
             int refreshExpSpend = st.refreshCount * CardShopManager.RefreshGoldCost + st.buyExpCount * GameConst.ExpBuyGoldCost;
 
-            Log($"P{p.pid}（{p.playerConfig.Name}） {levelText} 上阵格={p.GetSlotCount()} 金币={p.gold} 英雄卡={heroCards}张 " +
+            Log($"P{p.pid}（{p.playerConfig.Name}） {levelText} 上阵格={p.GetSlotCount()} 金币={p.gold} 英雄卡={heroCards}张(软上限{PlayerAI.GetHeroCardSoftCap(p)}) " +
                 $"买入={st.buyCount} 卖出={st.sellCount} 刷新={st.refreshCount} 买经验={st.buyExpCount}");
             Log($"    经济：上阵价值={lineupValue} ｜ 预备价值={benchValue} ｜ 刷新+升级消耗={refreshExpSpend}金 ｜ 卖卡损失={st.sellLoss}金");
             Log($"    上阵阵容({lineupNames.Count}/{p.GetSlotCount()})：{(lineupNames.Count > 0 ? string.Join("、", lineupNames) : "无")}");
             Log($"    未上阵阵容({benchNames.Count})：{(benchNames.Count > 0 ? string.Join("、", benchNames) : "无")}");
+            // 预设阵容达成率：最终持有（上阵+预备）覆盖了几张预设卡；上阵率的分母取"当前可上阵的预设卡数"
+            // = min(预设张数, 上阵格数)——上阵格装不下的预设卡不该计入分母，否则 10 张名单永远达不到 100%
+            if (p.fixCards != null && p.fixCards.Count > 0)
+            {
+                int holdCount = 0;
+                int lineupCount = 0;
+                int lineupDenominator = Math.Min(p.fixCards.Count, p.GetSlotCount());
+                var missingText = new List<string>();
+                foreach (int fixId in p.fixCards)
+                {
+                    if (lineupIds.Contains(fixId)) { holdCount++; lineupCount++; }
+                    else if (benchIds.Contains(fixId)) holdCount++;
+                    else
+                    {
+                        var missCfg = HeroConfig.GetConfig(fixId);
+                        int missQuality = missCfg != null ? HeroScenario.GetQuality(missCfg) : 0;
+                        int missSide = missCfg != null ? HeroScenario.GetSide(missCfg) : 0;
+                        missingText.Add($"{fixId}(Q{missQuality}侧{missSide}){ShelfSeenText(p.pid, fixId)}");
+                    }
+                }
+                Log($"    预设达成：持有{holdCount}/{p.fixCards.Count} ｜ 上阵{lineupCount}/{lineupDenominator}（上阵格{p.GetSlotCount()}） ｜ 缺失：{(missingText.Count > 0 ? string.Join(",", missingText) : "无")}");
+            }
 
             // 上阵阵容羁绊（仅列 Lv2 及以上）：职业 / 国家 / 好友关系
             string bondText = BuildBondSummary(p, lineupIds);
             if (bondText != null)
                 Log($"    羁绊(Lv≥2)：{bondText}");
+            // 羁绊达成数（机器可读，供策略 A/B 脚本聚合）：职业 Lv=同职业人数，国家/好友 Lv=人数-1
+            Log($"    羁绊统计：{BuildBondStatLine(lineupIds)}");
         }
         Log("------------------------------");
+    }
+
+    // 羁绊达成数：统计上阵阵容中，职业/国家/好友 各自在各等级上的羁绊条数
+    //   职业：Lv = 同职业上阵人数（Lv2 起有意义）
+    //   国家：Lv = 同阵营上阵人数 - 1（仅参与同阵营护盾的阵营计入）
+    //   好友：Lv = 好友组上阵成员数 - 1
+    // 超过 5 级统一并入 Lv5，避免输出过长
+    private static string BuildBondStatLine(List<int> lineupIds)
+    {
+        var jobLevels = new int[6];
+        var sideLevels = new int[6];
+        var friendLevels = new int[6];
+
+        var jobCounts = new Dictionary<string, int>();
+        var sideCounts = new Dictionary<int, int>();
+        foreach (var id in lineupIds)
+        {
+            var cfg = HeroConfig.GetConfig(id);
+            if (cfg == null)
+                continue;
+            jobCounts[cfg.Job] = jobCounts.TryGetValue(cfg.Job, out var jc) ? jc + 1 : 1;
+            int cfgSide = HeroScenario.GetSide(cfg);
+            sideCounts[cfgSide] = sideCounts.TryGetValue(cfgSide, out var sc) ? sc + 1 : 1;
+        }
+        foreach (var kv in jobCounts)
+            jobLevels[Math.Min(kv.Value, 5)]++;
+        foreach (var kv in sideCounts)
+        {
+            var forceCfg = ConfigManager.GetForceConfig(kv.Key);
+            if (forceCfg == null || !forceCfg.JoinFactionShield)
+                continue;
+            sideLevels[Math.Min(kv.Value - 1, 5)]++;
+        }
+        foreach (var friendCfg in HeroFriendConfig.ConfigList)
+        {
+            int present = 0;
+            foreach (var mid in friendCfg.Heros)
+            {
+                if (lineupIds.Contains(mid))
+                    present++;
+            }
+            if (present <= 0)
+                continue;
+            friendLevels[Math.Min(present - 1, 5)]++;
+        }
+
+        var sb = new System.Text.StringBuilder();
+        for (int lv = 1; lv <= 5; lv++)
+            sb.Append($"JobLv{lv}={jobLevels[lv]} ");
+        // 一条"达成数"合计：职业/国家在 Lv2 及以上的羁绊条数（最常用的强度指标）
+        sb.Append($"JobLv2Plus={jobLevels[2] + jobLevels[3] + jobLevels[4] + jobLevels[5]} | ");
+        for (int lv = 1; lv <= 5; lv++)
+            sb.Append($"SideLv{lv}={sideLevels[lv]} ");
+        sb.Append($"SideLv2Plus={sideLevels[2] + sideLevels[3] + sideLevels[4] + sideLevels[5]} | ");
+        for (int lv = 1; lv <= 5; lv++)
+            sb.Append($"FriendLv{lv}={friendLevels[lv]} ");
+        return sb.ToString().Trim();
     }
 
     private void Log(string line)

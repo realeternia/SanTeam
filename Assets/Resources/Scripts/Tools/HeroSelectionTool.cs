@@ -256,24 +256,21 @@ public static class HeroSelectionTool
         return RollQualityRate(q2, q3, q4, q5);
     }
 
-    // 共享商店品质概率：按存活玩家中的最高等级取 PlayerLevelConfig 作为基准，高品质再小幅加成：
-    // 品质3 = max(基准×1.3, 基准+4)，品质4 = max(基准×1.5, 基准+2)，品质5 = max(基准×1.5, 基准+1)（取较大值）；基准为 0 的档位不加成。
-    // 共享商店面向所有玩家共用一个牌面，无法按个人等级出卡，用最高等级代表整体节奏，
-    // 让共享商店的高品质节奏略快于玩家个人商店，但不会大幅超前。
+    // 共享商店品质概率：按存活玩家中的最高等级取 PlayerLevelConfig 作为基准，高品质再小幅平移加成：
+    // 品质3 = 基准 + SharedShopShiftQ3、品质4 = 基准 + SharedShopShiftQ4、品质5 = 基准 + SharedShopShiftQ5；基准为 0 的档位不加成。
+    // 品质概率表已改为低品质主导（低费堆星线），共享商店不再做倍率放大，只做小幅平移，
+    // 让共享商店的高品质节奏略快于玩家个人商店，但不会把品质1挤没。
+    private const int SharedShopShiftQ3 = 2;
+    private const int SharedShopShiftQ4 = 1;
+    private const int SharedShopShiftQ5 = 1;
     public static void GetSharedShopQualityRates(out int q2, out int q3, out int q4, out int q5)
     {
         var lvCfg = PlayerLevelConfig.GetConfig(Mathf.Clamp(GetAliveMaxLevel(), 1, GameConst.PlayerMaxLevel));
         q2 = lvCfg.Quality2Rate;
         // 基准为 0 的档位不加成：避免低等级（如开局1级）凭空刷出高品质卡
-        q3 = lvCfg.Quality3Rate > 0
-            ? Mathf.Max(Mathf.RoundToInt(lvCfg.Quality3Rate * 1.3f), lvCfg.Quality3Rate + 4)
-            : 0;
-        q4 = lvCfg.Quality4Rate > 0
-            ? Mathf.Max(Mathf.RoundToInt(lvCfg.Quality4Rate * 1.5f), lvCfg.Quality4Rate + 2)
-            : 0;
-        q5 = lvCfg.Quality5Rate > 0
-            ? Mathf.Max(Mathf.RoundToInt(lvCfg.Quality5Rate * 1.5f), lvCfg.Quality5Rate + 1)
-            : 0;
+        q3 = lvCfg.Quality3Rate > 0 ? lvCfg.Quality3Rate + SharedShopShiftQ3 : 0;
+        q4 = lvCfg.Quality4Rate > 0 ? lvCfg.Quality4Rate + SharedShopShiftQ4 : 0;
+        q5 = lvCfg.Quality5Rate > 0 ? lvCfg.Quality5Rate + SharedShopShiftQ5 : 0;
 
         // 防御：三档合计不超过100（否则品质1会归零、roll 全部偏向最高品质）；
         // 超出时按比例同时收缩品质3/品质4/品质5，保持各档的加成关系
@@ -368,8 +365,8 @@ public static class HeroSelectionTool
     }
 
     // 主属性面板（Atk/Ap/Hp 统一计算入口，无双强度已并入 Atk）：
-    // HeroConfig 数值列经 ConfigManager.PostModify 写回为“1星带品质面板” = 职业基准×(1+修正%/100) × 品质系数CombatConst.QualityAttrFactors[Q-1]（Q1=×1、Q2=×1.4、Q3=×1.8、Q4=×2.2、Q5=×2.6），
-    // 此处只按星级成长放大：每星 ×CombatConst.StarGrowthPerStar（2星=1.55倍，3星=1.55²，以此类推），对主属性统一
+    // HeroConfig 数值列经 ConfigManager.PostModify 写回为“1星带品质面板” = 职业基准×(1+修正%/100) × 品质系数CombatConst.QualityAttrFactors[Q-1]（Q1=×1、Q2=×1.31、Q3=×1.51、Q4=×1.65、Q5=×1.76），
+    // 此处只按星级成长放大：取 CombatConst.StarStatFactors（2星=1.55倍、3星=2.4倍、4星=3.35倍、5星=4.5倍），对主属性统一
     public static AttrInfo GetHeroAttr(HeroConfig heroCfg, int lv)
     {
         var attrInfo = new AttrInfo();
@@ -387,8 +384,9 @@ public static class HeroSelectionTool
 
     private static int GrowPanel(int panelValue, int lvGrow)
     {
-        // 1星带品质面板 × CombatConst.StarGrowthPerStar^已升星数（乘方式成长）
-        return (int)Math.Round(panelValue * Mathf.Pow(CombatConst.StarGrowthPerStar, lvGrow));
+        // 1星带品质面板 × CombatConst.StarStatFactors[已升星数]（分级成长，Lv4/Lv5 增量递减）
+        int idx = Mathf.Clamp(lvGrow, 0, CombatConst.StarStatFactors.Length - 1);
+        return (int)Math.Round(panelValue * CombatConst.StarStatFactors[idx]);
     }
 
     // 1星带品质主属性面板：图鉴/排行/开局发卡/AI判断/卡池排序统一口径（= GetHeroAttr 的 lv=1，即 PostModify 写回值）

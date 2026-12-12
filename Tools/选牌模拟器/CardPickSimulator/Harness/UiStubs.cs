@@ -171,7 +171,7 @@ public class PickPanelCellControl : MonoBehaviour
             return;
         if (ConfigManager.IsKingHero(heroId))
             return;
-        if (HeroConfig.GetConfig(heroId).Quality == 1)
+        if (HeroScenario.GetQuality(HeroConfig.GetConfig(heroId)) == 1)
             return;
 
         likeState = pid + 1;

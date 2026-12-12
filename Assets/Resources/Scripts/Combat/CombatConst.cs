@@ -150,10 +150,14 @@ public static class CombatConst
     public const int DummySoldierId = 590099;
 
     // ---- 卡牌属性成长 ----
-    /// <summary>星级成长倍率：每升1星 ×本值（乘方式，Lv1=×1.0、Lv2=×1.55、Lv3=×1.55²…），作用于 Atk/Ap/Hp</summary>
-    public const float StarGrowthPerStar = 1.55f;
-    /// <summary>品质系数表（按品质 Q1~Q5 直接取总值，非复利）：Q1=×1.0、Q2=×1.4、Q3=×1.8、Q4=×2.2、Q5=×2.6，仅作用于 Atk/Hp</summary>
-    public static readonly float[] QualityAttrFactors = { 1f, 1.4f, 1.8f, 2.2f, 2.6f };
+    /// <summary>星级系数表（按已升星数 Lv1~Lv5 直接取总值，非复利）：Lv1=×1.0、Lv2=×1.55、Lv3=×2.40、Lv4=×3.35、Lv5=×5.00，作用于 Atk/Ap/Hp。
+    /// Lv1~Lv3 维持每星 ×1.55；Lv4 起增量递减（Lv3→Lv4 ×1.40、Lv4→Lv5 ×1.49），压掉原 1.55^4=5.77 的满级膨胀，同时保留满星爽感。
+    /// 每 1 金强度 = 系数² ÷ 累计张数，阶梯 1/4/8/13/20 时 Lv1~Lv5 依次为 0.50/0.30/0.36/0.43/0.63</summary>
+    public static readonly float[] StarStatFactors = { 1f, 1.55f, 2.4f, 3.35f, 5f };
+    /// <summary>品质系数表（按品质 Q1~Q5 直接取总值，非复利）：Q1=×1.0、Q2=×1.31、Q3=×1.51、Q4=×1.65、Q5=×1.76，仅作用于 Atk/Hp。
+    /// 同等级下高品质每 1 金强度依次下降 −14%/−11%/−10%/−9%（Q1 归一 = 1.00/0.86/0.76/0.68/0.62）。每 1 金强度 = 系数² ÷ 价格，
+    /// 单卡面板乘积 Q5≈Q1 的 3.10 倍；高品质靠上阵格效率、技能机制与羁绊取胜，不靠金币效率</summary>
+    public static readonly float[] QualityAttrFactors = { 1f, 1.31f, 1.51f, 1.65f, 1.76f };
 
     // ---- 英雄专属技能数值修正 ----
     /// <summary>技能伤害品质系数表（按品质 Q1~Q5 直接取总值，非复利）：作用于英雄专属技能 DamageStrength，Q1=×1.5、Q2=×2.4、Q3=×3.3、Q4=×4.5、Q5=×5.7（原表 1/1.6/2.2/3 整体 ×1.5）</summary>

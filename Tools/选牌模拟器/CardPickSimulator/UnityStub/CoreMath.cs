@@ -299,6 +299,22 @@ namespace UnityEngine
 
     public static class Mathf
     {
+        /// <summary>反正切（与 Unity 一致：返回弧度）</summary>
+        public static float Atan2(float y, float x)
+        {
+            return (float)System.Math.Atan2(y, x);
+        }
+
+        /// <summary>两角之间的最短差值（度，范围 -180~180）</summary>
+        public static float DeltaAngle(float current, float target)
+        {
+            float delta = (target - current) % 360f;
+            if (delta > 180f)
+                delta -= 360f;
+            else if (delta < -180f)
+                delta += 360f;
+            return delta;
+        }
         public const float PI = 3.14159274f;
         public const float Deg2Rad = PI * 2f / 360f;
         public const float Rad2Deg = 360f / (PI * 2f);

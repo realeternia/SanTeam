@@ -24,6 +24,7 @@ public class GameManager
     [System.Serializable]
     public class ShopLockData
     {
+        public int pid;
         public int slotIndex;
         public int cardId;
     }
@@ -33,6 +34,20 @@ public class GameManager
     public List<int> heroIds = new List<int>();
     public List<ShopLockData> shopLocks = new List<ShopLockData>();
     public int year = 0;
+    /// <summary>当前剧本Id（与真机一致：模拟器在构建英雄池前按 GameConst.DefaultScenarioId 或 --scenario 设置）</summary>
+    public int scenarioId = GameConst.DefaultScenarioId;
+    /// <summary>新开局首次进商店补存档标记（模拟器无存档，恒 false）</summary>
+    public bool pendingNewGameSave = false;
+
+    /// <summary>记录淘汰玩家（模拟器不做结算，仅保持签名）</summary>
+    public void RecordElimination(int pid)
+    {
+    }
+
+    /// <summary>结算整局（模拟器不做排名结算）</summary>
+    public void SettleGameOver()
+    {
+    }
 
     // 存活玩家pid列表（已淘汰玩家不参与商店轮转/战斗匹配）
     public List<int> GetAlivePlayerIds()
@@ -107,35 +122,10 @@ public class GameManager
         HeroSelectionTool.UpdateHeroPoolCache(heroIds);
     }
 
-    // 与游戏 GameManager.BuildHeros 保持一致：主公全进池 + 4个非魏蜀吴阵营 4 选 2 + 魏蜀吴全部
+    // 与游戏 GameManager.BuildHeros 保持一致：只取当前剧本出场的英雄（剧本1/2/3 各自池子；0=剧本1+2并集）
     private void BuildHeros()
     {
-        List<HeroConfig> allHeroes = new List<HeroConfig>(HeroConfig.ConfigList);
-        heroIds = new List<int>();
-
-        List<HeroConfig> tempHeroes = new List<HeroConfig>(allHeroes);
-        foreach (var hero in tempHeroes)
-        {
-            if (ConfigManager.IsKingHero(hero.Id))
-            {
-                heroIds.Add(hero.Id);
-                allHeroes.Remove(hero);
-            }
-        }
-
-        int[] sides = { 4, 5, 6, 10 };
-        for (int i = 0; i < 2; i++)
-        {
-            var side = sides[SysRandom.Range(0, sides.Length)];
-            sides = sides.Where(s => s != side).ToArray();
-            foreach (var hero in allHeroes.FindAll(h => h.Side == side))
-                heroIds.Add(hero.Id);
-        }
-
-        foreach (int side in new[] { 1, 2, 3 })
-        {
-            foreach (var hero in allHeroes.FindAll(h => h.Side == side))
-                heroIds.Add(hero.Id);
-        }
+        heroIds = HeroScenario.GetHeroIds();
+        GameLog.Debug("英雄池已按剧本生成: " + HeroScenario.GetScenarioName(HeroScenario.CurrentId) + " 共" + heroIds.Count + "名");
     }
 }

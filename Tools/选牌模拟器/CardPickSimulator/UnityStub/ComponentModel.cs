@@ -657,6 +657,9 @@ namespace UnityEngine
         public ParticleSystemScalingMode scalingMode { get; set; }
 
         public void Play() { }
+        public void Pause() { }
+        public bool isPlaying { get; set; }
+        public bool isPaused { get; set; }
         public void Stop() { }
         public void Stop(bool withChildren, ParticleSystemStopBehavior stopBehavior) { }
         public void Clear() { }
@@ -691,8 +694,22 @@ namespace UnityEngine
     {
     }
 
+    /// <summary>拖尾渲染器桩：headless 不做渲染，只提供 enabled 开关</summary>
+    public class TrailRenderer : Behaviour
+    {
+    }
+
+    /// <summary>动画剔除模式（Unity 同名枚举的最小替身）</summary>
+    public enum AnimatorCullingMode
+    {
+        AlwaysAnimate,
+        CullUpdateTransforms,
+        CullCompletely
+    }
+
     public class Animator : Behaviour
     {
+        public AnimatorCullingMode cullingMode { get; set; }
         public void Play(string stateName) { }
     }
 

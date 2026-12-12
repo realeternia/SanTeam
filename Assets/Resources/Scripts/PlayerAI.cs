@@ -11,8 +11,8 @@ using System.Text;
 
 public static class PlayerAI
 {
-    // 已告警过的缺失好友组Id（PlayerConfig.LikeFriend 可能引用配置表中不存在的组，避免重复刷日志）
-    private static readonly HashSet<int> warnedMissingFriendGroups = new HashSet<int>();
+    /// <summary>预设腾位时"受保护卡"（高品质/多张）的虚拟总价惩罚：只在没有更好的卡可卖时才作为最后手段卖出</summary>
+    private const int FixRoomProtectedPenalty = 1000;
 
     // 许愿阶段（第10/25/40回合）：AI 自动选择1个许愿英雄，参考自身喜好(LikeJob/LikeForce)与当前优势卡职业/阵营。
     // 一般许愿品质5/4，其余许愿品质3；选中的英雄在商店出卡权重×3，且同一英雄不会重复许愿。
@@ -115,13 +115,20 @@ public static class PlayerAI
 
 
     // 商店开始时的 AI 检查（回合结束后、买卡前调用一次，只对 AI 调用）：
-    //   1) 士兵强化：随机 0-1，小于 UpgradeSoldierRate 时花金币强化 1 级士兵
-    //   2) 淘汰清仓：到达配置的淘汰回合后，把"非主力上阵"且等级在淘汰线及以下的卡立刻卖出
-    //   3) 买经验：总经验低于期望（round×(2.5+ExpCheckOff)）时按缺口概率随机买经验，缺口越大触发概率越高（线性、封顶70%）
+    //   1) 预设阵容：开局按 Like 生成名单，名单卡没拿齐时腾出卡种类位
+    //   2) 士兵强化：随机 0-1，小于 UpgradeSoldierRate 时花金币强化 1 级士兵
+    //   3) 淘汰清仓：到达配置的淘汰回合后，把"非主力上阵"且等级在淘汰线及以下的卡立刻卖出
+    //   4) 买经验：总经验低于期望（round×(2.5+ExpCheckOff)）时按缺口概率随机买经验，缺口越大触发概率越高（线性、封顶70%）
     public static void ShopBegin(PlayerInfo playerInfo)
     {
         if (playerInfo == null)
             return;
+
+        // 开局生成预设阵容（按 Like，生成结果存 PlayerInfo.fixCards 并随存档保存）
+        EnsureFixCards(playerInfo);
+
+        // 预设卡还没拿齐时，腾出一个卡种类位给名单卡
+        MakeRoomForFixCards(playerInfo);
 
         // 士兵强化：每局商店开始随机 0-1，小于 UpgradeSoldierRate 时花金币强化 1 级士兵
         // （士兵向卡组（相的运筹、鼓手光环等）收益更高，故巴爸/巴妈配置为 0.3，其余 0.1）
@@ -173,7 +180,7 @@ public static class PlayerAI
     // 淘汰清仓：到达该玩家的淘汰回合后，把"非主力上阵"且品质在淘汰线及以下的英雄卡逐回合卖出。
     // 逐回合渐进：按品质升序优先淘汰最低品质，每回合最多卖 EliminateMaxSellPerRound 张，避免单回合清空导致阵容断档。
     // 与喜好无关——即使它属于 LikeJob/LikeForce 也一视同仁（到回合就该换更强的卡）。
-    // 不卖：主力上阵卡、主公、初始卡、当回合买入的新卡、聚焦目标成员、正在成组的好友组成员。
+    // 不卖：主力上阵卡、主公、初始卡、当回合买入的新卡。
     public static void EliminateOutdatedCards(PlayerInfo playerInfo)
     {
         int maxQuality = GetEliminateMaxQuality(playerInfo);
@@ -183,8 +190,6 @@ public static class PlayerAI
         var strongList = playerInfo.GetStrongCardList(playerInfo.GetSlotCount()).Select(x => x.Item1).ToList();
         var strongSet = new HashSet<int>(strongList);
         var cfg = playerInfo.playerConfig;
-        // 聚焦/成组保护快照（与买卡评分同一派生口径）
-        var ctx = BuildContext(playerInfo, strongList);
 
         List<int> candidates = new List<int>();
         foreach (var cardId in playerInfo.cards.Keys)
@@ -201,10 +206,6 @@ public static class PlayerAI
                 continue; // 当回合买入的新卡当回合不卖
             if (GetCardQuality(cardId) > maxQuality)
                 continue; // 品质高于淘汰线（品质3/4）保留
-            if (IsFocusMember(ctx, cardId))
-                continue; // 聚焦目标成员不卖
-            if (IsFormingFriendMember(playerInfo, cardId))
-                continue; // 正在成组的好友组成员不卖
             candidates.Add(cardId);
         }
 
@@ -219,6 +220,27 @@ public static class PlayerAI
             playerInfo.SellCard(cardId);
             GameLog.Debug($"AI玩家{playerInfo.pid} 淘汰清仓 卖出{HeroConfig.GetConfig(cardId).Name} 品质{quality} 淘汰线{maxQuality} 回合{GameManager.Instance.year}");
         }
+    }
+
+    // 是否为预设阵容卡：预设优先级高于淘汰线（名单卡即使低品质也照买，否则名单会被规则悄悄砍掉）
+    private static bool IsPresetCard(PlayerInfo playerInfo, int cardId)
+    {
+        var presetCards = GetFixCards(playerInfo != null && playerInfo.playerConfig != null ? playerInfo.playerConfig.Id : -1);
+        return presetCards != null && presetCards.Contains(cardId);
+    }
+
+    // 预设名单里是否还有没拿到的卡（用于把空出来的卡种类位优先留给预设卡）
+    private static bool HasMissingPresetCards(PlayerInfo playerInfo)
+    {
+        var presetCards = GetFixCards(playerInfo != null && playerInfo.playerConfig != null ? playerInfo.playerConfig.Id : -1);
+        if (presetCards == null || presetCards.Count == 0)
+            return false;
+        foreach (int heroId in presetCards)
+        {
+            if (!playerInfo.cards.ContainsKey(heroId))
+                return true;
+        }
+        return false;
     }
 
     // 当前淘汰线：0=未到回合不淘汰；1=淘汰品质1卡；2=淘汰品质2及以下卡（取两者中较大的已生效档位）
@@ -279,17 +301,16 @@ public static class PlayerAI
 
         // 淘汰期：品质已在淘汰线及以下的卡不再购买（仅非主力上阵的卡）
         // 品质是卡自身固定属性：未拥有的品质1/2卡同样被剔除；品质3/4卡天然高于淘汰线，不受影响
-        // 例外：聚焦目标（好友组/职业）成员豁免本过滤——聚焦套卡的低品质卡仍可继续买入，避免"攒一半被淘汰线掐断"
+        // 例外：预设阵容卡豁免本过滤——名单卡即使低品质也要继续买，否则名单会被淘汰线悄悄砍掉
         int eliminateMaxQuality = GetEliminateMaxQuality(playerInfo);
         if (eliminateMaxQuality > 0)
         {
             var strongList = playerInfo.GetStrongCardList(playerInfo.GetSlotCount()).Select(x => x.Item1).ToList();
             var strongSet = new HashSet<int>(strongList);
-            var ctx = BuildContext(playerInfo, strongList);
             result = result
                 .Where(card => strongSet.Contains(card.cardId)
                     || GetCardQuality(card.cardId) > eliminateMaxQuality
-                    || IsFocusMember(ctx, card.cardId))
+                    || IsPresetCard(playerInfo, card.cardId))
                 .ToList();
         }
         return result;
@@ -497,7 +518,7 @@ public static class PlayerAI
         int idx = Mathf.Clamp(quality - 1, 0, rates.Length - 1);
         float bias = AIConst.QualityBiasMin
             + (AIConst.QualityBiasMax - AIConst.QualityBiasMin) * (rates[idx] - min) / (max - min);
-        // 强卡设下限：低等级阶段高品质概率最低会被压到 QualityBiasMin，抬高获取意愿（也是聚焦核心卡来源）
+        // 强卡设下限：低等级阶段高品质概率最低会被压到 QualityBiasMin，抬高获取意愿
         if (quality >= 5)
             bias = Mathf.Max(bias, AIConst.QualityBias5Floor);
         else if (quality == 4)
@@ -520,81 +541,6 @@ public static class PlayerAI
         float prox = remaining <= 1 ? 1f : (remaining == 2 ? 0.6f : (remaining == 3 ? 0.35f : 0.15f));
         bool inLineup = strongList != null && strongList.Contains(cardId);
         return prox * (inLineup ? 1f : AIConst.StarUpBenchFactor);
-    }
-
-    // 候选卡职业是否为玩家 LikeJob 中"上阵人数最多"的那一路（决定 job 信任倍率是否用提升值）
-    private static bool IsTopLikeJob(AiContext ctx, HeroConfig heroCfg)
-    {
-        if (ctx.cfg.LikeJob == null || ctx.cfg.LikeJob.Length == 0)
-            return false;
-
-        int best = 0;
-        foreach (var jobId in ctx.cfg.LikeJob)
-        {
-            var jobCfg = JobConfig.GetConfig(jobId);
-            if (jobCfg == null)
-                continue;
-            int count = ctx.GetJobCount(jobCfg.NameS);
-            if (count > best)
-                best = count;
-        }
-        return best > 0 && ctx.GetJobCount(heroCfg.Job) == best;
-    }
-
-    // 候选卡的（命中 LikeFriend 的）好友组中，是否存在"上阵成员最多"的那一组（决定 friend 信任倍率是否用提升值）
-    private static bool IsTopLikeFriend(AiContext ctx, int cardId)
-    {
-        if (ctx.cfg.LikeFriend == null || ctx.cfg.LikeFriend.Length == 0)
-            return false;
-
-        int best = 0;
-        foreach (var relId in ctx.cfg.LikeFriend)
-        {
-            int present = CountFriendMembersInLineup(ctx, relId);
-            if (present > best)
-                best = present;
-        }
-        if (best <= 0)
-            return false;
-
-        var cardRels = ConfigManager.GetHeroFriendInfo(cardId);
-        if (cardRels == null)
-            return false;
-        foreach (var relId in cardRels)
-        {
-            if (System.Array.IndexOf(ctx.cfg.LikeFriend, relId) < 0)
-                continue;
-            if (CountFriendMembersInLineup(ctx, relId) == best)
-                return true;
-        }
-        return false;
-    }
-
-    // 某好友组当前上阵成员数（组配置缺失时返回0，避免 LikeFriend 引用无效Id 抛异常）
-    private static int CountFriendMembersInLineup(AiContext ctx, int friendRelId)
-    {
-        var relCfg = GetFriendConfigSafe(friendRelId);
-        if (relCfg == null || relCfg.Heros == null)
-            return 0;
-
-        int present = 0;
-        foreach (var memberId in relCfg.Heros)
-        {
-            if (ctx.InLineup(memberId))
-                present++;
-        }
-        return present;
-    }
-
-    // 好友组配置安全获取：LikeFriend 等数据可能引用配置表中不存在的Id，缺失时告警一次并返回 null
-    private static HeroFriendConfig GetFriendConfigSafe(int friendRelId)
-    {
-        if (HeroFriendConfig.HasConfig(friendRelId))
-            return HeroFriendConfig.GetConfig(friendRelId);
-
-        if (warnedMissingFriendGroups.Add(friendRelId))
-            GameLog.Warn("好友组配置缺失id=" + friendRelId + "（疑似 PlayerConfig.LikeFriend 引用了不存在的组），AI 忽略该组");
-        return null;
     }
 
     private static float GetSellCostBias(int cardPrice, int year, PlayerConfig cfg)
@@ -661,9 +607,6 @@ public static class PlayerAI
             if (ConfigManager.IsKingHero(cardId))
                 continue; //主公核心不删
 
-            if (IsFocusMember(ctx, cardId))
-                continue; //聚焦目标成员不卖（与淘汰保护同一口径）
-
             float value = GetLineupValue(ctx, heroCfg);
             // 总价倍率：卡堆总价占本家最高卡堆的比例，线性映射到 [1, 3] 倍——低总价的卡堆卖得更靠前
             float stackRatio = maxStackValue > 0f ? price * cards[cardId] / maxStackValue : 1f;
@@ -710,18 +653,24 @@ public static class PlayerAI
         // 如果已经拥有该卡片，增加分数（只保留同卡倍率；低等级优先/非主力惩罚/价格偏好已移除）
         bool hasSameCard = cards.ContainsKey(pickCard.cardId);
         if (hasSameCard)
+        {
+            // 同卡重复买（升星）按配置的同卡倍率计
             score *= playerConfig.SameCardRate;
+        }
 
         if (pickCard.isHero)
         {
             var heroCfg = HeroConfig.GetConfig(pickCard.cardId);
+            bool isPreset = IsPresetCard(playerInfo, pickCard.cardId);
             // 新英雄种类受上限约束：软上限=上阵格+Cardherolimit，硬上限=min(软上限+1, 背包绝对上限)。
-            // 达到硬上限后不再买新种类；位于软上限与硬上限之间时，只能卖弱卡换入（买入后回到软上限）
+            // 达到硬上限后不再买新种类；位于软上限与硬上限之间时，只能卖弱卡换入（买入后回到软上限）。
+            // 预设阵容卡豁免"换卡性价比"两道门槛（预设是长期目标，不按当期价格差淘汰），
+            // 否则中后期新英雄种类会被 year-8 价格差规则整段锁死，预设卡永远换不进来
             if (!hasSameCard)
             {
                 if (heroCardCount >= GetHeroCardHardCap(playerInfo))
                     return null;
-                if (heroCardCount >= GetHeroCardSoftCap(playerInfo))
+                if (!isPreset && heroCardCount >= GetHeroCardSoftCap(playerInfo))
                 {
                     if (weakHeroCard == null) //没有可以换的卡
                         return null;
@@ -731,15 +680,24 @@ public static class PlayerAI
                         return null; //新卡价格还不如旧卡，没必要换
                 }
             }
+            int quality = HeroScenario.GetQuality(heroCfg);
             // 品质偏好：按本回合商店实际出卡概率提升——概率最高的品质系数 2.0、最低 0.5，中间线性插值
-            score *= GetQualityBias(HeroScenario.GetQuality(heroCfg), playerInfo);
-            // 价格偏好：阵容价值=价格×星级，星级受出卡随机性限制（多数卡只能到 2 星），
-            // 故"价格"是更可控的价值杠杆——按 (价格/基准)^指数 放大高价卡权重（Q5传说=最高价）
-            score *= Mathf.Pow((float)pickCard.price / AIConst.CardPriceBiasBase, AIConst.CardPriceBiasExponent);
+            score *= GetQualityBias(quality, playerInfo);
+            // 品质价值偏好（温和版）：阵容价值按"每 1 金强度"= 品质系数² ÷ 价格 衡量，开平方压平档位差距。
+            // 系数取自 CombatConst.QualityAttrFactors（与战斗面板同源，不硬编码）；Q1 归一后约为 1.00/0.93/0.87/0.83/0.79
+            float qf = CombatConst.QualityAttrFactors[Mathf.Clamp(quality - 1, 0, CombatConst.QualityAttrFactors.Length - 1)];
+            score *= Mathf.Sqrt(2f * qf * qf / Mathf.Max(1f, pickCard.price)); // 2 = 品质1价格，仅作归一化基准
 
             // 许愿：候选卡是"当前玩家自己许愿的英雄"时，拿取意愿 ×2
             if (HeroSelectionTool.IsWishedHero(playerInfo, pickCard.cardId))
                 score *= AIConst.WishCardBias;
+
+            // 预设阵容：名单内的卡（含重复买来升星）优先拿，商店一出现就抢
+            if (isPreset)
+                score *= AIConst.PresetCardBias;
+            // 保位：预设还没拿齐且当前有空卡种类位时，非预设的新英雄降权，把空位留给预设卡
+            else if (!hasSameCard && heroCardCount < GetHeroCardSoftCap(playerInfo) && HasMissingPresetCards(playerInfo))
+                score *= AIConst.PresetSlotReserveDiscount;
 
             // 升星导向：重复卡按"距下一星的卡数"加权（越近越高），上阵主力额外加成。
             // 阵容价值=价格×星级，升星是乘法收益：把资源集中到核心卡升星，而非到处买新卡换血
@@ -753,28 +711,14 @@ public static class PlayerAI
             // 近战/远程与羁绊统计均按"新增英雄"计算：重复卡（升星）只吃同卡分
             bool isNewHero = !strongList.Contains(pickCard.cardId);
 
-            // 羁绊信任固定倍率：命中即加成。friend Bias 最大、job 次之、force(强卡/国家护盾)最小；
-            // 命中 Like 且该路为"当前上阵人数最多"的那一路时，job 0.6→1、friend 0.8→1.5
-            // force：候选卡所属势力命中 LikeForce 时，按推进同阵营护盾档位(2/3/4/5/6人→Lv1~5)计
-            if (LikeHasForce(playerConfig.LikeForce, HeroScenario.GetSide(heroCfg)))
-                score *= 1f + AIConst.ForceBias * GetForceGain(ctx, heroCfg, isNewHero);
-            // job：候选卡所属职业命中 LikeJob 时，按推进或达成职业连锁档位(1/2/3/4/5人→Lv1~5)计
-            if (LikeHasJob(playerConfig.LikeJob, heroCfg))
-            {
-                float jobBias = IsTopLikeJob(ctx, heroCfg) ? AIConst.JobChainBiasTop : AIConst.JobChainBias;
-                score *= 1f + jobBias * GetJobGain(ctx, heroCfg, isNewHero);
-            }
-            // friend：候选卡所属好友组命中 LikeFriend 时，按连线档位(2~6人)/特殊连锁组进度/每回合金币组计
-            if (LikeHasFriend(playerConfig.LikeFriend, pickCard.cardId))
-            {
-                float friendBias = IsTopLikeFriend(ctx, pickCard.cardId) ? AIConst.FriendBiasTop : AIConst.FriendBias;
-                score *= 1f + friendBias * GetFriendGain(ctx, pickCard.cardId);
-            }
-            // 聚焦：候选卡命中"派生的聚焦目标"(好友组/职业)时追加固定倍率。
-            // 不要求命中 Like——聚焦是 AI 从已拥有的 Q4 核心卡"发现"出来的长期规划，只对有核心卡的玩家生效
-            float focusGain = GetFocusGain(ctx, heroCfg, pickCard.cardId, isNewHero);
-            if (focusGain > 0f)
-                score *= 1f + AIConst.FocusBias * focusGain;
+            // 羁绊自发倾向：让 AI 顺着已有阵容的魏国卡/同职业/同好友组继续补，
+            // 不依赖 Like 是否覆盖到（各流派的取向已在预设名单生成阶段决定）
+            // force：按已有同阵营人数推进同阵营护盾档位(2/3/4/5/6人→Lv1~5)
+            score *= 1f + AIConst.SelfForceBias * GetSideGain(ctx, heroCfg, isNewHero);
+            // job：按推进或达成职业连锁档位(1/2/3/4/5人→Lv1~5)计
+            score *= 1f + AIConst.SelfJobBias * GetJobGain(ctx, heroCfg, isNewHero);
+            // friend：按连线档位(2~6人)/特殊连锁组进度/每回合金币组计
+            score *= 1f + AIConst.SelfFriendBias * GetFriendGain(ctx, pickCard.cardId);
             // 远近搭配：缺哪类补哪类，同类堆多则扣分（保留聪明度折扣）
             score *= 1f + playerConfig.BalanceFactor * GetBalanceGain(ctx, heroCfg, isNewHero) * smart;
         }
@@ -862,6 +806,111 @@ public static class PlayerAI
     // 软上限=当前上阵格数+Cardherolimit（正常持有量），超过后要立刻卖卡回到软上限；
     // 硬上限=min(软上限+1, 背包绝对上限)（瞬时溢出上限），达到后不再买新英雄种类
 
+    // 预设阵容缓存（PlayerConfig.Id → 名单），与 PlayerInfo.fixCards 同步（后者负责存档）
+    private static readonly Dictionary<int, List<int>> fixCardCache = new Dictionary<int, List<int>>();
+
+    public static List<int> GetFixCards(int configId)
+    {
+        List<int> list;
+        return fixCardCache.TryGetValue(configId, out list) ? list : null;
+    }
+
+    // 读档时清空预设缓存（缓存按 PlayerConfig.Id 静态存放，切换/重开存档不会自动失效）
+    public static void ClearFixCardCache()
+    {
+        fixCardCache.Clear();
+    }
+
+    // 开局按自身 Strategy 生成预设阵容（生成逻辑见 AI/PresetStrategy*.cs），只生成一次；
+    // 读档后 fixCards 为空时，会在进入商店买牌时按当前配置重新生成，之后走正常流程
+    private static void EnsureFixCards(PlayerInfo playerInfo)
+    {
+        var playerConfig = playerInfo.playerConfig;
+        if (playerConfig == null || playerConfig.FixCardQuota <= 0)
+            return;
+        if (playerInfo.fixCards.Count > 0)
+        {
+            fixCardCache[playerConfig.Id] = playerInfo.fixCards;   // 本局已生成过，直接同步到缓存
+            return;
+        }
+        playerInfo.fixCards.AddRange(BuildPresetCards(playerConfig));
+        fixCardCache[playerConfig.Id] = playerInfo.fixCards;
+        GameLog.Debug($"AI玩家{playerInfo.pid} 预设阵容(配额码{playerConfig.FixCardQuota} → 实际{playerInfo.fixCards.Count}张)：{string.Join(",", playerInfo.fixCards)}");
+    }
+
+    // 按配置生成预设名单（不依赖 PlayerInfo：开局生成与 Editor 预设模拟器共用）
+    // 各打法（flex/highquality/friendfirst/kingdomfirst/jobfirst）的取向由 AI/PresetStrategies/PresetStrategy*.cs 分别实现，
+    // 这里只按 PlayerConfig.Strategy 分发；张数仍按 FixCardQuota 四位配额解析
+    public static List<int> BuildPresetCards(PlayerConfig playerConfig)
+    {
+        return PresetStrategyFactory.Build(playerConfig);
+    }
+    // 预设阵容腾位：名单卡还没拿齐时，卖掉"总价最低的非预设卡"（非上阵、低价低星优先），
+    // 否则卡种类位会被早期杂卡占死，预设卡永远买不进来（实测达成率只有 22%）。
+    // 中后期卡位常被 Q4/多张卡占满，此时允许"最后手段"卖受保护卡（加惩罚而非直接跳过），
+    // 否则预设卡永远没有位子可进；3星以上成型主力、主公、初始卡始终不卖。
+    private static void MakeRoomForFixCards(PlayerInfo playerInfo)
+    {
+        var playerConfig = playerInfo.playerConfig;
+        var presetCards = GetFixCards(playerConfig != null ? playerConfig.Id : -1);
+        if (playerConfig == null || presetCards == null || presetCards.Count == 0)
+            return;
+
+        // 只要还有预设卡没拿到，就持续腾位（每回合最多腾 3 个，避免把阵容卖空）
+        for (int sellRound = 0; sellRound < 3; sellRound++)
+        {
+            bool hasMissing = false;
+            foreach (int heroId in presetCards)
+            {
+                if (!playerInfo.cards.ContainsKey(heroId))
+                {
+                    hasMissing = true;
+                    break;
+                }
+            }
+            if (!hasMissing)
+                return;
+            // 已经有空卡种类位就不需要再卖（空位交给保位规则留给预设卡，避免为了预留把阵容卖空）
+            if (playerInfo.GetHeroCardList().Count < GetHeroCardSoftCap(playerInfo))
+                return;
+
+            HashSet<int> lineup = new HashSet<int>();
+            foreach (var item in playerInfo.GetStrongCardList(playerInfo.GetSlotCount()))
+                lineup.Add(item.Item1);
+
+            int sellCardId = 0;
+            int sellTotalValue = int.MaxValue;
+            foreach (int cardId in playerInfo.GetHeroCardList())
+            {
+                if (lineup.Contains(cardId) || presetCards.Contains(cardId))
+                    continue;
+                int cardCount;
+                if (!playerInfo.cards.TryGetValue(cardId, out cardCount) || cardCount <= 0)
+                    continue;
+                var heroCfg = HeroConfig.GetConfig(cardId);
+                if (heroCfg == null)
+                    continue;
+                if (ConfigManager.IsKingHero(cardId))
+                    continue; // 主公核心不卖
+                if (playerConfig.InitCards != null && playerConfig.InitCards.Contains(cardId))
+                    continue; // 初始卡不卖
+                if (HeroSelectionTool.GetCardLevel(cardCount, true) >= 3)
+                    continue; // 3星及以上成型主力不卖
+                // 总价 ∝ 品质 × 张数（单卡价格 = 品质 × 2）；受保护卡（高品质/多张）加惩罚，只在没有更好的卡可卖时动用
+                bool protectedCard = HeroScenario.GetQuality(heroCfg) >= AIConst.SellKeepQuality || cardCount >= AIConst.SellKeepLevel;
+                int totalValue = HeroScenario.GetQuality(heroCfg) * cardCount + (protectedCard ? FixRoomProtectedPenalty : 0);
+                if (totalValue < sellTotalValue)
+                {
+                    sellTotalValue = totalValue;
+                    sellCardId = cardId;
+                }
+            }
+            if (sellCardId <= 0)
+                return;
+            playerInfo.SellCard(sellCardId);
+        }
+    }
+
     public static int GetHeroCardSoftCap(PlayerInfo playerInfo)
     {
         if (playerInfo == null || playerInfo.playerConfig == null)
@@ -921,7 +970,6 @@ public static class PlayerAI
         public Dictionary<string, int> jobCount = new Dictionary<string, int>(); // 职业→同职业英雄数
         public int meleeCount;
         public int rangedCount;
-        public List<FocusTarget> focusTargets = new List<FocusTarget>();         // 本回合派生的聚焦目标（好友组/职业，最多 FocusMaxTargets 个）
 
         public bool InLineup(int heroId)
         {
@@ -955,216 +1003,7 @@ public static class PlayerAI
             else
                 ctx.rangedCount++;
         }
-        // 聚焦目标：从"当前拥有的 Q4 核心卡"派生（依赖上阵快照算档位进度），供买卡评分与卖卡/淘汰保护复用
-        ctx.focusTargets = DeriveFocusTargets(playerInfo, ctx);
         return ctx;
-    }
-
-    // 聚焦目标：好友组或职业。派生式无状态——不写存档、不做显式重置，卖掉核心卡即自动释放，跨回合天然稳定
-    private class FocusTarget
-    {
-        public bool isJob;         // true=职业聚焦；false=好友组聚焦
-        public int friendGroupId;  // 好友组Id（isJob=false 时有效）
-        public string jobNameS;    // 职业短名（isJob=true 时有效）
-    }
-
-    // 聚焦候选的排序载体（core=已拥有Q4数、owned=已拥有成员数、progress=档位进度）
-    private class FocusCandidate
-    {
-        public FocusTarget target;
-        public int core;
-        public int owned;
-        public int progress;
-    }
-
-    // 从"当前拥有的核心卡(品质>=FocusCoreQuality)"派生最多 FocusMaxTargets 个聚焦目标（好友组与职业共用名额）。
-    // 候选=核心卡所属的好友组/职业（Q4数≥1）；排序 Q4数 desc → 已拥有成员数 desc → 档位进度 desc，取前 N。
-    private static List<FocusTarget> DeriveFocusTargets(PlayerInfo playerInfo, AiContext ctx)
-    {
-        var result = new List<FocusTarget>();
-        if (playerInfo == null || playerInfo.cards == null)
-            return result;
-
-        // 单次遍历已拥有卡：统计各好友组/职业的已拥有成员数，并挑出核心卡(品质>=FocusCoreQuality)
-        var friendOwned = new Dictionary<int, int>();
-        var jobOwned = new Dictionary<string, int>();
-        var coreIds = new List<int>();
-        foreach (var kv in playerInfo.cards)
-        {
-            if (kv.Value <= 0 || !ConfigManager.IsHeroCard(kv.Key))
-                continue;
-            var heroCfg = HeroConfig.GetConfig(kv.Key);
-            if (heroCfg == null)
-                continue;
-
-            if (!string.IsNullOrEmpty(heroCfg.Job))
-            {
-                jobOwned.TryGetValue(heroCfg.Job, out var jc);
-                jobOwned[heroCfg.Job] = jc + 1;
-            }
-            var relIds = ConfigManager.GetHeroFriendInfo(kv.Key);
-            if (relIds != null)
-            {
-                foreach (var relId in relIds)
-                {
-                    friendOwned.TryGetValue(relId, out var fc);
-                    friendOwned[relId] = fc + 1;
-                }
-            }
-            if (HeroScenario.GetQuality(heroCfg) >= AIConst.FocusCoreQuality)
-                coreIds.Add(kv.Key);
-        }
-        if (coreIds.Count == 0)
-            return result;
-
-        // 核心卡归属的好友组 / 职业（Q4数 >= 1 才成为候选）
-        var friendCore = new Dictionary<int, int>();
-        var jobCore = new Dictionary<string, int>();
-        foreach (var coreId in coreIds)
-        {
-            var relIds = ConfigManager.GetHeroFriendInfo(coreId);
-            if (relIds != null)
-            {
-                foreach (var relId in relIds)
-                {
-                    friendCore.TryGetValue(relId, out var c);
-                    friendCore[relId] = c + 1;
-                }
-            }
-            var heroCfg = HeroConfig.GetConfig(coreId);
-            if (heroCfg != null && !string.IsNullOrEmpty(heroCfg.Job))
-            {
-                jobCore.TryGetValue(heroCfg.Job, out var jc);
-                jobCore[heroCfg.Job] = jc + 1;
-            }
-        }
-
-        // 候选排序：Q4数 desc → 已拥有成员数 desc → 档位进度 desc（同分好友优先于职业）
-        var ranked = new List<FocusCandidate>();
-        foreach (var kv in friendCore)
-        {
-            friendOwned.TryGetValue(kv.Key, out var owned);
-            ranked.Add(new FocusCandidate
-            {
-                target = new FocusTarget { isJob = false, friendGroupId = kv.Key },
-                core = kv.Value,
-                owned = owned,
-                progress = GetTierLevel(CountFriendMembersInLineup(ctx, kv.Key), AIConst.FriendLineCounts),
-            });
-        }
-        foreach (var kv in jobCore)
-        {
-            jobOwned.TryGetValue(kv.Key, out var owned);
-            ranked.Add(new FocusCandidate
-            {
-                target = new FocusTarget { isJob = true, jobNameS = kv.Key },
-                core = kv.Value,
-                owned = owned,
-                progress = Mathf.Min(ctx.GetJobCount(kv.Key), 5),
-            });
-        }
-        ranked.Sort((a, b) =>
-        {
-            int cmp = b.core.CompareTo(a.core);
-            if (cmp != 0) return cmp;
-            cmp = b.owned.CompareTo(a.owned);
-            if (cmp != 0) return cmp;
-            cmp = b.progress.CompareTo(a.progress);
-            if (cmp != 0) return cmp;
-            return a.target.isJob.CompareTo(b.target.isJob); // 同分好友优先（false < true）
-        });
-
-        int take = Mathf.Min(AIConst.FocusMaxTargets, ranked.Count);
-        for (int i = 0; i < take; i++)
-            result.Add(ranked[i].target);
-        return result;
-    }
-
-    // 某好友组当前已拥有的成员数（供聚焦候选评分 / 成组保护复用；组配置缺失返回0）
-    private static int CountOwnedInFriendGroup(PlayerInfo playerInfo, int friendRelId)
-    {
-        var relCfg = GetFriendConfigSafe(friendRelId);
-        if (relCfg == null || relCfg.Heros == null)
-            return 0;
-
-        int owned = 0;
-        foreach (var memberId in relCfg.Heros)
-        {
-            if (playerInfo.cards.TryGetValue(memberId, out var cnt) && cnt > 0)
-                owned++;
-        }
-        return owned;
-    }
-
-    // 聚焦收益：候选卡命中任一聚焦目标（属于聚焦好友组 或 职业==聚焦职业）时的羁绊收益，复用 GetFriendGain/GetJobGain。
-    // 好友侧只算一次（同卡可能在多个聚焦组里），避免重复累加。
-    private static float GetFocusGain(AiContext ctx, HeroConfig heroCfg, int cardId, bool isNewHero)
-    {
-        if (ctx.focusTargets == null || ctx.focusTargets.Count == 0)
-            return 0f;
-
-        bool friendHit = false;
-        bool jobHit = false;
-        var relIds = ConfigManager.GetHeroFriendInfo(cardId);
-        foreach (var target in ctx.focusTargets)
-        {
-            if (target.isJob)
-            {
-                if (!string.IsNullOrEmpty(heroCfg.Job) && heroCfg.Job == target.jobNameS)
-                    jobHit = true;
-            }
-            else if (relIds != null && relIds.Contains(target.friendGroupId))
-            {
-                friendHit = true;
-            }
-        }
-
-        float gain = 0f;
-        if (friendHit)
-            gain += GetFriendGain(ctx, cardId);
-        if (jobHit)
-            gain += GetJobGain(ctx, heroCfg, isNewHero);
-        return gain;
-    }
-
-    // 该卡是否为聚焦目标成员（属于聚焦好友组 或 职业为聚焦职业）：卖卡/淘汰保护用
-    private static bool IsFocusMember(AiContext ctx, int cardId)
-    {
-        if (ctx == null || ctx.focusTargets == null || ctx.focusTargets.Count == 0)
-            return false;
-
-        var heroCfg = HeroConfig.GetConfig(cardId);
-        if (heroCfg == null)
-            return false;
-
-        var relIds = ConfigManager.GetHeroFriendInfo(cardId);
-        foreach (var target in ctx.focusTargets)
-        {
-            if (target.isJob)
-            {
-                if (!string.IsNullOrEmpty(heroCfg.Job) && heroCfg.Job == target.jobNameS)
-                    return true;
-            }
-            else if (relIds != null && relIds.Contains(target.friendGroupId))
-            {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    // 该卡所属好友组是否"正在成组"（该组已拥有 >= 2 张）：淘汰时保护，避免拆散正在形成的好友羁绊
-    private static bool IsFormingFriendMember(PlayerInfo playerInfo, int cardId)
-    {
-        var relIds = ConfigManager.GetHeroFriendInfo(cardId);
-        if (relIds == null)
-            return false;
-        foreach (var relId in relIds)
-        {
-            if (CountOwnedInFriendGroup(playerInfo, relId) >= 2)
-                return true;
-        }
-        return false;
     }
 
     // 通用档位：count 达到 thresholds 第 i 档 → 返回 i+1，未达标返回 0（thresholds 需递增）

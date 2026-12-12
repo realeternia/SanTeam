@@ -37,26 +37,40 @@ public static class AIConst
     /// <summary>软上限溢出时，非强卡新卡每多囤1张的拒买概率(%)（锁卡判定同样复用该上限配置）</summary>
     public const int AiOverLimitRejectPerCard = 35;
 
+    // ---- 打法风格(PlayerConfig.Strategy 的合法取值) ----
+    // 运行时的选牌/刷新/上阵统一走默认口径，各流派差异只在"预设阵容生成"阶段体现
+    // （一种打法一个类，见 AI/PresetStrategy*.cs 与 PresetStrategyFactory）
+    /// <summary>灵活流（默认）：预设生成只看 Like，配额段内随机</summary>
+    public const string StrategyFlex = "flex";
+    /// <summary>高品质流：按配额从高品质段往低品质段填充（高段随机+远近搭配，Q2/Q1 段结合 Like 与积累状态）</summary>
+    public const string StrategyHighQuality = "highquality";
+    /// <summary>好友连线流：先随机一条 LikeFriend 好友组优先，空位用 LikeJob/LikeForce 补</summary>
+    public const string StrategyFriendFirst = "friendfirst";
+    /// <summary>主公流：本国主公先入名单，本国英雄填到预设数-2，最后两人按职业/好友收益择优</summary>
+    public const string StrategyKingdomFirst = "kingdomfirst";
+    /// <summary>职业优先流：两个 LikeJob（一近一远）按配额品质段随机填充，空槽先按好友收益补，最后主公+本国收尾</summary>
+    public const string StrategyJobFirst = "jobfirst";
+    /// <summary>预设远近搭配偏好概率：近战/远程人数差≥2 时，优先补少的一类的概率（highquality/jobfirst 共用）</summary>
+    public const float BalancePreferRate = 0.75f;
+    /// <summary>清仓例外：品质达到本值（含以上）的卡即使不在预设/主线也保留</summary>
+    public const int SellKeepQuality = 4;
+    /// <summary>清仓例外：卡等级达到本值（含以上）的卡即使不在预设/主线也保留</summary>
+    public const int SellKeepLevel = 3;
+
     // ---- 羁绊信任倍率 ----
     /// <summary>羁绊信任固定倍率（每档）：friend(2-6)好友连线加成最大、job(0-4)职业次之、force(0-2)强卡/国家护盾加成最小</summary>
     public const float FriendBias = 1.3f;
     public const float JobChainBias = 1.0f;
     public const float ForceBias = 0.6f;
-    /// <summary>羁绊信任提升倍率：候选卡命中 Like 且该路是当前上阵人数最多的一路时替换上述基础倍率（friend 1.3→2.2、job 1.0→1.6）</summary>
-    public const float FriendBiasTop = 2.2f;
-    public const float JobChainBiasTop = 1.6f;
+    /// <summary>自发倾向倍率：按"已有阵容"的同职业/好友组/阵营人数加成，恒定生效，
+    /// 让 AI 无论 Like 是否覆盖都会顺着已有卡继续成型；数值约为对应 Like 倍率的 1/3</summary>
+    public const float SelfJobBias = 0.35f;
+    public const float SelfFriendBias = 0.45f;
+    public const float SelfForceBias = 0.2f;
     /// <summary>好友"差一人"档收益：仅 1 名同组上阵时给的收益，拉平到接近成团档(0.8)以鼓励补齐第 2 人</summary>
     public const float FriendGainOneShort = 0.7f;
     /// <summary>好友连线好友数量档位(2/3/4/5/6，供好友收益评估取档)</summary>
     public static readonly int[] FriendLineCounts = { 2, 3, 4, 5, 6 };
-
-    // ---- 聚焦(好友组/职业) ----
-    /// <summary>聚焦目标核心卡品质门槛：拥有该品质的核心卡即触发对所属好友组/职业的聚焦</summary>
-    public const int FocusCoreQuality = 4;
-    /// <summary>聚焦目标名额上限（好友组与职业共用，通常 2 好友或 1 好友+1 职业）</summary>
-    public const int FocusMaxTargets = 3;
-    /// <summary>聚焦信任倍率：候选卡命中任一派生聚焦目标(好友组/职业)时追加的固定倍率（不要求命中 Like）</summary>
-    public const float FocusBias = 1.2f;
 
     // ---- 评分倍率 ----
     /// <summary>品质偏好系数区间：按本回合商店出卡概率线性插值，最高概率品质取上限、最低取下限</summary>
@@ -64,19 +78,23 @@ public static class AIConst
     public const float QualityBiasMin = 0.5f;
     /// <summary>许愿偏好倍率：候选卡是"当前玩家自己许愿(点赞收藏池)的牌"时，拿取意愿乘本倍率</summary>
     public const float WishCardBias = 2f;
-    /// <summary>品质4强卡的品质偏好下限：避免低等级阶段 Q4 概率最低被判到 QualityBiasMin，抬高史诗卡获取（阵容价值=价格×星级）</summary>
-    public const float QualityBias4Floor = 1f;
-    /// <summary>品质5强卡的品质偏好下限：Q5 概率最低时仍保留较高拿取意愿（阵容价值=价格×星级）</summary>
-    public const float QualityBias5Floor = 1.2f;
+    /// <summary>品质4强卡的品质偏好下限：避免低等级阶段 Q4 概率最低被判到 QualityBiasMin 而完全放弃；
+    /// 品质面板改次线性后 Q4 每金强度低于低品质，只需保留少量拿取意愿（换格子效率而非金币效率）</summary>
+    public const float QualityBias4Floor = 0.8f;
+    /// <summary>品质5强卡的品质偏好下限：同上，Q5 的价值在技能机制与上阵格效率，不再按旧曲线给高倍率</summary>
+    public const float QualityBias5Floor = 0.9f;
     /// <summary>升星导向信任倍率：重复卡按"距下一星卡数"（越近越高）加权，把资源集中到核心卡升星（阵容价值=价格×星级，升星是乘法收益）</summary>
     public const float StarUpBias = 1.0f;
     /// <summary>升星导向中"预备席卡"的权重系数（上阵主力=1.0，预备席=本值；上阵卡的星级才直接计入阵容价值）</summary>
     public const float StarUpBenchFactor = 0.4f;
-    /// <summary>价格偏好基准价与指数：score ×= (卡价/本基准)^本指数。阵容价值=价格×星级，星级受出卡随机性限制（多数卡只能到2星），价格是更可控的价值杠杆</summary>
-    public const float CardPriceBiasBase = 6f;
-    public const float CardPriceBiasExponent = 2f;
     /// <summary>热门卡线性惩罚：每多一名存活对手持有该卡，评分折损 = 本值 × PlayerConfig.OwnTooMuchCardRate（该值越大越回避热门卡）</summary>
     public const float HotCardPenaltyPerPlayer = 0.12f;
     /// <summary>热门卡惩罚下限：无论多少对手持有，评分最多折损到本值，避免热门核心卡被整体挤出候选池</summary>
     public const float HotCardPenaltyFloor = 0.55f;
+    /// <summary>预设阵容·上阵加权：名单内的卡强制优先上阵</summary>
+    public const float PresetLineupWeight = 9f;
+    /// <summary>预设阵容卡评分倍率：名单内的卡（含重复买来升星）在买卡评分里乘本值，商店出现时优先拿走</summary>
+    public const float PresetCardBias = 10f;
+    /// <summary>预设保位折扣：预设卡还没拿齐、且当前有空卡种类位时，非预设的新英雄卡评分乘本值，把空位留给预设卡</summary>
+    public const float PresetSlotReserveDiscount = 0.3f;
 }

@@ -97,6 +97,8 @@ public class GameManager : MonoBehaviour
     [System.NonSerialized] public Dictionary<int, int> finalRanks = new Dictionary<int, int>();
     /// <summary>人类玩家本局名次（出局瞬间确定：场上存活的其他玩家数 + 1）</summary>
     [System.NonSerialized] public int humanFinalRank;
+    /// <summary>本局玩家出局顺序（pid，先出局的在前），用于计算最终名次</summary>
+    [System.NonSerialized] public List<int> eliminateOrder = new List<int>();
 
     // 调试阵容条目：武将ID + 等级（星级，1~HeroSelectionTool.MaxHeroCardLevel）+ 开局自动挂载的Buff（最多一个）
     [System.Serializable]
@@ -178,6 +180,7 @@ public class GameManager : MonoBehaviour
         studentRunRewardGranted = false;
         finalRanks.Clear();
         humanFinalRank = 0;
+        eliminateOrder.Clear();
         IndependentShopMode.ClearAiLocks(); // 新开一局时清空 AI 私有商店的锁卡记录
         HeroScenario.SetCurrent(scenarioId); // 按当前剧本重算英雄面板/技能强度
 
@@ -563,8 +566,15 @@ public class GameManager : MonoBehaviour
         DeleteSave(slot);
     }
 
+    /// <summary>记录玩家出局顺序（先出局的在前），用于游戏结束后的最终名次</summary>
+    public void RecordElimination(int pid)
+    {
+        if (!eliminateOrder.Contains(pid))
+            eliminateOrder.Add(pid);
+    }
+
     /// <summary>
-    /// 人类出局后的收尾：确定人类名次 → 后台快速模拟剩余对局得出完整名次 →
+    /// 游戏结束收尾（人类出局 或 人类成为最后存活者）：确定人类名次 → 后台快速模拟剩余对局得出完整名次 →
     /// 写设备维度阵容记录（前三阵容）→ 删除本局存档（结束后不能继续玩）。
     /// </summary>
     public void SettleGameOver()
@@ -621,7 +631,8 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    // 存档是否属于已结束对局：读 0 号玩家（人类）的淘汰标记；老存档无该字段时视为未结束
+    // 存档是否属于已结束对局：0号玩家（人类）已淘汰，或人类存活但已是最后一人（胜利）；
+    // 老存档缺少淘汰字段时无法判断，视为未结束、保持不动
     private bool IsSaveFinished(int slot)
     {
         try
@@ -631,7 +642,35 @@ public class GameManager : MonoBehaviour
             if (saveData == null || saveData.players == null || saveData.players.Count == 0)
                 return false;
 
-            RawPlayerSave raw = JsonUtility.FromJson<RawPlayerSave>(saveData.players[0]);
+            bool humanEliminated = false;
+            int aliveCount = 0;
+            for (int i = 0; i < saveData.players.Count; i++)
+            {
+                bool eliminated;
+                if (!TryReadEliminated(saveData.players[i], out eliminated))
+                    return false;
+                if (!eliminated)
+                    aliveCount++;
+                if (i == 0 && eliminated)
+                    humanEliminated = true;
+            }
+
+            return humanEliminated || aliveCount <= 1;
+        }
+        catch (System.Exception e)
+        {
+            GameLog.Error("启动检查：解析存档失败 slot=" + slot + " " + e.Message);
+            return false;
+        }
+    }
+
+    // 从玩家存档串里读 isEliminated；没有该字段（更老的存档）返回 false
+    private bool TryReadEliminated(string playerJson, out bool eliminated)
+    {
+        eliminated = false;
+        try
+        {
+            RawPlayerSave raw = JsonUtility.FromJson<RawPlayerSave>(playerJson);
             if (raw == null || raw.playerData == null)
                 return false;
 
@@ -639,16 +678,14 @@ public class GameManager : MonoBehaviour
             {
                 if (pair.key != "isEliminated")
                     continue;
-                bool eliminated;
-                return bool.TryParse(pair.value, out eliminated) && eliminated;
+                return bool.TryParse(pair.value, out eliminated);
             }
-            return false;
         }
         catch (System.Exception e)
         {
-            GameLog.Error("启动检查：解析存档失败 slot=" + slot + " " + e.Message);
-            return false;
+            GameLog.Error("启动检查：解析玩家存档失败 " + e.Message);
         }
+        return false;
     }
 
     public void SaveToFile()

@@ -106,7 +106,7 @@ public static class ConfigManager
             heroCfg.MpRegen = jobCfg.MpRegen + heroCfg.MpRegen;
             heroCfg.Ap = (int)Math.Round(jobCfg.Ap * (100f + heroCfg.Ap) / 100f);
             // 主属性（攻击/生命）：先缓存“品质无关基准” = 职业基准×(1+修正%/100)（攻击再÷法术倍率 MagicRate），
-            // 实际面板由 HeroScenario 按当前剧本品质乘以 CombatConst.QualityAttrFactors[Q-1]（Q1=×1、Q2=×1.4、Q3=×1.8、Q4=×2.2、Q5=×2.6）
+            // 实际面板由 HeroScenario 按当前剧本品质乘以 CombatConst.QualityAttrFactors[Q-1]（Q1=×1、Q2=×1.31、Q3=×1.51、Q4=×1.65、Q5=×1.76）
             // 注：法术(Ap) 不乘品质系数（保持次级面板口径），仅攻击/生命参与品质加成
             float baseAtk = jobCfg.Atk * (100f + heroCfg.Atk) / 100f / magicRate;
             float baseHp = jobCfg.Hp * (100f + heroCfg.Hp) / 100f;
@@ -135,6 +135,9 @@ public static class ConfigManager
 
         // 按当前剧本烘焙英雄面板与专属技能强度（新游戏/读档切换剧本时由 HeroScenario.SetCurrent 再次调用）
         HeroScenario.SetCurrent(HeroScenario.CurrentId);
+
+        // 好友关系缓存在此先按静态配置建好；InitFriend 增删动态好友组后会再次重建
+        RebuildHeroFriendDicts();
     }
 
     /// <summary>
@@ -215,6 +218,16 @@ public static class ConfigManager
             HeroFriendConfig.Add(f.id, config);
         }
 
+        RebuildHeroFriendDicts();
+    }
+
+    /// <summary>
+    /// 按 HeroFriendConfig 重建好友关系缓存（两两配对/成员组/特殊连锁/连线色）。
+    /// 配置加载后（PostModify）与 InitFriend 增删动态好友组后都要重建：
+    /// 编辑器工具（如预设模拟器）只走 Init()，不经过 InitFriend，也必须能拿到好友组信息。
+    /// </summary>
+    private static void RebuildHeroFriendDicts()
+    {
         heroFriendDict.Clear();
         heroFriendInfoDict.Clear();
         heroFriendSkillDict.Clear();

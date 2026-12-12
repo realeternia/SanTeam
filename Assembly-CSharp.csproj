@@ -82,6 +82,13 @@
     <Compile Include="Assets\Resources\Scripts\Configs\JobConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondHitFireArea.cs" />
     <Compile Include="Assets\Resources\Scripts\PlayerAI.cs" />
+    <Compile Include="Assets\Resources\Scripts\AI\PresetStrategies\PresetStrategyBase.cs" />
+    <Compile Include="Assets\Resources\Scripts\AI\PresetStrategies\PresetStrategyFactory.cs" />
+    <Compile Include="Assets\Resources\Scripts\AI\PresetStrategies\PresetStrategyFlex.cs" />
+    <Compile Include="Assets\Resources\Scripts\AI\PresetStrategies\PresetStrategyHighQuality.cs" />
+    <Compile Include="Assets\Resources\Scripts\AI\PresetStrategies\PresetStrategyFriendFirst.cs" />
+    <Compile Include="Assets\Resources\Scripts\AI\PresetStrategies\PresetStrategyKingdomFirst.cs" />
+    <Compile Include="Assets\Resources\Scripts\AI\PresetStrategies\PresetStrategyJobFirst.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffStackBuf.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondHitBuff.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageAreaTeamBuff.cs" />

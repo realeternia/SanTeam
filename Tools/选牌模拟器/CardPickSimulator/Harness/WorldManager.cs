@@ -31,6 +31,82 @@ public class WorldManager : MonoBehaviour
     public bool gameFinish;
     public bool hasWin;
     public bool isDraw;   // 同刻双方全灭导致的平局（与打到步数上限的平局区分）
+
+    /// <summary>是否处于战斗演出中（模拟器只跑选牌，恒 false）</summary>
+    public bool IsBattleActive
+    {
+        get { return false; }
+    }
+
+    /// <summary>镜头聚焦玩家（模拟器无镜头）</summary>
+    public void FocusPlayer(int pid)
+    {
+    }
+
+    // ---- 战斗演出接口（选牌模拟器不跑战斗，全部空实现，仅保持与游戏源码一致的签名）----
+
+    /// <summary>该阵营单位演出是否可见（模拟器无相机，恒 true）</summary>
+    public bool IsPresentationVisible(int side)
+    {
+        return true;
+    }
+
+    /// <summary>地图规则（0=1v1配对地图，1=团战地图；模拟器恒 0）</summary>
+    public int MapRule
+    {
+        get { return 0; }
+    }
+
+    /// <summary>查询范围内全部单位（模拟器无战场，返回空表）</summary>
+    public void GetUnitsInRangeAll(Vector3 wPos, float range, int mySide, List<Chess> result)
+    {
+    }
+
+    /// <summary>该世界坐标是否在演出可视范围（模拟器无相机，恒 true）</summary>
+    public bool IsPresentationVisibleForWorld(Vector3 worldPosition)
+    {
+        return true;
+    }
+
+    /// <summary>注销飞弹（模拟器不维护飞弹表）</summary>
+    public void UnregisterMissile(Missile missile)
+    {
+    }
+
+    /// <summary>创建锁定目标法术飞弹（模拟器无演出）</summary>
+    public void CreateSpellMissile(Chess sourceChess, Chess targetChess, Vector3 startPos, int skillId, int damage, string effectName,
+        float speed = 0f, System.Action<Chess> perTargetOnHit = null, Color heroTint = default(Color), string hurtTag = "")
+    {
+    }
+
+    /// <summary>创建落点法术飞弹（模拟器无演出）</summary>
+    public void CreateSpellMissile(Chess sourceChess, Vector3 targetPos, float time, float speed, float size, int skillId, int damage,
+        string effectName, System.Func<Chess, float> perTargetDamageMulti = null, System.Action<Chess> perTargetOnHit = null,
+        Color heroTint = default(Color))
+    {
+    }
+
+    /// <summary>创建治疗飞弹（模拟器无演出）</summary>
+    public void CreateHealMissile(Chess sourceChess, Chess targetChess, Vector3 startPos, int skillId, int heal, string effectName,
+        float speed = 0f, Color heroTint = default(Color))
+    {
+    }
+
+    /// <summary>查询范围内敌方单位（模拟器无战场，返回空表）</summary>
+    public void GetEnemyInRange(Vector3 wPos, float range, int mySide, List<Chess> result)
+    {
+    }
+
+    /// <summary>查询范围内己方单位（模拟器无战场，返回空表）</summary>
+    public void GetMySideInRange(Vector3 wPos, float range, int mySide, List<Chess> result)
+    {
+    }
+
+    /// <summary>按召唤物标签查询范围内单位（模拟器无战场，返回空表）</summary>
+    public List<Chess> GetUnitsInRangeByTag(Vector3 wPos, float range, string summonTag, int mySide)
+    {
+        return new List<Chess>();
+    }
     private bool[] sideBattleOver = new bool[8]; // 各阵营战斗是否已结束（无存活敌方）
 
     // 羁绊开关（默认全开，仅批量模拟器按需在开战前关闭；不影响战斗逻辑本身）

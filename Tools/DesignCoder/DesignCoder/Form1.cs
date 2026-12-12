@@ -25,6 +25,10 @@ namespace DesignCoder
         // 职业/小兵配置表（HitEffect 命中时显示黄色额外计数）
         private static readonly string JobConfigPath = Path.Combine(ConfigDir, "JobConfig_s.cs");
         private static readonly string SoldierConfigPath = Path.Combine(ConfigDir, "SoldierConfig_s.cs");
+        // 势力/好友组/英雄配置表（PlayerConfig 的 Like* 多选列显示名字、打开勾选面板用）
+        private static readonly string ForceConfigPath = Path.Combine(ConfigDir, "ForceConfig_s.cs");
+        private static readonly string HeroFriendConfigPath = Path.Combine(ConfigDir, "HeroFriendConfig_s.cs");
+        private static readonly string HeroConfigPath = Path.Combine(ConfigDir, "HeroConfig_s.cs");
         // EffectTest 场景自动截图输出目录（项目根目录下）
         private static readonly string EffectScreenshotDir = Path.GetFullPath(
             Path.Combine(ConfigDir, @"..\..\..\..\EffectScreenshots"));
@@ -35,6 +39,9 @@ namespace DesignCoder
         private const string EffectFieldRule = "effect";
         // 字段规则里带该标记的列按“品质:阵营短名”分两半上色（Scenario1~3）
         private const string QualitySideFieldRule = "qs";
+        // 字段规则里带该标记的列按“配置项多选”显示（如 pick:job / pick:force / pick:friend）：
+        // 表格显示名字、存储 Id，格子右侧多一个勾选按钮
+        private const string PickFieldRule = "pick";
         private const int HeaderRowCount = 3;
         // 特效字段识别时沿继承链查找基类的最大深度（SkillCom* 中间基类通常 1~2 层）
         private const int SkillInheritMaxDepth = 4;
@@ -56,8 +63,10 @@ namespace DesignCoder
         private Dictionary<string, string> originalSources = new Dictionary<string, string>();
         private HashSet<string> modifiedConfigs = new HashSet<string>();
         private string copiedCellValue = null;
-        // 特效字段“选”按钮的文字字体（缓存，避免每次绘制都新建字体）
+        // 特效字段“选”按钮的文字字体（缓存，避免每次绘制都新建字体；多选列共用）
         private Font effectButtonFont;
+        // 多选列（pick:*）可选配置项缓存：key 为来源标记（job/force/friend）
+        private readonly Dictionary<string, List<IdPickerItem>> pickItemCache = new Dictionary<string, List<IdPickerItem>>();
         // 技能脚本源码缓存（key: 脚本名）与“脚本是否引用某特效字段”判定缓存（key: 脚本名|字段名）
         private readonly Dictionary<string, string> scriptTextCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         // EffectConfig.Name -> Area（特效字段 Area 校验用，EffectConfig 修改/切换时失效重建）
@@ -238,6 +247,7 @@ namespace DesignCoder
             // 切换/重载配置后脚本引用判定需要重新读取
             scriptTextCache.Clear();
             effectRefCache.Clear();
+            pickItemCache.Clear();
             forceColorsLoaded = false;
             forceColorByName.Clear();
 
@@ -882,6 +892,24 @@ namespace DesignCoder
             return false;
         }
 
+        // 字段规则里带 pick:来源 标记的列按“配置项多选”处理，返回来源标记（job/force/friend），未标记返回 null
+        private string GetPickSource(int fieldIdx)
+        {
+            if (currentConfig == null || fieldIdx < 0 || fieldIdx >= currentConfig.Fields.Count) return null;
+            string rule = currentConfig.Fields[fieldIdx].FieldRule;
+            if (string.IsNullOrEmpty(rule)) return null;
+
+            string prefix = PickFieldRule + ":";
+            foreach (string part in rule.Split(','))
+            {
+                string item = part.Trim();
+                if (!item.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) continue;
+                string source = item.Substring(prefix.Length).Trim().ToLowerInvariant();
+                if (source.Length > 0) return source;
+            }
+            return null;
+        }
+
         // 解析“品质:阵营短名”，如 3:蜀
         private static bool TrySplitQualitySide(string value, out int quality, out string sideName)
         {
@@ -1013,8 +1041,8 @@ namespace DesignCoder
             }
         }
 
-        // 特效字段格子右侧的选图按钮区域（绘制与点击判定共用同一套计算）
-        private static Rectangle GetEffectButtonBounds(Rectangle cellBounds)
+        // 格子右侧“选”按钮区域（特效字段/多选列共用，绘制与点击判定共用同一套计算）
+        private static Rectangle GetCellPickerButtonBounds(Rectangle cellBounds)
         {
             const int buttonWidth = 22;
             const int margin = 3;
@@ -1411,7 +1439,7 @@ namespace DesignCoder
                 }
             }
 
-            Rectangle btnRect = GetEffectButtonBounds(e.CellBounds);
+            Rectangle btnRect = GetCellPickerButtonBounds(e.CellBounds);
             var textRect = new Rectangle(e.CellBounds.X + 4, e.CellBounds.Y,
                 Math.Max(0, btnRect.X - e.CellBounds.X - 6), e.CellBounds.Height);
             using (Brush textBrush = new SolidBrush(fgColor))
@@ -1454,6 +1482,238 @@ namespace DesignCoder
                     e.Graphics.DrawRectangle(hlPen, new Rectangle(e.CellBounds.X + 1, e.CellBounds.Y + 1,
                         e.CellBounds.Width - 3, e.CellBounds.Height - 3));
                 }
+            }
+        }
+
+        // 多选列格子：左侧显示配置项名字（存储的仍是逗号分隔 Id），右侧画“选”按钮，点击打开勾选面板
+        private void PaintPickFieldCell(DataGridViewCellPaintingEventArgs e, string source)
+        {
+            if (effectButtonFont == null)
+                effectButtonFont = new Font("微软雅黑", 8F);
+
+            bool isHighlighted = (e.RowIndex == selectedRowIndex) || (e.ColumnIndex == selectedColumnIndex);
+            Color bgColor = isHighlighted ? Color.FromArgb(245, 235, 150) : e.CellStyle.BackColor;
+            Color fgColor = isHighlighted ? Color.FromArgb(40, 40, 30) : e.CellStyle.ForeColor;
+
+            using (Brush bgBrush = new SolidBrush(bgColor))
+            {
+                e.Graphics.FillRectangle(bgBrush, e.CellBounds);
+            }
+            if (!isHighlighted && (e.State & DataGridViewElementStates.Selected) == DataGridViewElementStates.Selected)
+            {
+                using (Brush selBrush = new SolidBrush(e.CellStyle.SelectionBackColor))
+                {
+                    e.Graphics.FillRectangle(selBrush, e.CellBounds);
+                }
+            }
+
+            string rawValue = e.Value != null ? e.Value.ToString() : "";
+            string text = GetPickDisplayText(rawValue, source);
+
+            Rectangle btnRect = GetCellPickerButtonBounds(e.CellBounds);
+            var textRect = new Rectangle(e.CellBounds.X + 4, e.CellBounds.Y,
+                Math.Max(0, btnRect.X - e.CellBounds.X - 6), e.CellBounds.Height);
+            using (Brush textBrush = new SolidBrush(fgColor))
+            {
+                using (var sf = new StringFormat
+                {
+                    LineAlignment = StringAlignment.Center,
+                    Alignment = StringAlignment.Near,
+                    FormatFlags = StringFormatFlags.NoWrap,
+                    Trimming = StringTrimming.EllipsisCharacter
+                })
+                {
+                    e.Graphics.DrawString(text, e.CellStyle.Font, textBrush, textRect, sf);
+                }
+            }
+
+            using (Brush btnBrush = new SolidBrush(Color.FromArgb(70, 90, 115)))
+            {
+                e.Graphics.FillRectangle(btnBrush, btnRect);
+            }
+            using (Pen btnPen = new Pen(Color.FromArgb(130, 160, 200)))
+            {
+                e.Graphics.DrawRectangle(btnPen, btnRect.X, btnRect.Y, btnRect.Width - 1, btnRect.Height - 1);
+            }
+            using (var btnSf = new StringFormat { LineAlignment = StringAlignment.Center, Alignment = StringAlignment.Center })
+            {
+                e.Graphics.DrawString("选", effectButtonFont, Brushes.White, btnRect, btnSf);
+            }
+
+            using (Pen borderPen = new Pen(dataGridView1.GridColor))
+            {
+                e.Graphics.DrawRectangle(borderPen, new Rectangle(e.CellBounds.X, e.CellBounds.Y, e.CellBounds.Width - 1, e.CellBounds.Height - 1));
+            }
+        }
+
+        // 多选列在表格里显示名字；找不到配置项时回退显示 #Id，避免数值凭空消失
+        private string GetPickDisplayText(string rawValue, string source)
+        {
+            List<int> ids = ParseIdList(rawValue);
+            if (ids.Count == 0) return "";
+
+            List<IdPickerItem> items = GetPickItems(source);
+            var names = new List<string>();
+            foreach (int id in ids)
+            {
+                IdPickerItem item = items.FirstOrDefault(it => it.Id == id);
+                names.Add(item != null && !string.IsNullOrEmpty(item.Name) ? item.Name : "#" + id);
+            }
+            return string.Join("、", names.ToArray());
+        }
+
+        private static List<int> ParseIdList(string value)
+        {
+            var ids = new List<int>();
+            if (string.IsNullOrWhiteSpace(value)) return ids;
+            foreach (string part in value.Split(','))
+            {
+                int id;
+                if (!int.TryParse(part.Trim(), out id)) continue;
+                if (!ids.Contains(id)) ids.Add(id);
+            }
+            return ids;
+        }
+
+        // 多选列的候选配置项（Id/名字/附加说明），按来源缓存；配置表有未保存修改时优先用内存数据
+        private List<IdPickerItem> GetPickItems(string source)
+        {
+            List<IdPickerItem> items;
+            if (pickItemCache.TryGetValue(source, out items)) return items;
+
+            ConfigData data = null;
+            if (source == "job") data = ResolveConfigForStats("JobConfig", JobConfigPath);
+            else if (source == "force") data = ResolveConfigForStats("ForceConfig", ForceConfigPath);
+            else if (source == "friend") data = ResolveConfigForStats("HeroFriendConfig", HeroFriendConfigPath);
+
+            items = new List<IdPickerItem>();
+            if (data == null)
+            {
+                System.Diagnostics.Debug.WriteLine("读取多选列候选配置项失败：" + source);
+            }
+            else
+            {
+                Dictionary<int, HeroBrief> heroBriefs = source == "friend" ? BuildHeroBriefs() : null;
+                foreach (var row in data.Rows)
+                {
+                    int id;
+                    if (!row.ContainsKey("Id") || !int.TryParse(row["Id"].Trim(), out id)) continue;
+
+                    var item = new IdPickerItem();
+                    item.Id = id;
+                    item.Name = row.ContainsKey("Name") ? row["Name"] : "";
+                    if (source == "friend")
+                        item.Detail = BuildFriendHeroDetail(row, heroBriefs);
+                    items.Add(item);
+                }
+            }
+
+            pickItemCache[source] = items;
+            return items;
+        }
+
+        // 好友组的“拥有武将”：只列品质4/5的英雄（名字+品质），供勾选面板展示
+        private static string BuildFriendHeroDetail(Dictionary<string, string> row, Dictionary<int, HeroBrief> heroBriefs)
+        {
+            string heroes;
+            if (heroBriefs == null || !row.TryGetValue("Heros", out heroes) || string.IsNullOrWhiteSpace(heroes))
+                return "";
+
+            var names = new List<string>();
+            foreach (string part in heroes.Split(','))
+            {
+                int heroId;
+                if (!int.TryParse(part.Trim(), out heroId)) continue;
+
+                HeroBrief brief;
+                if (!heroBriefs.TryGetValue(heroId, out brief) || brief.Quality < 4) continue;
+                names.Add(string.Format("{0}(q{1})", brief.Name, brief.Quality));
+            }
+            return string.Join(" ", names.ToArray());
+        }
+
+        // 英雄Id -> 名字/品质；英雄在不同剧本品质不同，取 Scenario1~3 的最高品质
+        private Dictionary<int, HeroBrief> BuildHeroBriefs()
+        {
+            var map = new Dictionary<int, HeroBrief>();
+            ConfigData data = ResolveConfigForStats("HeroConfig", HeroConfigPath);
+            if (data == null) return map;
+
+            foreach (var row in data.Rows)
+            {
+                int id;
+                if (!row.ContainsKey("Id") || !int.TryParse(row["Id"].Trim(), out id)) continue;
+
+                var brief = new HeroBrief();
+                brief.Name = row.ContainsKey("Name") ? row["Name"] : "";
+                foreach (string field in new[] { "Scenario1", "Scenario2", "Scenario3" })
+                {
+                    string value;
+                    if (!row.TryGetValue(field, out value)) continue;
+
+                    int quality;
+                    string sideName;
+                    if (TrySplitQualitySide(value, out quality, out sideName) && quality > brief.Quality)
+                        brief.Quality = quality;
+                }
+                map[id] = brief;
+            }
+            return map;
+        }
+
+        private sealed class HeroBrief
+        {
+            public string Name;
+            public int Quality;
+        }
+
+        private static string GetPickTitle(string source)
+        {
+            if (source == "job") return "选择喜欢的职业";
+            if (source == "force") return "选择喜欢的势力";
+            if (source == "friend") return "选择喜欢的好友组";
+            return "选择配置项";
+        }
+
+        // 打开多选列的勾选面板，确定后把勾选的 Id 写回格子（表格显示名字，存储 Id）
+        private void OpenIdPicker(int rowIdx, int colIdx, string source)
+        {
+            if (currentConfig == null || dataTable == null) return;
+            if (rowIdx < HeaderRowCount || rowIdx >= dataGridView1.Rows.Count || colIdx < 0) return;
+
+            List<IdPickerItem> items = GetPickItems(source);
+            if (items.Count == 0)
+            {
+                MessageBox.Show("没有读取到可选的配置项，请确认对应配置表已存在", "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            object cellValue = dataGridView1.Rows[rowIdx].Cells[colIdx].Value;
+            string rawValue = cellValue != null ? cellValue.ToString() : "";
+            List<int> currentIds = ParseIdList(rawValue);
+
+            string detailTitle = source == "friend" ? "拥有武将(品质4/5)" : null;
+            using (var dlg = new IdPickerForm(GetPickTitle(source), items, currentIds, detailTitle))
+            {
+                if (dlg.ShowDialog(this) != DialogResult.OK) return;
+
+                // 已不在配置表里的旧 Id 原样保留，避免整体覆盖时静默丢失
+                var selected = new List<int>(dlg.SelectedIds);
+                foreach (int id in currentIds)
+                {
+                    if (selected.Contains(id)) continue;
+                    if (items.Any(it => it.Id == id)) continue;
+                    selected.Add(id);
+                }
+
+                string newValue = string.Join(",", selected.ConvertAll(id => id.ToString()).ToArray());
+                if (newValue != rawValue)
+                {
+                    dataGridView1.Rows[rowIdx].Cells[colIdx].Value = newValue;
+                    SyncDataTableToConfig();
+                    MarkCurrentConfigModified();
+                }
+                dataGridView1.InvalidateCell(colIdx, rowIdx);
             }
         }
 
@@ -2323,6 +2583,25 @@ namespace DesignCoder
                 }
             }
 
+            // 多选列右侧的“选”按钮：点击打开配置项勾选面板
+            if (e.Button == MouseButtons.Left && e.RowIndex >= HeaderRowCount && e.ColumnIndex >= 0)
+            {
+                int fieldIdx = GetFieldIndexFromColumnIndex(e.ColumnIndex);
+                string pickSource = GetPickSource(fieldIdx);
+                if (pickSource != null)
+                {
+                    Rectangle cellRect = dataGridView1.GetCellDisplayRectangle(e.ColumnIndex, e.RowIndex, false);
+                    Rectangle btnRect = GetCellPickerButtonBounds(cellRect);
+                    var clickPoint = new Point(cellRect.X + e.X, cellRect.Y + e.Y);
+                    if (btnRect.Contains(clickPoint))
+                    {
+                        dataGridView1.CurrentCell = dataGridView1[e.ColumnIndex, e.RowIndex];
+                        OpenIdPicker(e.RowIndex, e.ColumnIndex, pickSource);
+                        return;
+                    }
+                }
+            }
+
             // 特效字段右侧的“选”按钮：点击打开特效截图选择面板
             if (e.Button == MouseButtons.Left && e.RowIndex >= HeaderRowCount && e.ColumnIndex >= 0)
             {
@@ -2330,7 +2609,7 @@ namespace DesignCoder
                 if (IsEffectField(fieldIdx))
                 {
                     Rectangle cellRect = dataGridView1.GetCellDisplayRectangle(e.ColumnIndex, e.RowIndex, false);
-                    Rectangle btnRect = GetEffectButtonBounds(cellRect);
+                    Rectangle btnRect = GetCellPickerButtonBounds(cellRect);
                     var clickPoint = new Point(cellRect.X + e.X, cellRect.Y + e.Y);
                     if (btnRect.Contains(clickPoint))
                     {
@@ -2579,6 +2858,14 @@ namespace DesignCoder
                 int fieldIdx = GetFieldIndexFromColumnIndex(e.ColumnIndex);
                 string fieldType = fieldIdx >= 0 && fieldIdx < currentConfig.Fields.Count ? currentConfig.Fields[fieldIdx].Type.ToLower() : "";
 
+                // 多选列：左侧显示名字（存储 Id）+ 右侧勾选按钮
+                string pickSource = GetPickSource(fieldIdx);
+                if (pickSource != null)
+                {
+                    PaintPickFieldCell(e, pickSource);
+                    e.Handled = true;
+                    return;
+                }
                 // 特效字段：左侧文本 + 右侧选图按钮
                 if (IsEffectField(fieldIdx))
                 {
