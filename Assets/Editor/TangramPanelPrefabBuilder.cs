@@ -53,7 +53,7 @@ public static class TangramPanelPrefabBuilder
         var ghostLayer = CreateLayer(root.transform, "GhostLayer");
         var pieceLayer = CreateLayer(root.transform, "PieceLayer");
 
-        CreateText(root.transform, "Title", "七巧板", 46f, Color.white, TextAlignmentOptions.Center,
+        var title = CreateText(root.transform, "Title", "七巧板", 46f, Color.white, TextAlignmentOptions.Center,
             new Vector2(0f, 500f), new Vector2(600f, 60f), font);
         var progress = CreateText(root.transform, "Progress", "", 28f, SysColor.Tangram.Text, TextAlignmentOptions.Center,
             new Vector2(0f, 440f), new Vector2(700f, 40f), font);
@@ -79,6 +79,7 @@ public static class TangramPanelPrefabBuilder
         so.FindProperty("ghostLayer").objectReferenceValue = ghostLayer;
         so.FindProperty("pieceLayer").objectReferenceValue = pieceLayer;
         so.FindProperty("progressText").objectReferenceValue = progress;
+        so.FindProperty("levelNameText").objectReferenceValue = title;
         so.FindProperty("tipText").objectReferenceValue = tip;
         so.FindProperty("closeBtn").objectReferenceValue = closeBtn;
         so.FindProperty("levelSelectBtn").objectReferenceValue = selectBtn;

@@ -57,6 +57,7 @@ public class GameHuarongPanel : MonoBehaviour
     [SerializeField] private Button closeBtn;
     [SerializeField] private Button levelSelectBtn;
     [SerializeField] private Button resetBtn;
+    [SerializeField] private TMP_Text resetLabel;
     [SerializeField] private Button gmNextBtn;
 
     private readonly List<Level> levels = new List<Level>();
@@ -144,7 +145,7 @@ public class GameHuarongPanel : MonoBehaviour
             return;
         buttonsBound = true;
         if (closeBtn != null) closeBtn.onClick.AddListener(CloseSelf);
-        if (resetBtn != null) resetBtn.onClick.AddListener(ResetLevel);
+        if (resetBtn != null) resetBtn.onClick.AddListener(OnResetOrNext);
         if (levelSelectBtn != null) levelSelectBtn.onClick.AddListener(OpenLevelSelect);
         if (gmNextBtn != null)
         {
@@ -192,6 +193,28 @@ public class GameHuarongPanel : MonoBehaviour
     private void ResetLevel()
     {
         StartLevel(levelIndex);
+    }
+
+    /// <summary>重来按钮：本关未通过时重开本关，已通过时进入下一关。</summary>
+    private void OnResetOrNext()
+    {
+        if (solved)
+            StartLevel(levelIndex + 1);
+        else
+            ResetLevel();
+    }
+
+    /// <summary>刷新重来按钮：未通过为“重来”常态色，已通过为“下一关”明亮绿色。</summary>
+    private void RefreshResetButton(bool levelSolved)
+    {
+        if (resetBtn == null)
+            return;
+
+        var image = resetBtn.targetGraphic as Image;
+        if (image != null)
+            image.color = levelSolved ? SysColor.LevelSelect.NextBtn : SysColor.LevelSelect.ResetBtn;
+        if (resetLabel != null)
+            resetLabel.text = levelSolved ? "下一关" : "重来";
     }
 
     // ---------------- 关卡 ----------------
@@ -265,6 +288,7 @@ public class GameHuarongPanel : MonoBehaviour
         currentLevel = levels[levelIndex];
         moveCount = 0;
         solved = false;
+        RefreshResetButton(false);
 
         ClearPieces();
         UpdateGoal();
@@ -273,7 +297,7 @@ public class GameHuarongPanel : MonoBehaviour
         if (progressText != null)
             RefreshProgressText();
         if (levelNameText != null)
-            levelNameText.text = currentLevel.cfg.Name;
+            levelNameText.text = string.Format("{0} {1}", currentLevel.cfg.Id, currentLevel.cfg.Name);
         if (moveText != null)
             moveText.text = "步数：0";
         if (tipText != null)
@@ -288,7 +312,7 @@ public class GameHuarongPanel : MonoBehaviour
     {
         if (progressText == null || currentLevel == null)
             return;
-        string text = string.Format("第 {0}/{1} 关   难度 {2} 星", levelIndex + 1, levels.Count, currentLevel.cfg.Difficulty);
+        string text = string.Format("难度 {0} 星", currentLevel.cfg.Difficulty);
         if (StudentManager.IsHuarongCleared(currentLevel.cfg.Id))
             text += "   已通关";
         progressText.text = text;
@@ -480,6 +504,7 @@ public class GameHuarongPanel : MonoBehaviour
             return;
 
         solved = true;
+        RefreshResetButton(true);
         for (int i = 0; i < pieces.Count; i++)
         {
             if (pieces[i] != null)

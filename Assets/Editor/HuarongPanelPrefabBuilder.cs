@@ -65,15 +65,13 @@ public static class HuarongPanelPrefabBuilder
             new Vector2(BoardCenterX, BoardCenterY - CellSize * 1.5f), null);
         var pieceTemplate = CreatePieceTemplate(pieceLayer, wood);
 
-        CreateText(root.transform, "Title", "华容道", 46f, Color.white, TextAlignmentOptions.Center,
+        var title = CreateText(root.transform, "Title", "华容道", 46f, Color.white, TextAlignmentOptions.Center,
             new Vector2(BoardCenterX, 500f), new Vector2(600f, 60f), false, font);
         var progress = CreateText(root.transform, "Progress", "", 26f, SysColor.Huarong.Text, TextAlignmentOptions.Center,
             new Vector2(BoardCenterX, 450f), new Vector2(700f, 40f), false, font);
         var tip = CreateText(root.transform, "Tip", "拖动方块移动，让曹操到达底部出口", 22f, SysColor.Huarong.Tip,
             TextAlignmentOptions.Center, new Vector2(BoardCenterX, -450f), new Vector2(700f, 36f), false, font);
 
-        var levelName = CreateText(root.transform, "LevelName", "", 34f, SysColor.Huarong.Text, TextAlignmentOptions.Center,
-            new Vector2(360f, 380f), new Vector2(300f, 50f), false, font);
         var moveText = CreateText(root.transform, "MoveText", "步数：0", 28f, SysColor.Huarong.Text, TextAlignmentOptions.Center,
             new Vector2(360f, 325f), new Vector2(300f, 40f), false, font);
         CreateText(root.transform, "Help", "拖动方块\n让曹操到达\n底部出口", 22f, SysColor.Huarong.Tip,
@@ -93,7 +91,7 @@ public static class HuarongPanelPrefabBuilder
         so.FindProperty("pieceLayer").objectReferenceValue = pieceLayer;
         so.FindProperty("pieceTemplate").objectReferenceValue = pieceTemplate;
         so.FindProperty("progressText").objectReferenceValue = progress;
-        so.FindProperty("levelNameText").objectReferenceValue = levelName;
+        so.FindProperty("levelNameText").objectReferenceValue = title;
         so.FindProperty("moveText").objectReferenceValue = moveText;
         so.FindProperty("tipText").objectReferenceValue = tip;
         so.FindProperty("closeBtn").objectReferenceValue = closeBtn;

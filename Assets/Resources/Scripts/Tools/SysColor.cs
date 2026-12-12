@@ -174,6 +174,7 @@ public static class SysColor
 
         public static readonly Color CheckBtnSelected = new Color(1f, 0.843f, 0f, 1f);
         public static readonly Color CheckBtnNormal = new Color(0.15f, 0.15f, 0.15f, 1f);
+        public static readonly Color TabUnselected = new Color(0.78f, 0.66f, 0f, 1f); // 页签未选中：比选中金色略深（叠在 buttonbg 底图上）
 
         public static readonly Color NextLv = new Color(0.4f, 1f, 0.4f); // 技能说明下一档差值-淡绿
         public static readonly Color SkillDesc = new Color(0.55f, 1f, 0.35f); // 技能描述-lime
@@ -341,6 +342,8 @@ public static class SysColor
         public static readonly Color Difficulty = new Color(1f, 0.75f, 0.1f);               // 难度
         public static readonly Color Cleared = new Color(0.4f, 1f, 0.4f);                   // 已通关
         public static readonly Color Uncleared = new Color(0.6f, 0.6f, 0.6f);               // 未通关
+        public static readonly Color ResetBtn = new Color(0.2f, 0.2f, 0.25f, 0.9f);          // 重来按钮-常态
+        public static readonly Color NextBtn = new Color(0.25f, 0.85f, 0.3f, 1f);           // 下一关按钮-明亮绿
     }
 
     // 七巧板小游戏配色

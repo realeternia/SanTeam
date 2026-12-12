@@ -578,7 +578,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
             return;
         Image img = (button.targetGraphic != null ? button.targetGraphic : button.GetComponent<Image>()) as Image;
         if (img != null)
-            img.color = selected ? SysColor.UI.CheckBtnSelected : SysColor.UI.BtnClickedGray;
+            img.color = selected ? SysColor.UI.CheckBtnSelected : SysColor.UI.TabUnselected;
     }
 
     public void SendSignal(string name, string parm1, int parm2)

@@ -2996,84 +2996,10 @@ MonoBehaviour:
   scenarioId: 1
   pendingNewGameSave: 0
   studentRunRewardGranted: 0
-  debugHeroesSide1:
-  - heroId: 102028
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 102032
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 101020
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 100009
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 103003
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 103011
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 101011
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 101014
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 104004
-    level: 1
-    buffId: 0
-    buffTime: 10
-  debugHeroesSide2:
-  - heroId: 102032
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 101020
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 101010
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 101035
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 101014
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 102029
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 100004
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 106001
-    level: 1
-    buffId: 0
-    buffTime: 10
-  debugSoldiersSide1:
-  - soldierId: 500001
-  - soldierId: 500001
-  - soldierId: 500001
-  debugSoldiersSide2:
-  - soldierId: 500001
-  - soldierId: 500002
-  - soldierId: 500002
+  debugHeroesSide1: []
+  debugHeroesSide2: []
+  debugSoldiersSide1: []
+  debugSoldiersSide2: []
   debugFullMp: 1
   debugJobLink: 1
   debugFactionShield: 1

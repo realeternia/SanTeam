@@ -120,10 +120,12 @@ public class StudentTangramView : MonoBehaviour
     [SerializeField] private RectTransform ghostLayer;
     [SerializeField] private RectTransform pieceLayer;
     [SerializeField] private TMP_Text progressText;
+    [SerializeField] private TMP_Text levelNameText;
     [SerializeField] private TMP_Text tipText;
     [SerializeField] private Button closeBtn;
     [SerializeField] private Button levelSelectBtn;
     [SerializeField] private Button resetBtn;
+    [SerializeField] private TMP_Text resetLabel;
     [SerializeField] private Button rotateLeftBtn;
     [SerializeField] private Button rotateRightBtn;
     [SerializeField] private Button flipBtn;
@@ -196,7 +198,7 @@ public class StudentTangramView : MonoBehaviour
         if (levelSelectBtn != null)
             levelSelectBtn.onClick.AddListener(OpenLevelSelect);
         if (resetBtn != null)
-            resetBtn.onClick.AddListener(ResetRound);
+            resetBtn.onClick.AddListener(OnResetOrNext);
         if (rotateLeftBtn != null)
             rotateLeftBtn.onClick.AddListener(OnRotateLeft);
         if (rotateRightBtn != null)
@@ -271,6 +273,9 @@ public class StudentTangramView : MonoBehaviour
         unit = ComputeFitUnit(current);
         roundSolved = false;
 
+        if (levelNameText != null)
+            levelNameText.text = string.Format("{0} {1}", current.id, current.name);
+
         SelectPiece(null);
         ClearLayer(ghostLayer, null);
         ClearLayer(pieceLayer, pieces);
@@ -286,6 +291,7 @@ public class StudentTangramView : MonoBehaviour
         SelectNextUnplaced(null);
 
         if (resetBtn != null) resetBtn.gameObject.SetActive(true);
+        RefreshResetButton(false);
         if (tipText != null)
         {
             tipText.text = "拖动拼块靠近轮廓会自动吸附，选中后可用按钮旋转 / 翻转";
@@ -300,6 +306,28 @@ public class StudentTangramView : MonoBehaviour
         if (current == null)
             return;
         StartRound();
+    }
+
+    /// <summary>重来按钮：本题未拼成时重开本题，已拼成时进入下一题。</summary>
+    private void OnResetOrNext()
+    {
+        if (roundSolved)
+            StartRoundAt(puzzleIndex + 1);
+        else
+            ResetRound();
+    }
+
+    /// <summary>刷新重来按钮：未拼成为“重来”常态色，已拼成为“下一关”明亮绿色。</summary>
+    private void RefreshResetButton(bool roundIsSolved)
+    {
+        if (resetBtn == null)
+            return;
+
+        var image = resetBtn.targetGraphic as Image;
+        if (image != null)
+            image.color = roundIsSolved ? SysColor.LevelSelect.NextBtn : SysColor.LevelSelect.ResetBtn;
+        if (resetLabel != null)
+            resetLabel.text = roundIsSolved ? "下一关" : "重来";
     }
 
     /// <summary>切到指定题（选关回调），越界循环。</summary>
@@ -843,9 +871,8 @@ public class StudentTangramView : MonoBehaviour
                 : "完成! 点击选关切换题目";
             tipText.color = SysColor.UI.NextLv;
         }
-        // 已完成本关，隐藏重置按钮避免误点打乱已拼好的图形
-        if (resetBtn != null)
-            resetBtn.gameObject.SetActive(false);
+        // 已完成本题：重来按钮切换为“下一关”，避免误点打乱已拼好的图形
+        RefreshResetButton(true);
         RefreshProgressText();
     }
 
@@ -854,7 +881,7 @@ public class StudentTangramView : MonoBehaviour
     {
         if (progressText == null || current == null)
             return;
-        string text = string.Format("第 {0}/{1} 题  {2}  难度{3}星", puzzleIndex + 1, puzzleQueue.Count, current.name, current.difficulty);
+        string text = string.Format("难度{0}星", current.difficulty);
         if (StudentManager.IsTangramCleared(current.id))
             text += "   已通关";
         progressText.text = text;

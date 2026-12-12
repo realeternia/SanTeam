@@ -112,8 +112,21 @@ public class MinigameLevelSelectPanel : MonoBehaviour
         if (levels == null || levels.Count == 0 || cellPrefab == null)
             return;
 
+        // 按难度升序展示（同难度保持原有先后），点击回调仍用原始索引，调用方映射不受影响
+        var order = new List<int>(levels.Count);
         for (int i = 0; i < levels.Count; i++)
+            order.Add(i);
+        order.Sort((a, b) =>
         {
+            int cmp = levels[a].difficulty.CompareTo(levels[b].difficulty);
+            return cmp != 0 ? cmp : a.CompareTo(b);
+        });
+
+        int currentDisplayIndex = -1;
+        for (int i = 0; i < order.Count; i++)
+        {
+            int levelIndex = order[i];
+            var item = levels[levelIndex];
             var go = Instantiate(cellPrefab, content, false);
             var cell = go.GetComponent<MinigameLevelSelectCell>();
             if (cell == null)
@@ -122,11 +135,14 @@ public class MinigameLevelSelectPanel : MonoBehaviour
                 Destroy(go);
                 continue;
             }
-            cell.Bind(i, levels[i].name, levels[i].difficulty, levels[i].cleared, i == currentIndex, OnCellClicked);
+            cell.Bind(levelIndex, item.name, item.difficulty, item.cleared, levelIndex == currentIndex, OnCellClicked);
             cells.Add(cell);
+            if (levelIndex == currentIndex)
+                currentDisplayIndex = cells.Count - 1;
         }
 
-        ScrollTo(currentIndex);
+        if (currentDisplayIndex >= 0)
+            ScrollTo(currentDisplayIndex);
     }
 
     /// <summary>把当前关卡所在行滚到可见区域中部。</summary>
