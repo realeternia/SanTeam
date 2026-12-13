@@ -222,14 +222,17 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     public void FirstRound()
     {
-        if (playerConfig.InitGold > 0)
-            AddGold(playerConfig.InitGold);
-        else if (playerConfig.InitGold < 0)
-            SubGold(-playerConfig.InitGold, false);
-        if (playerConfig.InitCards != null)
+        if (playerConfig.InitItems != null)
         {
-            foreach (var card in playerConfig.InitCards)
-                cards[card] = 1;
+            foreach (var itemId in playerConfig.InitItems)
+            {
+                if (!ItemConfig.HasConfig(itemId))
+                {
+                    GameLog.Error(string.Format("玩家{0} 初始道具配置无效，ItemConfig 不存在 itemId={1}", pid, itemId));
+                    continue;
+                }
+                AddItemCard(itemId);
+            }
         }
 
         // 每局开局：随机发一张品质1且攻+法总面板240以下魏蜀吴(阵营1/2/3)的卡片
@@ -658,19 +661,26 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         var count = cards.TryGetValue(cardId, out var owned) ? owned : 0;
         if (sellCount > 0)
             count = Math.Min(sellCount, count);
-        // 卖卡公式：按原价×数量计总，总价<=5 全额返还，否则约返还80%（totalValue - (totalValue-1)/5）
-        var gold = GetSellGold(price, count);
+        // 卖卡公式：按原价×数量计总，总价<=5 全额返还，否则扣除税金(totalValue-1)/5；
+        // 持有玉如意（Effect=sellhigh，放在仓库即生效，无需装备）且税金>2时返还一半税金（向下取整）
+        var gold = GetSellGold(price, count, HasItemByEffect("sellhigh"));
         AddGold(gold);
         RemoveCard(cardId, count);
     }
 
     // 卖卡返还金币（SellCard 与 AI 卖卡凑钱判定共用同一公式，避免两处口径分叉）
-    public static int GetSellGold(int price, int count)
+    // refundHalfTax：持有玉如意(sellhigh)时传 true —— 税金额>2时返还一半税金（向下取整）
+    public static int GetSellGold(int price, int count, bool refundHalfTax = false)
     {
         if (price <= 0 || count <= 0)
             return 0;
         int totalValue = price * count;
-        return totalValue <= 5 ? totalValue : totalValue - (totalValue - 1) / 5;
+        if (totalValue <= 5)
+            return totalValue;
+        int tax = (totalValue - 1) / 5;
+        if (refundHalfTax && tax > 2)
+            tax -= tax / 2;
+        return totalValue - tax;
     }
 
     private void RemoveCard(int cardId, int count)
@@ -853,6 +863,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         return itemCardList;
     }
 
+    // 玩家级道具属性合计（pattr）：遍历全部道具实例（含背包/仓库与已装备），放仓库即生效，无需装备
     public int GetItemPAttr(string attrName)
     {
         int attrVal = 0;
@@ -870,6 +881,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         return attrVal;
     }
 
+    // 是否持有指定效果的道具：遍历全部道具实例，放仓库（背包）即生效，不要求装备
     public bool HasItemByEffect(string effectName)
     {
         foreach (var slot in items)

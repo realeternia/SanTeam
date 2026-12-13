@@ -4,7 +4,7 @@ using System.IO;
 using CommonConfig;
 using UnityEngine;
 
-/// <summary>阵容里的单名武将：武将Id + 卡等级</summary>
+/// <summary>阵容里的单名武将：武将Id + 卡等级 + 携带装备</summary>
 [Serializable]
 public class RunLineupHero
 {
@@ -12,6 +12,8 @@ public class RunLineupHero
     public int heroId;
     /// <summary>卡等级（1~5，对应星级）</summary>
     public int level;
+    /// <summary>该武将携带的装备道具Id（ItemConfig.Id，按装备顺序；无装备时为空列表）</summary>
+    public List<int> itemIds = new List<int>();
 }
 
 /// <summary>前三名中的一名玩家及其阵容</summary>
@@ -181,7 +183,7 @@ public static class RunLineupArchiveManager
         return false;
     }
 
-    /// <summary>取某玩家当前上阵武将（武将Id + 卡等级），按布阵格顺序</summary>
+    /// <summary>取某玩家当前上阵武将（武将Id + 卡等级 + 携带装备Id），按布阵格顺序</summary>
     public static List<RunLineupHero> CollectLineup(PlayerInfo player)
     {
         var heroes = new List<RunLineupHero>();
@@ -200,7 +202,12 @@ public static class RunLineupArchiveManager
             int level = player.cards != null && player.cards.TryGetValue(cardId, out exp)
                 ? HeroSelectionTool.GetCardLevel(exp, true)
                 : 1;
-            heroes.Add(new RunLineupHero { heroId = cardId, level = level });
+            heroes.Add(new RunLineupHero
+            {
+                heroId = cardId,
+                level = level,
+                itemIds = player.GetItemIdsOnHero(cardId),
+            });
         }
         return heroes;
     }

@@ -240,7 +240,6 @@ public static class PlayerAI
 
         var strongList = playerInfo.GetStrongCardList(playerInfo.GetSlotCount()).Select(x => x.Item1).ToList();
         var strongSet = new HashSet<int>(strongList);
-        var cfg = playerInfo.playerConfig;
 
         List<int> candidates = new List<int>();
         foreach (var cardId in playerInfo.cards.Keys)
@@ -249,8 +248,6 @@ public static class PlayerAI
                 continue;
             if (strongSet.Contains(cardId))
                 continue; // 主力上阵不卖
-            if (cfg.InitCards != null && cfg.InitCards.Contains(cardId))
-                continue; // 初始卡不卖
             if (playerInfo.boughtThisShopCards.Contains(cardId))
                 continue; // 当回合买入的新卡当回合不卖
             if (GetCardQuality(cardId) > maxQuality)
@@ -610,7 +607,6 @@ public static class PlayerAI
         if (!IsPresetCard(playerInfo, offer.cardId))
             return false; // 只对预设卡破例卖卡凑钱
 
-        var cfg = playerInfo.playerConfig;
         var lineup = playerInfo.GetStrongCardList(playerInfo.GetSlotCount()).Select(x => x.Item1).ToList();
         var lineupSet = new HashSet<int>(lineup);
         // 上阵卡按战力升序取后三，只有战力最低的这三张允许卖
@@ -627,8 +623,6 @@ public static class PlayerAI
                 continue; // 预设卡不卖
             if (playerInfo.boughtThisShopCards.Contains(cardId))
                 continue; // 当回合买入不卖
-            if (cfg.InitCards != null && cfg.InitCards.Contains(cardId))
-                continue; // 初始卡不卖
             if (HeroSelectionTool.GetCardLevel(kv.Value, true) >= 3)
                 continue; // 3星及以上成型主力不卖
 
@@ -636,7 +630,7 @@ public static class PlayerAI
             if (inLineup && !weakLineup.Contains(cardId))
                 continue; // 上阵卡只有战力排后三时才允许卖
 
-            int refund = PlayerInfo.GetSellGold(HeroSelectionTool.GetPrice(HeroConfig.GetConfig(cardId)), kv.Value);
+            int refund = PlayerInfo.GetSellGold(HeroSelectionTool.GetPrice(HeroConfig.GetConfig(cardId)), kv.Value, playerInfo.HasItemByEffect("sellhigh"));
             candidates.Add(new Tuple<int, bool, int>(cardId, inLineup, refund));
             sellableTotal += refund;
         }
@@ -657,6 +651,9 @@ public static class PlayerAI
         foreach (var candidate in candidates)
         {
             if (collected >= need)
+                break;
+            // 不卖最后一张英雄卡：凑钱不足时预设卡买不进来，阵容会直接空场
+            if (playerInfo.GetHeroCardList().Count <= 1)
                 break;
             collected += candidate.Item3;
             soldNames.Add($"{HeroConfig.GetConfig(candidate.Item1).Name}(+{candidate.Item3}金)");
@@ -810,9 +807,6 @@ public static class PlayerAI
             // 如果已有多张并且已经接近升星（如2级且有2张及以上），也尽量保护
             if (cards[cardId] >= 2 && cardLevel >= 2)
                 continue;
-
-            if (playerInfo.playerConfig.InitCards != null && playerInfo.playerConfig.InitCards.Contains(cardId))
-                continue; //初始卡不删
 
             float value = GetLineupValue(ctx, heroCfg);
             // 总价倍率：卡堆总价占本家最高卡堆的比例，线性映射到 [1, 3] 倍——低总价的卡堆卖得更靠前
@@ -1046,8 +1040,10 @@ public static class PlayerAI
     {
         return PresetStrategyFactory.Build(playerConfig);
     }
-    // 预设阵容腾位：名单卡还没拿齐时，卖掉"总价最低的非预设卡"（低价低星优先），
+    // 预设阵容腾位：名单卡还没拿齐、且卡种类位已经占满软上限时，卖掉"总价最低的非预设卡"（低价低星优先），
     // 否则卡种类位会被早期杂卡占死，预设卡永远买不进来（实测达成率只有 22%）。
+    // 还有空位时不做提前卖卡：卖卡决策放到真正要买预设卡的时候（买卡流程会按需腾位），
+    // 避免开局手上只有一张随机卡就把它当"占位"卖掉。
     // 腾位可打破常规卖卡保护：主公 / 初始卡 / 3星主力都可卖；但预设卡本身不卖，
     // 上阵卡先"锁定"（可锁多张），只有战力排后三的才允许卖。
     // 只按总价（品质×张数）从低到高优先，高品质/多张卡加惩罚尽量后卖；每回合最多腾 3 个。
@@ -1058,8 +1054,6 @@ public static class PlayerAI
         if (playerConfig == null || presetCards == null || presetCards.Count == 0)
             return;
 
-        // 只腾"缺口数"：已有空位先抵扣（空位交给保位规则留给预设卡），缺口最多按 3 个/回合处理；
-        // 卖完最多到"软上限 - 缺口"，不会把阵容卖空
         int missing = 0;
         foreach (int heroId in presetCards)
         {
@@ -1071,12 +1065,18 @@ public static class PlayerAI
 
         int softCap = GetHeroCardSoftCap(playerInfo);
         int freeSlots = Mathf.Max(0, softCap - playerInfo.GetHeroCardList().Count);
-        int sellCount = Mathf.Min(missing - freeSlots, FixRoomMaxSellPerRound);
+        if (freeSlots > 0)
+            return; // 还有空位：留给买卡时决策，不提前卖
+        int sellCount = Mathf.Min(missing, FixRoomMaxSellPerRound);
         if (sellCount <= 0)
             return;
 
         for (int sellRound = 0; sellRound < sellCount; sellRound++)
         {
+            // 手上只剩一张英雄卡时不腾位：卖空后若随后没买到预设卡，阵容会直接空场
+            if (playerInfo.GetHeroCardList().Count <= 1)
+                return;
+
             // 上阵主力先"锁定"（可锁多张）：只有战力排后三的上阵卡允许卖，其余上阵卡不参与腾位
             var lineup = playerInfo.GetStrongCardList(playerInfo.GetSlotCount()).Select(x => x.Item1).ToList();
             var lineupSet = new HashSet<int>(lineup);

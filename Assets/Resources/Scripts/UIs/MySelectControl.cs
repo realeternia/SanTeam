@@ -134,7 +134,9 @@ public class MySelectControl : MonoBehaviour
                 skillIcon = skillCfgs[0].Icon;
             }
             selectNode.cardId = cardId;
-            selectNode.UpdateExp(checkPlayer.pid, cardCfg.Name, checkPlayer.cards[cardId], skillIcon, HeroScenario.GetQuality(cardCfg));
+            // 许愿卡（含 AI 玩家）名字前标 ♥，便于在阵容面板查看谁许愿了哪张卡
+            bool isWished = HeroSelectionTool.IsWishedHero(checkPlayer, cardId);
+            selectNode.UpdateExp(checkPlayer.pid, cardCfg.Name, checkPlayer.cards[cardId], skillIcon, HeroScenario.GetQuality(cardCfg), isWished);
 
             i++;
         }

@@ -82,13 +82,14 @@ public class SelectCardNodeControl : MonoBehaviour, IPointerDownHandler, IPointe
         }
     }
 
-    public void UpdateExp(int pid, string name, int exp, string icon, int quality)
+    public void UpdateExp(int pid, string name, int exp, string icon, int quality, bool isWished)
     {
         bondTip = null;
         expBar.gameObject.SetActive(true);
         cardName.color = SysColor.GetQualityColor(quality);
         expBar.rectTransform.sizeDelta = new Vector2(194 * HeroSelectionTool.GetExpRate(exp, true), 70);
-        cardName.text = HeroSelectionTool.GetCardLevel(exp, true) + name;
+        // 该玩家许愿的卡：等级前加 ♥ 标记
+        cardName.text = (isWished ? "♥" : "") + HeroSelectionTool.GetCardLevel(exp, true) + name;
         if (string.IsNullOrEmpty(icon))
         {
             jobImg.gameObject.SetActive(false);

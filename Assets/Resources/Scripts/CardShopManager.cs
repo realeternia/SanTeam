@@ -90,6 +90,21 @@ public class CardShopManager : MonoBehaviour
             if (cardViews[i] != null)
                 cardViews[i].RefreshEffects();
         }
+
+        // 背包/排行等覆盖面板打开时重算提示会把特效层重新点亮，而特效粒子排序高于覆盖面板，
+        // 会直接盖在覆盖面板上（点头像切玩家就会触发），因此重算后需按覆盖状态再次隐藏；
+        // 关闭面板回到商店由 OnShow 统一恢复显示
+        if (IsCoveredByOtherPanel())
+            HideCardEffects();
+    }
+
+    // 商店面板之外还有面板打开（即商店被背包/排行等覆盖）
+    private static bool IsCoveredByOtherPanel()
+    {
+        var panelManager = PanelManager.Instance;
+        if (panelManager == null || panelManager.openPanelList == null)
+            return false;
+        return panelManager.openPanelList.Any(p => p != null && p != panelManager.cardShopPanel);
     }
 
     /// <summary>
@@ -752,6 +767,11 @@ public class CardShopManager : MonoBehaviour
         }
 
         GameLog.Debug("ShopBegin");
+
+        // 新商店阶段开始，先清掉上一回合 ShopEnd 留下的结束标记：
+        // 否则本阶段若走提前 RequestEnd 的分支（如"已无存活玩家"），IsShopEnd 仍为 true 会让 RequestEnd 直接返回，
+        // 既不执行 ShopEnd 也不进入战斗，本回合就永远结束不了
+        IsShopEnd = false;
 
         // 新商店阶段：AI 购买默认后台结算（是否需要展示过程由商店模式按是否有待选牌的人类决定）
         AiPresentationVisible = false;

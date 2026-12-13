@@ -255,7 +255,7 @@ namespace CommonConfig
             config[409001] = new ItemConfig(409001, "火尖枪", "攻击+20", 5, "attr", "atk+20", "atk", "", "", "", false, "", 0, 0, 999, 0, "huojianqiang");
             config[409002] = new ItemConfig(409002, "聚宝盆", "每年额外获得2金币", 5, "pattr", "roundgold+2", "", "", "", "", false, "", 0, 0, 999, 0, "jubaopeng");
             config[409003] = new ItemConfig(409003, "虎王重甲", "士兵生命+100", 5, "pattr", "shp+100", "", "", "", "", false, "", 0, 0, 999, 0, "armor");
-            config[409004] = new ItemConfig(409004, "玉如意", "出售卡牌多获得25%金币", 5, "sellhigh", "", "", "", "", "", false, "", 0, 0, 999, 0, "ruyi");
+            config[409004] = new ItemConfig(409004, "玉如意", "卖卡交税超过2金时，返还一半税金（向下取整）", 5, "sellhigh", "", "", "", "", "", false, "", 0, 0, 999, 0, "ruyi");
             config[409005] = new ItemConfig(409005, "酒", "攻击+10，法强+10", 5, "attr", "atk+10,ap+10", "atk", "", "", "", false, "", 0, 0, 999, 0, "jiu");
 
             RebuildIndex();

@@ -49,8 +49,7 @@ namespace CommonConfig
             {"Strategy", new FieldMetaInfo("整体思维(打法风格)：决定开局预设阵容的生成取向（一种打法一个类，见 PresetStrategyFactory），运行时的买卡/刷新/上阵统一走默认口径。flex=灵活(按Like随机)；highquality=高品质优先(按配额从高品质段往低品质段填充，高段随机+远近搭配，Q2/Q1段结合Like补充)；friendfirst=好友优先(随机一条LikeFriend好友组优先，空位用LikeJob/LikeForce补)；kingdomfirst=主公优先(本国主公+本国英雄到预设数-2，最后两人按职业/好友收益择优)；jobfirst=职业优先(LikeJob配一近一远两个职业，按配额品质段随机填充，空槽先按好友收益补，最后主公+本国收尾)", "string", 300)},
             {"FixCardQuota", new FieldMetaInfo("预设阵容配额（四位数：千位=Q1 张数、百位=Q2 张数、十位=Q3 张数、个位=Q4/Q5 张数，0=该段不取；如 1222=Q1 一张、Q2 两张、Q3 两张、Q4Q5 两张；0=不预设）", "int", 60)},
             {"SavePlayerId", new FieldMetaInfo("绑定存档玩家Id（0=普通AI配置；>0=存档玩家，绑定该Id的账号存档）", "int", 60)},
-            {"InitGold", new FieldMetaInfo("初始资金", "int", 60)},
-            {"InitCards", new FieldMetaInfo("初始卡牌列表", "int[]", 0)},
+            {"InitItems", new FieldMetaInfo("初始道具列表", "int[]", 0)},
             {"SameCardRate", new FieldMetaInfo("同卡倍率", "float", 60)},
             {"Cardherolimit", new FieldMetaInfo("英雄卡上限额外数", "int", 60)},
             {"LikeJob", new FieldMetaInfo("喜欢的职业Id列表(1-2个，取 JobConfig.Id；用于预设阵容生成、许愿加权与卖卡价值评估)", "int[]", 200, "pick:job")},
@@ -105,13 +104,9 @@ namespace CommonConfig
         /// </summary>
         public int SavePlayerId;
         /// <summary>
-        ///初始资金
+        ///初始道具列表
         /// </summary>
-        public int InitGold;
-        /// <summary>
-        ///初始卡牌列表
-        /// </summary>
-        public int[] InitCards;
+        public int[] InitItems;
         /// <summary>
         ///同卡倍率
         /// </summary>
@@ -166,7 +161,7 @@ namespace CommonConfig
         public int EliminateQuality2;
 
 
-        public PlayerConfig(int Id, string Name, string Personality, string Imgpath, string Colorstr, bool CanPlay, string Strategy, int FixCardQuota, int SavePlayerId, int InitGold, int[] InitCards, float SameCardRate, int Cardherolimit, int[] LikeJob, int[] LikeForce, int[] LikeFriend, float UpgradeSoldierRate, float OwnTooMuchCardRate, float BalanceFactor, int Intelligence, float AccumulatedCostBias, float ExpCheckOff, int EliminateQuality1, int EliminateQuality2)
+        public PlayerConfig(int Id, string Name, string Personality, string Imgpath, string Colorstr, bool CanPlay, string Strategy, int FixCardQuota, int SavePlayerId, int[] InitItems, float SameCardRate, int Cardherolimit, int[] LikeJob, int[] LikeForce, int[] LikeFriend, float UpgradeSoldierRate, float OwnTooMuchCardRate, float BalanceFactor, int Intelligence, float AccumulatedCostBias, float ExpCheckOff, int EliminateQuality1, int EliminateQuality2)
         {
             this.Id = Id;
             this.Name = Name;
@@ -177,8 +172,7 @@ namespace CommonConfig
             this.Strategy = Strategy;
             this.FixCardQuota = FixCardQuota;
             this.SavePlayerId = SavePlayerId;
-            this.InitGold = InitGold;
-            this.InitCards = InitCards;
+            this.InitItems = InitItems;
             this.SameCardRate = SameCardRate;
             this.Cardherolimit = Cardherolimit;
             this.LikeJob = LikeJob;
@@ -212,25 +206,25 @@ namespace CommonConfig
         public static void Load()
         {
             config.Clear();
-            config[2] = new PlayerConfig(2, "布布", "爱攒同卡急升星", "PlayerPic/bubu", "#333333", true, "jobfirst", 433, 0, 0, new int[0], 1.5f, 3, new int[]{101,201}, new int[]{1}, new int[]{7,12,19}, 0.1f, 0.7f, 0.4f, 75, 0.95f, .5f, 14, 28);
-            config[3] = new PlayerConfig(3, "翔阳", "热血青年", "PlayerPic/xiangyang", "#FF8000", true, "kingdomfirst", 222, 0, 0, new int[0], 1.5f, 3, new int[]{101}, new int[]{2}, new int[]{9,29,22}, 0.1f, 0.7f, 0.5f, 60, 1.00f, 0.6f, 10, 23);
-            config[4] = new PlayerConfig(4, "屁屁", "侦探机制又果决", "PlayerPic/pp", "#F9BEB0", true, "highquality", 433, 0, 0, new int[0], 1.5f, 2, new int[]{202,403}, new int[]{2}, new int[]{10,23}, 0.1f, 0.7f, 0.5f, 60, 0.9f, 0.65f, 10, 22);
-            config[5] = new PlayerConfig(5, "八戒", "呆头呆脑四肢发达", "PlayerPic/bajie", "#FFCC99", true, "kingdomfirst", 222, 0, 0, new int[0], 1.5f, 3, new int[]{101}, new int[]{2}, new int[]{14,26,3}, 0.1f, 0.7f, 0.6f, 50, 1.1f, .35f, 11, 24);
-            config[6] = new PlayerConfig(6, "艾沙", "勇敢美丽的少女", "PlayerPic/aisha", "#2BD9F9", true, "friendfirst", 332, 0, 0, new int[0], 1.5f, 2, new int[]{503}, new int[]{1}, new int[]{5,15,19}, 0.1f, 0.7f, 0.8f, 55, 0.85f, 0.5f, 11, 24);
-            config[7] = new PlayerConfig(7, "大雄", "憧憬勇武 爱逞强自大", "PlayerPic/daxiong", "#FF9900", true, "highquality", 433, 0, 0, new int[0], 1.5f, 2, new int[]{601,602}, new int[]{2}, new int[]{1,14}, 0.1f, 0.5f, 0.3f, 15, 0.6f, 0.2f, 14, 28);
-            config[8] = new PlayerConfig(8, "巴爸", "稳重和谐幽默", "PlayerPic/baba", "#FF73FF", true, "friendfirst", 422, 0, 0, new int[0], 1.5f, 3, new int[]{301,402}, new int[]{1}, new int[]{11,21}, 0.3f, 0.85f, 0.6f, 65, 1.05f, .5f, 9, 21);
-            config[9] = new PlayerConfig(9, "巴妈", "重情护友聪明憨厚", "PlayerPic/bama", "#333333", true, "friendfirst", 332, 0, 0, new int[0], 1.5f, 3, new int[]{501,402}, new int[]{1}, new int[]{21,32,5}, 0.3f, 0.5f, 0.5f, 45, 0.88f, 0.45f, 12, 25);
-            config[10] = new PlayerConfig(10, "朱迪", "爱凑热闹 横冲直撞", "PlayerPic/zhudi", "#FF6600", true, "friendfirst", 433, 0, 0, new int[0], 1.5f, 2, new int[]{203}, new int[]{1}, new int[]{2,9,22}, 0.1f, 0.5f, 0.4f, 30, 0.7f, 0.3f, 13, 27);
-            config[11] = new PlayerConfig(11, "光头", "鬼点子多 爱出风头", "PlayerPic/guangtou", "#00CC00", true, "flex", 222, 0, 0, new int[0], 1.5f, 2, new int[]{602}, new int[]{3}, new int[]{3,12,29}, 0.1f, 0.5f, 0.3f, 18, 0.65f, 0.2f, 14, 28);
-            config[12] = new PlayerConfig(12, "可霏", "温婉重情 乐善好施", "PlayerPic/kefei", "#0099CC", true, "friendfirst", 422, 0, 0, new int[0], 1.5f, 2, new int[]{502}, new int[]{3}, new int[]{7,15,32}, 0.1f, 0.45f, 0.5f, 40, 0.75f, 0.4f, 12, 26);
-            config[102] = new PlayerConfig(102, "黄眉", "法力无边目中无人", "PlayerPic/huangmei", "#5555FF", false, "highquality", 222, 0, 0, new int[]{409004}, 1.5f, 3, new int[]{401}, new int[]{2}, new int[]{10,11}, 0.1f, 0.85f, 0.6f, 90, 1.2f, .85f, 8, 20);
-            config[103] = new PlayerConfig(103, "无量", "法力无边和蔼莽撞", "PlayerPic/wuliang", "#FF3333", false, "friendfirst", 422, 0, 0, new int[]{409005}, 1.5f, 3, new int[]{401,302}, new int[]{2}, new int[]{6,27}, 0.1f, 0.9f, 0.6f, 85, 1.15f, 0.9f, 8, 20);
-            config[104] = new PlayerConfig(104, "大虎", "聪明军师", "PlayerPic/dahu", "#006633", false, "highquality", 432, 0, 0, new int[]{409003}, 1.5f, 4, new int[]{302,401}, new int[]{2}, new int[]{27,24}, 0.1f, 0.9f, 0.5f, 90, 0.7f, .75f, 8, 20);
-            config[105] = new PlayerConfig(105, "魔童", "野性难驯小魔头", "PlayerPic/nezha", "#8C0000", false, "jobfirst", 433, 0, 0, new int[]{409001}, 1.5f, 3, new int[]{102,203}, new int[]{2}, new int[]{13,31,2}, 0.1f, 0.9f, 0.5f, 50, 0.75f, 0.6f, 11, 24);
-            config[106] = new PlayerConfig(106, "钱多", "多金老练出手阔少爷", "PlayerPic/qian", "#FFFFFF", false, "kingdomfirst", 322, 0, 2, new int[]{409002}, 1.5f, 4, new int[]{102,402}, new int[]{3}, new int[]{17,24,6}, 0.1f, 0.7f, 0.4f, 80, 0.8f, 0.9f, 8, 20);
-            config[200] = new PlayerConfig(200, "旺仔", "元气满满的小吉祥物", "PlayerPic/wang", "#00FF00", false, "flex", 222, 200, 0, new int[0], 0f, 0, new int[0], new int[0], new int[0], 0.1f, 0f, 0f, 0, 0f, 0f, 0, 0);
-            config[201] = new PlayerConfig(201, "老张", "稳重和谐幽默", "PlayerPic/ba", "#FF73FF", false, "flex", 222, 201, 0, new int[0], 0f, 0, new int[0], new int[0], new int[0], .1f, 0f, 0f, 0, 0f, 0f, 0, 0);
-            config[999] = new PlayerConfig(999, "怪物", "守关无名怪物", "PlayerPic/tower", "#FF0000", false, "flex", 222, 0, 0, new int[0], 0f, 0, new int[0], new int[0], new int[0], 0.1f, 0f, 0f, 0, 0f, 0f, 0, 0);
+            config[2] = new PlayerConfig(2, "布布", "爱攒同卡急升星", "PlayerPic/bubu", "#333333", true, "jobfirst", 433, 0, new int[0], 1.5f, 3, new int[]{101,201}, new int[]{1}, new int[]{7,12,19}, 0.1f, 0.7f, 0.4f, 75, 0.95f, .5f, 14, 28);
+            config[3] = new PlayerConfig(3, "翔阳", "热血青年", "PlayerPic/xiangyang", "#FF8000", true, "kingdomfirst", 222, 0, new int[0], 1.5f, 3, new int[]{101}, new int[]{2}, new int[]{9,29,22}, 0.1f, 0.7f, 0.5f, 60, 1.00f, 0.5f, 10, 23);
+            config[4] = new PlayerConfig(4, "屁屁", "侦探机制又果决", "PlayerPic/pp", "#F9BEB0", true, "highquality", 433, 0, new int[0], 1.5f, 2, new int[]{202,403}, new int[]{2}, new int[]{10,23}, 0.1f, 0.7f, 0.5f, 60, 0.9f, 0.5f, 10, 22);
+            config[5] = new PlayerConfig(5, "八戒", "呆头呆脑四肢发达", "PlayerPic/bajie", "#FFCC99", true, "kingdomfirst", 222, 0, new int[0], 1.5f, 3, new int[]{101}, new int[]{2}, new int[]{14,26,3}, 0.1f, 0.7f, 0.6f, 50, 1.1f, .35f, 11, 24);
+            config[6] = new PlayerConfig(6, "艾沙", "勇敢美丽的少女", "PlayerPic/aisha", "#2BD9F9", true, "friendfirst", 332, 0, new int[0], 1.5f, 2, new int[]{503}, new int[]{1}, new int[]{5,15,19}, 0.1f, 0.7f, 0.8f, 55, 0.85f, 0.5f, 11, 24);
+            config[7] = new PlayerConfig(7, "大雄", "憧憬勇武 爱逞强自大", "PlayerPic/daxiong", "#FF9900", true, "highquality", 433, 0, new int[0], 1.5f, 2, new int[]{601,602}, new int[]{2}, new int[]{1,14}, 0.1f, 0.5f, 0.3f, 15, 0.6f, 0.2f, 14, 28);
+            config[8] = new PlayerConfig(8, "巴爸", "稳重和谐幽默", "PlayerPic/baba", "#FF73FF", true, "friendfirst", 422, 0, new int[0], 1.5f, 3, new int[]{301,402}, new int[]{1}, new int[]{11,21}, 0.3f, 0.85f, 0.6f, 65, 1.05f, .5f, 9, 21);
+            config[9] = new PlayerConfig(9, "巴妈", "重情护友聪明憨厚", "PlayerPic/bama", "#333333", true, "friendfirst", 332, 0, new int[0], 1.5f, 3, new int[]{501,402}, new int[]{1}, new int[]{21,32,5}, 0.3f, 0.5f, 0.5f, 45, 0.88f, 0.45f, 12, 25);
+            config[10] = new PlayerConfig(10, "朱迪", "爱凑热闹 横冲直撞", "PlayerPic/zhudi", "#FF6600", true, "friendfirst", 433, 0, new int[0], 1.5f, 2, new int[]{203}, new int[]{1}, new int[]{2,9,22}, 0.1f, 0.5f, 0.4f, 30, 0.7f, 0.3f, 13, 27);
+            config[11] = new PlayerConfig(11, "光头", "鬼点子多 爱出风头", "PlayerPic/guangtou", "#00CC00", true, "flex", 222, 0, new int[0], 1.5f, 2, new int[]{602}, new int[]{3}, new int[]{3,12,29}, 0.1f, 0.5f, 0.3f, 18, 0.65f, 0.2f, 14, 28);
+            config[12] = new PlayerConfig(12, "可霏", "温婉重情 乐善好施", "PlayerPic/kefei", "#0099CC", true, "friendfirst", 422, 0, new int[0], 1.5f, 2, new int[]{502}, new int[]{3}, new int[]{7,15,32}, 0.1f, 0.45f, 0.5f, 40, 0.75f, 0.4f, 12, 26);
+            config[102] = new PlayerConfig(102, "黄眉", "法力无边目中无人", "PlayerPic/huangmei", "#5555FF", false, "highquality", 222, 0, new int[]{409004}, 1.5f, 3, new int[]{401}, new int[]{2}, new int[]{10,11}, 0.1f, 0.85f, 0.6f, 90, 1.2f, .85f, 8, 20);
+            config[103] = new PlayerConfig(103, "无量", "法力无边和蔼莽撞", "PlayerPic/wuliang", "#FF3333", false, "friendfirst", 422, 0, new int[]{409005}, 1.5f, 3, new int[]{401,302}, new int[]{2}, new int[]{6,27}, 0.1f, 0.9f, 0.6f, 85, 1.15f, 0.9f, 8, 20);
+            config[104] = new PlayerConfig(104, "大虎", "聪明军师", "PlayerPic/dahu", "#006633", false, "highquality", 432, 0, new int[]{409003}, 1.5f, 4, new int[]{302,401}, new int[]{2}, new int[]{27,24}, 0.1f, 0.9f, 0.5f, 90, 0.7f, .75f, 8, 20);
+            config[105] = new PlayerConfig(105, "魔童", "野性难驯小魔头", "PlayerPic/nezha", "#8C0000", false, "jobfirst", 433, 0, new int[]{409001}, 1.5f, 3, new int[]{102,203}, new int[]{2}, new int[]{13,31,2}, 0.1f, 0.9f, 0.5f, 50, 0.75f, 0.6f, 11, 24);
+            config[106] = new PlayerConfig(106, "钱多", "多金老练出手阔少爷", "PlayerPic/qian", "#FFFFFF", false, "kingdomfirst", 322, 0, new int[]{409002}, 1.5f, 4, new int[]{102,402}, new int[]{3}, new int[]{17,24,6}, 0.1f, 0.7f, 0.4f, 80, 0.8f, 0.9f, 8, 20);
+            config[200] = new PlayerConfig(200, "旺仔", "元气满满的小吉祥物", "PlayerPic/wang", "#00FF00", false, "flex", 222, 200, new int[0], 0f, 0, new int[0], new int[0], new int[0], 0.1f, 0f, 0f, 0, 0f, 0f, 0, 0);
+            config[201] = new PlayerConfig(201, "老张", "稳重和谐幽默", "PlayerPic/ba", "#FF73FF", false, "flex", 222, 201, new int[0], 0f, 0, new int[0], new int[0], new int[0], .1f, 0f, 0f, 0, 0f, 0f, 0, 0);
+            config[999] = new PlayerConfig(999, "怪物", "守关无名怪物", "PlayerPic/tower", "#FF0000", false, "flex", 222, 0, new int[0], 0f, 0, new int[0], new int[0], new int[0], 0.1f, 0f, 0f, 0, 0f, 0f, 0, 0);
 
             RebuildIndex();
 

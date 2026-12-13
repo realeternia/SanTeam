@@ -98,7 +98,7 @@ Editor 菜单 `Tools/预设模拟器` 复用 `PlayerAI.BuildPresetCards`：随�
 
 - 淘汰线：`EliminateQuality1/2` 为基准回合，实际回合 = `基准 ± round((1-smart)×EliminateRoundMaxOffset(5))`，`smart=Intelligence/99`，偏移方向按 `pid` 奇偶固定（一局内稳定）。取已生效的更高档。
 - 到线后：品质 ≤ 淘汰线的卡不再买入（`FilterOffers`），手上的按品质升序逐回合卖出，每回合最多 `EliminateMaxSellPerRound(1)` 张，避免阵容断档。
-- 不卖：主力上阵、初始卡（`InitCards`）、当回合买入（`boughtThisShopCards`）。**主公不再豁免**。
+- 不卖：主力上阵、当回合买入（`boughtThisShopCards`）。**主公不再豁免**。
 - **预设卡豁免淘汰线**：名单卡即使低品质也继续买、不按此规则清掉。
 
 ---
@@ -230,7 +230,6 @@ Editor 菜单 `Tools/预设模拟器` 复用 `PlayerAI.BuildPresetCards`：随�
 | `AccumulatedCostBias` | 目标费增长系数（`sqrt(year)` 映射） |
 | `ExpCheckOff` | 经验期望偏移（期望 = round×(2.5+本值)） |
 | `EliminateQuality1/2` | 淘汰品质 1 / 品质 ≤2 的基准回合（0=不淘汰） |
-| `InitCards` | 初始卡（不卖） |
 
 ---
 

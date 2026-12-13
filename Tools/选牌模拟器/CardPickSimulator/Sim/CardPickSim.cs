@@ -129,15 +129,23 @@ public class CardPickSim
             BuildScene();
 
             // 4) 逐回合驱动商店（第10/25/40回合的 AI 许愿由 CardShopManager.BeginShop 内部触发）
+            int playedRounds = 0;
             for (int round = 1; round <= Rounds; round++)
             {
+                // 全员生命耗尽 = 本局已经结束（真机此时已弹结算并停住），再往后推只会空转，直接收尾
+                if (GameManager.Instance.GetAlivePlayerIds().Count == 0)
+                {
+                    Log($"[终止] 第 {round} 回合开始前已无存活玩家（本局在第 {round - 1} 回合结束），提前结束模拟");
+                    break;
+                }
                 RunOneRound(round);
+                playedRounds = round;
             }
 
             // 5) 结算
             PrintSummary();
             Log("========== 选牌模拟器结束 ==========");
-            OnFinished?.Invoke(true, $"完成 {Rounds} 回合模拟，买入 {totalBuys} 次 / 卖出 {totalSells} 次 / 刷新 {totalRefreshes} 次 / 买经验 {totalBuyExps} 次");
+            OnFinished?.Invoke(true, $"完成 {playedRounds} 回合模拟，买入 {totalBuys} 次 / 卖出 {totalSells} 次 / 刷新 {totalRefreshes} 次 / 买经验 {totalBuyExps} 次");
         }
         catch (Exception e)
         {
@@ -528,7 +536,7 @@ public class CardPickSim
                 {
                     int sold = oldCount - newCount;
                     int price = GetCardPrice(cardId);
-                    int refund = CalcSellRefund(price, sold);
+                    int refund = CalcSellRefund(price, sold, info.HasItemByEffect("sellhigh"));
                     int prev = cur;
                     cur += refund;
                     Log($"  [第{round}回合] P{pid} 卖出 {CardNameWithMarks(info, cardId)}x{sold}（原有{oldCount} → 现{newCount}，+{refund}金）金币 {prev}→{cur}");
@@ -592,11 +600,17 @@ public class CardPickSim
         return cfg != null ? HeroSelectionTool.GetPrice(cfg) : 0;
     }
 
-    // 游戏卖卡退款公式：总价<=5 全额返还，否则 totalValue - (totalValue-1)/5
-    private static int CalcSellRefund(int price, int count)
+    // 游戏卖卡退款公式：总价<=5 全额返还，否则扣除税金(totalValue-1)/5；
+    // 持有玉如意（sellhigh，仓库即生效）且税金>2时返还一半税金（向下取整）
+    private static int CalcSellRefund(int price, int count, bool refundHalfTax)
     {
         int totalValue = price * count;
-        return totalValue <= 5 ? totalValue : totalValue - (totalValue - 1) / 5;
+        if (totalValue <= 5)
+            return totalValue;
+        int tax = (totalValue - 1) / 5;
+        if (refundHalfTax && tax > 2)
+            tax -= tax / 2;
+        return totalValue - tax;
     }
 
     // 阵容价值：Σ 卡牌单价 × 卡等级（与 GetStrongCardList/自动上阵口径一致）
