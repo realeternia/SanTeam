@@ -61,7 +61,7 @@ public class CastleHUD : MonoBehaviour
 
         var soldierCfg = SoldierConfig.GetConfig(500001);
         baseAtk = soldierCfg.Atk + p.GetSoldierAtkAdd(soldierCfg);
-        baseHp = soldierCfg.Hp + p.GetItemPAttr("shp") + p.GetSoldierHpAdd(soldierCfg);
+        baseHp = soldierCfg.Hp + p.GetEquippedSoldierHpAdd() + p.GetSoldierHpAdd(soldierCfg);
         textAtk.text = baseAtk.ToString();
         textHp.text = baseHp.ToString();
 

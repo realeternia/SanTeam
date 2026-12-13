@@ -264,7 +264,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
 
         var soldierCfg = SoldierConfig.GetConfig(500001);
         var textAtk = (soldierCfg.Atk + bindPlayer.GetSoldierAtkAdd(soldierCfg)).ToString();
-        var textHp = (soldierCfg.Hp + bindPlayer.GetItemPAttr("shp") + bindPlayer.GetSoldierHpAdd(soldierCfg)).ToString();
+        var textHp = (soldierCfg.Hp + bindPlayer.GetEquippedSoldierHpAdd() + bindPlayer.GetSoldierHpAdd(soldierCfg)).ToString();
         UpdateExpView();
         UpdateSodView();
 
@@ -629,9 +629,9 @@ public class BagControl : MonoBehaviour, IPanelEvent
             return;
         }
 
-        // 基础值口径与战斗一致：攻击/生命含士兵等级成长，生命再含道具 shp 加成
+        // 基础值口径与战斗一致：攻击/生命含士兵等级成长，生命再含已装备道具 soldierHp 加成
         int atkBase = cfg.Atk + bindPlayer.GetSoldierAtkAdd(cfg);
-        int hpBase = cfg.Hp + bindPlayer.GetItemPAttr("shp") + bindPlayer.GetSoldierHpAdd(cfg);
+        int hpBase = cfg.Hp + bindPlayer.GetEquippedSoldierHpAdd() + bindPlayer.GetSoldierHpAdd(cfg);
 
         SetSodStatText(atkText, atkBase, StudentManager.GetTechBonusAdd(cfg.Atk, pct.Atk));
         SetSodStatText(armorText, cfg.Armor, StudentManager.GetTechBonusAdd(cfg.Armor, pct.Armor));

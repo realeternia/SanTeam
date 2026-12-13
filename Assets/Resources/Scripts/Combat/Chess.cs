@@ -280,7 +280,7 @@ public class Chess : MonoBehaviour
             var playerInfo = (playerId >= 0 && playerId < GameManager.Instance.players.Length) ? GameManager.Instance.GetPlayer(playerId) : null;
             if (playerInfo != null)
             {
-                maxHp += playerInfo.GetItemPAttr("shp") + playerInfo.GetSoldierHpAdd(soldierCfg);
+                maxHp += playerInfo.GetEquippedSoldierHpAdd() + playerInfo.GetSoldierHpAdd(soldierCfg);
                 atk += playerInfo.GetSoldierAtkAdd(soldierCfg);
                 // 旗帜(Banner)：非英雄单位（如召唤的影分身）也需按所属玩家头像着色，避免沿用预制体默认贴图
                 if (rendFlag != null && rendFlag.sharedMaterial != null)

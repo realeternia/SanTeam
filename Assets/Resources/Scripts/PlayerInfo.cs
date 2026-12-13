@@ -881,6 +881,26 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         return attrVal;
     }
 
+    // 已装备道具的士兵生命加成（soldierHp，如虎王重甲）：只统计穿在英雄身上的 attr 装备，同id多件各自生效
+    public int GetEquippedSoldierHpAdd()
+    {
+        int attrVal = 0;
+        foreach (var slot in items)
+        {
+            if (slot.HeroId == 0)
+                continue;
+            var itemCfg = ItemConfig.GetConfig(slot.ItemId);
+            if (itemCfg == null || itemCfg.Effect != "attr")
+                continue;
+            foreach (var bonus in JobLinkManager.ParseBonuses(itemCfg.Attrs))
+            {
+                if (bonus.Attr == "soldierHp")
+                    attrVal += (int)bonus.Value;
+            }
+        }
+        return attrVal;
+    }
+
     // 是否持有指定效果的道具：遍历全部道具实例，放仓库（背包）即生效，不要求装备
     public bool HasItemByEffect(string effectName)
     {
