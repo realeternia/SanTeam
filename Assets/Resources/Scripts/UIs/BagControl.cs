@@ -219,6 +219,10 @@ public class BagControl : MonoBehaviour, IPanelEvent
     {
         DebugAddZhugeliang();
 
+        // 每次打开背包默认停在羁绊模式，之后由 MySelect 的切换按钮决定显示英雄还是羁绊
+        if (mySelect != null)
+            mySelect.SetMode(MySelectControl.ViewMode.Bond);
+
         var currentPlayer = CardShopManager.Instance.GetCurrentPlayer();
         if (!currentPlayer.isAI)
             Bind(currentPlayer);
@@ -919,12 +923,11 @@ public class BagControl : MonoBehaviour, IPanelEvent
         connectionLines.Add(lineObject);
     }
     
-    // 刷新羁绊列表：固定停在"羁绊"模式，按当前上阵阵容重算职业/好友/国家羁绊
+    // 刷新羁绊列表：按 MySelect 当前模式（英雄/羁绊）重算，默认模式在 OnShow 中设为羁绊
     private void RefreshMySelect()
     {
         if (mySelect == null || bindPlayer == null)
             return;
-        mySelect.SetMode(MySelectControl.ViewMode.Bond);
         mySelect.UpdateCards(bindPlayer);
     }
 

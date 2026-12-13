@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using CommonConfig;
 
 /// <summary>商店模式类型（与 GameRoundConfig.ShopType 取值一致）</summary>
 public enum ShopModeType
@@ -30,6 +31,11 @@ public class ShopOffer
 /// </summary>
 public abstract class ShopMode
 {
+    /// <summary>福袋道具效果名（ItemConfig.Effect）：每次手动刷新商店有概率保底出一张预设卡</summary>
+    public const string RefreshPityItemEffect = "refreshpity";
+    /// <summary>福袋保底预设卡的触发概率（每次刷新独立判定，0~1）</summary>
+    public const float RefreshPityChance = 0.5f;
+
     protected CardShopManager host;
 
     public void Bind(CardShopManager h)
@@ -71,5 +77,33 @@ public abstract class ShopMode
     {
         return PanelManager.Instance != null
             && PanelManager.Instance.openPanelList.Any(p => p != null && p != PanelManager.Instance.cardShopPanel);
+    }
+
+    /// <summary>
+    /// 福袋效果：持有 refreshpity 道具时，按 RefreshPityChance 概率返回一张待拿的预设阵容卡。
+    /// 已满级(Lv5)的卡不再作为保底目标；未触发或没有可用预设卡时返回 0。
+    /// </summary>
+    protected static int RollRefreshPityCard(PlayerInfo player)
+    {
+        if (player == null || player.fixCards == null || player.fixCards.Count == 0)
+            return 0;
+        if (!player.HasItemByEffect(RefreshPityItemEffect))
+            return 0;
+        if (SysRandom.Value >= RefreshPityChance)
+            return 0;
+
+        List<int> candidates = new List<int>();
+        foreach (int cardId in player.fixCards)
+        {
+            if (!HeroConfig.HasConfig(cardId))
+                continue;
+            int exp;
+            if (player.cards != null && player.cards.TryGetValue(cardId, out exp) && HeroSelectionTool.IsHeroCardMaxLevel(exp))
+                continue;
+            candidates.Add(cardId);
+        }
+        if (candidates.Count == 0)
+            return 0;
+        return candidates[SysRandom.Range(0, candidates.Count)];
     }
 }

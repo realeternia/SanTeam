@@ -257,6 +257,10 @@ namespace CommonConfig
             config[409003] = new ItemConfig(409003, "虎王重甲", "护甲+20，士兵生命+100", 5, "attr", "armor+20,soldierHp+100", "armor", "", "", "", false, "", 0, 0, 999, 0, "armor");
             config[409004] = new ItemConfig(409004, "玉如意", "卖卡交税超过2金时，返还一半税金（向下取整）", 5, "sellhigh", "", "", "", "", "", false, "", 0, 0, 999, 0, "ruyi");
             config[409005] = new ItemConfig(409005, "酒", "攻击+10，法强+10", 5, "attr", "atk+10,ap+10", "atk", "", "", "", false, "", 0, 0, 999, 0, "jiu");
+            config[409006] = new ItemConfig(409006, "福袋", "每次手动刷新商店，50%概率保底出一张预设卡", 5, "refreshpity", "", "", "", "", "", false, "", 0, 0, 999, 0, "fudai");
+            config[409007] = new ItemConfig(409007, "禄印", "攻击+25，法术强度+25", 5, "attr", "atk+25,ap+25", "atk", "", "", "", false, "", 0, 0, 999, 0, "luyin");
+            config[409008] = new ItemConfig(409008, "寿桃", "生命+600，生命回复+6", 5, "attr", "hp+600,hpRegen+6", "hp", "", "", "", false, "", 0, 0, 999, 0, "shoutao");
+            config[409009] = new ItemConfig(409009, "哮天犬", "攻击+10，护甲+10；装备后开战时召唤哮天犬（随玩家等级成长）", 5, "attr", "atk+10,armor+10", "atk", "", "", "", false, "", 0, 0, 999, 0, "xiaotianquan");
 
             RebuildIndex();
 

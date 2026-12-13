@@ -341,26 +341,74 @@ public class IndependentShopMode : ShopMode
         var acting = GetActingPlayer();
         if (acting != null && acting.pid == pid)
         {
+            // 福袋：本次刷新按概率保底一张预设卡（随机落在本次刷新的某个未锁定卡位）
+            int pityHero = RollRefreshPityCard(player);
+            int pitySlot = -1;
+            if (pityHero > 0)
+            {
+                var freeSlots = new List<int>();
+                for (int i = 0; i < host.cardViews.Count; i++)
+                {
+                    if (!host.cardViews[i].isLocked)
+                        freeSlots.Add(i);
+                }
+                if (freeSlots.Count > 0)
+                    pitySlot = freeSlots[SysRandom.Range(0, freeSlots.Count)];
+            }
+
             for (int i = 0; i < host.cardViews.Count; i++)
             {
                 // 锁定的卡位刷新时保持原卡牌，位置也不变
                 if (host.cardViews[i].isLocked)
                     continue;
 
-                var offer = RollOffer(player.level, pid);
-                host.ReplaceCardAt(i, offer.cardId);
+                int heroId = i == pitySlot ? pityHero : RollOffer(player.level, pid).cardId;
+                host.ReplaceCardAt(i, heroId);
                 // 新卡位重新登记槽位索引，锁定状态才可存档
                 host.cardViews[i].shopSlotIndex = i;
             }
+            if (pitySlot >= 0)
+                GameLog.Debug($"福袋保底：玩家{pid} 刷新出预设卡 {pityHero}（卡位{pitySlot}）");
         }
         else if (aiShops.ContainsKey(pid))
         {
             aiShops[pid] = BuildAiOffers(pid, player);
+            // 福袋：AI 私有商店同样按概率保底一张预设卡
+            int pityHero = RollRefreshPityCard(player);
+            if (pityHero > 0)
+                ApplyAiRefreshPity(pid, pityHero);
         }
 
         // AI 刷新在后台进行，不播刷新音效
         if (!player.isAI)
             GameManager.Instance.PlaySound("Sounds/page");
+    }
+
+    // 福袋：把 AI 私有商店的一个未锁定卡位替换成预设卡（本回合锁定的卡位保持不动）
+    private void ApplyAiRefreshPity(int pid, int heroId)
+    {
+        if (!aiShops.TryGetValue(pid, out var offers) || offers.Count == 0)
+            return;
+
+        var locks = GetActiveLocks(pid);
+        var freeSlots = new List<int>();
+        for (int i = 0; i < offers.Count; i++)
+        {
+            if (locks != null && locks.Exists(l => l.slotIndex == i))
+                continue;
+            freeSlots.Add(i);
+        }
+        if (freeSlots.Count == 0)
+            return;
+
+        int slot = freeSlots[SysRandom.Range(0, freeSlots.Count)];
+        offers[slot] = new ShopOffer
+        {
+            cardId = heroId,
+            isHero = true,
+            price = HeroSelectionTool.GetPrice(HeroConfig.GetConfig(heroId)),
+        };
+        GameLog.Debug($"福袋保底：玩家{pid} 私有商店卡位{slot} 刷出预设卡 {heroId}");
     }
 
     // 随机一条英雄报价（按玩家等级品质概率 + 该玩家自己的收藏池）

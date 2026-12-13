@@ -1121,6 +1121,7 @@ public class WorldManager : MonoBehaviour
                     SpawnSoldiersForSide(p, center, side);
                     SpawnHerosForSide(p, center, cards, side);
                     SpawnGongSummonForSide(p, center, side);
+                    SpawnXiaotianQuanForSide(p, center, side);
                     CreateCastleHUD(p, center, side);
                     SpawnPveMonstersInFront(center, side + PveMonsterSideOffset);
                 }
@@ -1146,6 +1147,7 @@ public class WorldManager : MonoBehaviour
                     SpawnSoldiersForSide(p, center, side);
                     SpawnHerosForSide(p, center, cards, side);
                     SpawnGongSummonForSide(p, center, side);
+                    SpawnXiaotianQuanForSide(p, center, side);
                     CreateCastleHUD(p, center, side);
                 }
 
@@ -1195,6 +1197,8 @@ public class WorldManager : MonoBehaviour
             // 调试阵容同样结算工·机巧召唤：按本侧上阵"工"职业英雄数刷召唤兽（与非调试分支一致）
             SpawnGongSummonForSide(p1, center1, 1);
             SpawnGongSummonForSide(p2, center2, 2);
+            SpawnXiaotianQuanForSide(p1, center1, 1);
+            SpawnXiaotianQuanForSide(p2, center2, 2);
         }
 
     }
@@ -1434,6 +1438,54 @@ public class WorldManager : MonoBehaviour
         }
     }
 
+    // ---- 专属道具·哮天犬（杨戬） ----
+    /// <summary>杨戬专属道具·哮天犬（ItemConfig Id）：装备后开战召唤"哮天犬"兵种</summary>
+    private const int XiaotianQuanItemId = 409009;
+    /// <summary>哮天犬兵种Id（SoldierConfig）：基础属性走配表，攻击/生命按 PlayerLevelConfig.SummonCoef 随玩家等级成长</summary>
+    private const int XiaotianQuanSoldierId = 502006;
+
+    // 哮天犬召唤：装备了该道具的一侧，开战时在布阵空格上召唤对应数量的哮天犬（近战站前排），
+    // 攻击/生命 = SoldierConfig 基础值 × 玩家当前等级的召唤物属性系数
+    private void SpawnXiaotianQuanForSide(PlayerInfo p, Transform center, int side)
+    {
+        if (center == null || p == null || p.items == null)
+            return;
+
+        int count = 0;
+        foreach (var slot in p.items)
+        {
+            if (slot != null && slot.HeroId != 0 && slot.ItemId == XiaotianQuanItemId)
+                count++;
+        }
+        if (count <= 0)
+            return;
+
+        float coef = 1f;
+        if (PlayerLevelConfig.HasConfig(p.level))
+            coef = PlayerLevelConfig.GetConfig(p.level).SummonCoef;
+        else
+            GameLog.Error($"哮天犬召唤：PlayerLevelConfig 缺少等级{p.level}配置，属性系数按1处理");
+
+        var occupied = new HashSet<int>();
+        foreach (var u in GetUnitsMySide(side))
+            if (u != null && u.pos >= 0 && u.pos < GameConst.FormationCellCount)
+                occupied.Add(u.pos);
+
+        for (int i = 0; i < count; i++)
+        {
+            int pos;
+            if (!TryPickFreePos(occupied, 0, 1, out pos)
+                && !TryPickFreePos(occupied, 0, GameConst.FormationGridSize - 1, out pos))
+            {
+                GameLog.Warn($"哮天犬召唤：玩家{p.pid} 布阵无空格，少召唤1只");
+                return;
+            }
+            occupied.Add(pos);
+            SpawnUnitsForRegion(p, XiaotianQuanSoldierId, pos, GetFormationCellPos(center, pos), side, "", coef);
+            GameLog.Debug($"哮天犬召唤：玩家{p.pid} 等级{p.level} 属性系数{coef:F2}");
+        }
+    }
+
     // 在指定行范围内挑选一个未被占用的随机布阵格(pos=row*5+col)，范围无空位返回false
     private bool TryPickFreePos(HashSet<int> occupied, int rowMin, int rowMax, out int pos)
     {
@@ -1484,7 +1536,7 @@ public class WorldManager : MonoBehaviour
         return list;
     }
 
-    public Chess SpawnUnitsForRegion(PlayerInfo p, int soldierId, int posId, UnityEngine.Vector3 spawnPos, int side, string imgPath)
+    public Chess SpawnUnitsForRegion(PlayerInfo p, int soldierId, int posId, UnityEngine.Vector3 spawnPos, int side, string imgPath, float statCoef = 1f)
     {
         var soldierConfig = SoldierConfig.GetConfig(soldierId);
         GameObject unitPrefab = Resources.Load<GameObject>("Prefabs/Battles/" + soldierConfig.Model);
@@ -1504,10 +1556,10 @@ public class WorldManager : MonoBehaviour
             chessComponent.side = side;
             // 兵种配置了 Img（如机巧召唤的木牛流马/喷火兽/机巧辅助）时优先用该贴图，否则沿用玩家头像
             chessComponent.chessName = string.IsNullOrEmpty(soldierConfig.Img) ? imgPath : soldierConfig.Img;
-            chessComponent.maxHp = soldierConfig.Hp;
+            chessComponent.maxHp = Mathf.RoundToInt(soldierConfig.Hp * statCoef);
             chessComponent.moveSpeed = soldierConfig.MoveSpeed;
             chessComponent.attackRange = soldierConfig.Range;
-            chessComponent.atk = soldierConfig.Atk;
+            chessComponent.atk = Mathf.RoundToInt(soldierConfig.Atk * statCoef);
             chessComponent.attackSpeed = soldierConfig.AtkSpeed / 30f; // 攻速值→每秒攻击次数（30=1次/秒；攻速20=1.5秒/次，15=2秒/次）
             chessComponent.missileSpeed = soldierConfig.MissileSpeed;
             chessComponent.missileHight = soldierConfig.MissileHight;

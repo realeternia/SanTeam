@@ -159,8 +159,24 @@ public class SharedShopMode : ShopMode
         }
 
         int refreshCount = Math.Min(6, unsoldCards.Count);
+        var refreshedIndices = new List<int>();
         for (int i = 0; i < refreshCount; i++)
+        {
+            int index = host.cardViews.IndexOf(unsoldCards[i]);
+            if (index < 0)
+                continue;
             RefreshCard(unsoldCards[i], payer.pid);
+            refreshedIndices.Add(index);
+        }
+
+        // 福袋：本次刷新按概率保底一张预设卡（随机替换本次刷新到的其中一张）
+        int pityHero = RollRefreshPityCard(payer);
+        if (pityHero > 0 && refreshedIndices.Count > 0)
+        {
+            int slot = refreshedIndices[SysRandom.Range(0, refreshedIndices.Count)];
+            host.ReplaceCardAt(slot, pityHero);
+            GameLog.Debug($"福袋保底：玩家{payer.pid} 刷新出预设卡 {pityHero}（卡位{slot}）");
+        }
 
         // AI 刷新默认后台结算不播音效；需要给人类展示 AI 选牌过程时正常播放
         if (!payer.isAI || CardShopManager.AiPresentationVisible)

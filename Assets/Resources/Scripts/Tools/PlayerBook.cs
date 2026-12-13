@@ -48,9 +48,21 @@ public class PlayerBook
         // 计算需要的数量，确保不超过实际可用数量
         int trueCount = Mathf.Min(4, trueIds.Count);
         int falseCount = Mathf.Max(0, Mathf.Min(n - 4, falseIds.Count));
-        
+
+        // 福禄寿三星只允许整组登场：先从高级角色池剔除，按概率命中时三人占满全部高级位（不再出其他高级角色）
+        bool trioReady = falseCount >= GameConst.TrioBossPlayerIds.Length;
+        foreach (int trioId in GameConst.TrioBossPlayerIds)
+        {
+            if (!falseIds.Contains(trioId))
+                trioReady = false;
+            falseIds.Remove(trioId);
+        }
+        bool trioOn = trioReady && SysRandom.Value < GameConst.TrioBossAppearChance;
+        if (trioOn)
+            falseCount = 0;
+
         // 调整n，确保总数合理
-        n = trueCount + falseCount;
+        n = trueCount + falseCount + (trioOn ? GameConst.TrioBossPlayerIds.Length : 0);
         if (n <= 0) return new int[0];
         
         List<int> resultIds = new List<int>();
@@ -70,6 +82,10 @@ public class PlayerBook
             resultIds.Add(falseIds[index]);
             falseIds.RemoveAt(index);
         }
+
+        // 三星整组放入（占满全部高级角色位）
+        if (trioOn)
+            resultIds.AddRange(GameConst.TrioBossPlayerIds);
         
         // 对结果进行shuffle
         for (int i = 0; i < resultIds.Count; i++)

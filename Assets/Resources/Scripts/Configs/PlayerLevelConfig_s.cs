@@ -49,6 +49,7 @@ namespace CommonConfig
             {"Quality3Rate", new FieldMetaInfo("品质3概率（独立买卡按等级刷牌）", "int", 60)},
             {"Quality4Rate", new FieldMetaInfo("品质4概率（独立买卡按等级刷牌）", "int", 60)},
             {"Quality5Rate", new FieldMetaInfo("品质5概率（独立买卡按等级刷牌）", "int", 60)},
+            {"SummonCoef", new FieldMetaInfo("召唤物属性系数（专属道具召唤单位：攻击/生命 = SoldierConfig 基础值 × 该系数，随玩家等级成长）", "float", 60)},
         };
 
         public static Dictionary<string, FieldMetaInfo> FieldMeta { get { return fieldMeta; } }
@@ -92,9 +93,13 @@ namespace CommonConfig
         ///品质5概率（独立买卡按等级刷牌）
         /// </summary>
         public int Quality5Rate;
+        /// <summary>
+        ///召唤物属性系数（专属道具召唤单位：攻击/生命 = SoldierConfig 基础值 × 该系数）
+        /// </summary>
+        public float SummonCoef;
 
 
-        public PlayerLevelConfig(int Id, int ExpToNext, int SlotCount, int MeleeCount, int RangedCount, int Quality2Rate, int Quality3Rate, int Quality4Rate, int Quality5Rate)
+        public PlayerLevelConfig(int Id, int ExpToNext, int SlotCount, int MeleeCount, int RangedCount, int Quality2Rate, int Quality3Rate, int Quality4Rate, int Quality5Rate, float SummonCoef)
         {
             this.Id = Id;
             this.ExpToNext = ExpToNext;
@@ -105,6 +110,7 @@ namespace CommonConfig
             this.Quality3Rate = Quality3Rate;
             this.Quality4Rate = Quality4Rate;
             this.Quality5Rate = Quality5Rate;
+            this.SummonCoef = SummonCoef;
         }
 
         public PlayerLevelConfig() { }
@@ -125,16 +131,16 @@ namespace CommonConfig
         public static void Load()
         {
             config.Clear();
-            config[1] = new PlayerLevelConfig(1, 2, 1, 1, 0, 0, 0, 0, 0);
-            config[2] = new PlayerLevelConfig(2, 6, 2, 1, 0, 15, 0, 0, 0);
-            config[3] = new PlayerLevelConfig(3, 10, 3, 2, 0, 25, 5, 0, 0);
-            config[4] = new PlayerLevelConfig(4, 16, 4, 2, 1, 28, 12, 0, 0);
-            config[5] = new PlayerLevelConfig(5, 24, 5, 3, 1, 30, 17, 3, 0);
-            config[6] = new PlayerLevelConfig(6, 36, 6, 3, 2, 30, 21, 6, 1);
-            config[7] = new PlayerLevelConfig(7, 50, 7, 4, 2, 29, 24, 9, 2);
-            config[8] = new PlayerLevelConfig(8, 64, 8, 4, 3, 29, 25, 10, 3);
-            config[9] = new PlayerLevelConfig(9, 80, 9, 5, 3, 29, 26, 11, 4);
-            config[10] = new PlayerLevelConfig(10, 0, 10, 5, 4, 28, 26, 13, 6);
+            config[1] = new PlayerLevelConfig(1, 2, 1, 1, 0, 0, 0, 0, 0, 1.0f);
+            config[2] = new PlayerLevelConfig(2, 6, 2, 1, 0, 15, 0, 0, 0, 1.2f);
+            config[3] = new PlayerLevelConfig(3, 10, 3, 2, 0, 25, 5, 0, 0, 1.4f);
+            config[4] = new PlayerLevelConfig(4, 16, 4, 2, 1, 28, 12, 0, 0, 1.6f);
+            config[5] = new PlayerLevelConfig(5, 24, 5, 3, 1, 30, 17, 3, 0, 1.8f);
+            config[6] = new PlayerLevelConfig(6, 36, 6, 3, 2, 30, 21, 6, 1, 2.0f);
+            config[7] = new PlayerLevelConfig(7, 50, 7, 4, 2, 29, 24, 9, 2, 2.2f);
+            config[8] = new PlayerLevelConfig(8, 64, 8, 4, 3, 29, 25, 10, 3, 2.4f);
+            config[9] = new PlayerLevelConfig(9, 80, 9, 5, 3, 29, 26, 11, 4, 2.6f);
+            config[10] = new PlayerLevelConfig(10, 0, 10, 5, 4, 28, 26, 13, 6, 2.8f);
 
             RebuildIndex();
 

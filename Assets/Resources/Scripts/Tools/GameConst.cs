@@ -10,6 +10,12 @@ public static class GameConst
     /// <summary>剧本配置缺失时的兜底开始年份</summary>
     public const int DefaultScenarioStartYear = 184;
 
+    // ---- 玩家池·福禄寿三星 ----
+    /// <summary>福禄寿三星整组登场概率（0~1）：命中时三人占满全部高级角色位，同局不再出其他 CanPlay=false 角色</summary>
+    public const float TrioBossAppearChance = 0.3f;
+    /// <summary>福禄寿三星玩家配置Id（福107/禄108/寿109）：只能整组登场，不参与高级角色的单个随机</summary>
+    public static readonly int[] TrioBossPlayerIds = { 107, 108, 109 };
+
     // ---- 许愿(wish)机制 ----
     /// <summary>每名玩家的许愿槽位数量（对应背包 loveBtn 的 3 个按钮）</summary>
     public const int WishSlotCount = 3;
