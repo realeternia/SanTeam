@@ -6,18 +6,19 @@ using UnityEngine;
 
 /// <summary>
 /// 预设阵容模拟器（菜单：Tools/预设模拟器）。
-/// 选择剧本后随机抽 7 个玩家配置（PlayerConfig.Id &lt; 200），直接按各玩家配置里的 FixCardQuota 生成预设名单：
+/// 选择剧本后随机抽 15 名 AI 玩家配置（与开局选人一致：2~900、排除存档玩家，含普通/高级配额与福禄寿三星整组规则），
+/// 直接按各玩家配置里的 FixCardQuota 生成预设名单：
 /// 表格每行一个玩家，按品质分列展示名单（Q1/Q2/Q3/Q4Q5，中文名，可能多个），
 /// 并把名单能达成的好友组/国家/职业档位各列一组（口径与战斗日志一致：
 /// 职业 Lv=同职业人数、国家 Lv=同阵营人数-1、好友 Lv=同组成员数-1，均只显示 Lv≥1）。
-/// 「随机 7 个玩家」只换一批玩家，配额始终取配置表原值（如 332 就是 3/3/2）。
+/// 「随机 N 个玩家」只换一批玩家，配额始终取配置表原值（如 332 就是 3/3/2）。
 /// 生成逻辑直接复用 PlayerAI.BuildPresetCards，与开局实际生成的名单完全一致。
 /// </summary>
 public class PresetSimulatorWindow : EditorWindow
 {
     private const string MenuPath = "Tools/预设模拟器";
-    private const int PlayerRowCount = 7;
-    private const int RandomPlayerMaxId = 200;
+    /// <summary>模拟的玩家行数 = 一局玩家数 - 1（人类玩家不参与预设模拟）</summary>
+    private const int PlayerRowCount = GameConst.PlayerCount - 1;
 
     private class Row
     {
@@ -93,7 +94,7 @@ public class PresetSimulatorWindow : EditorWindow
         DrawToolbar();
         if (rows.Count == 0)
         {
-            EditorGUILayout.HelpBox("点「随机 7 个玩家(<200)」开始。", MessageType.Info);
+            EditorGUILayout.HelpBox("点「随机 " + PlayerRowCount + " 个玩家」开始。", MessageType.Info);
             return;
         }
         DrawTable();
@@ -118,7 +119,7 @@ public class PresetSimulatorWindow : EditorWindow
                 RebuildAll();
         }
 
-        if (GUILayout.Button("随机 7 个玩家(<200)", EditorStyles.toolbarButton, GUILayout.Width(150)))
+        if (GUILayout.Button("随机 " + PlayerRowCount + " 个玩家", EditorStyles.toolbarButton, GUILayout.Width(170)))
             RandomPlayers();
         if (GUILayout.Button("刷新（按配置配额）", EditorStyles.toolbarButton, GUILayout.Width(120)))
             BuildWithConfigQuota();
@@ -182,33 +183,28 @@ public class PresetSimulatorWindow : EditorWindow
         GUILayout.Label(text, cellStyle, GUILayout.Width(BondWidths[col]));
     }
 
-    // 随机 7 个玩家（Id<200），并按各玩家配置的固定配额生成预设
+    // 随机抽满一局所需的 AI 玩家，并按各玩家配置的固定配额生成预设
+    // 选人直接走 PlayerBook.GetRandomN，与开局实际抽取完全一致（普通/高级配额、福禄寿三星整组规则）
     private void RandomPlayers()
     {
-        var pool = new List<PlayerConfig>();
-        foreach (var cfg in PlayerConfig.ConfigList)
+        rows.Clear();
+        int[] ids = PlayerBook.GetRandomN(PlayerRowCount);
+        foreach (int id in ids)
         {
-            if (cfg != null && cfg.Id > 0 && cfg.Id < RandomPlayerMaxId)
-                pool.Add(cfg);
+            var cfg = PlayerConfig.GetConfig(id);
+            if (cfg == null)
+            {
+                GameLog.Warn("预设模拟器：玩家配置不存在 id=" + id);
+                continue;
+            }
+            rows.Add(new Row { Cfg = cfg });
         }
-        if (pool.Count == 0)
+
+        if (rows.Count == 0)
         {
-            GameLog.Warn("预设模拟器：没有找到 Id<200 的玩家配置");
+            GameLog.Warn("预设模拟器：没有找到可用的玩家配置");
             return;
         }
-
-        for (int i = pool.Count - 1; i > 0; i--)
-        {
-            int j = SysRandom.Range(0, i + 1);
-            var tmp = pool[i];
-            pool[i] = pool[j];
-            pool[j] = tmp;
-        }
-
-        rows.Clear();
-        int count = Mathf.Min(PlayerRowCount, pool.Count);
-        for (int i = 0; i < count; i++)
-            rows.Add(new Row { Cfg = pool[i] });
         BuildWithConfigQuota();
     }
 

@@ -1484,13 +1484,15 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         GameLog.Info($"玩家{pid}({playerName}) 生命值耗尽，已移出游戏");
     }
 
-    // 按淘汰状态同步头像显隐（读档/刷新后也需要调用，保证隐藏的玩家不复活）
+    // 按淘汰状态与展示组同步头像显隐（读档/刷新后也需要调用，保证隐藏的玩家不复活）
     public void ApplyEliminatedState()
     {
         // 生命值≤0 一律视为淘汰（兼容手动改值/旧数据未打标记的情况）
         if (!isEliminated && mark <= 0)
             isEliminated = true;
-        gameObject.SetActive(!isEliminated);
+        // 顶栏最多显示 8 格：已淘汰或不在本回合展示组的玩家隐藏头像格（数据仍参与后台模拟/排行榜）
+        bool visible = !isEliminated && (GameManager.Instance == null || GameManager.Instance.IsDisplayPlayer(pid));
+        gameObject.SetActive(visible);
     }
 
     // ---- 玩家等级体系 ----

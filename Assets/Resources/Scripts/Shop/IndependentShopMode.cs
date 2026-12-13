@@ -50,7 +50,7 @@ public class IndependentShopMode : ShopMode
 
         // 人类玩家（含被玩家接管的AI）依次操作自己的私有商店；
         // 回合进行中通过背包把AI切成人类操作时，也会在下一个选牌回合被纳入
-        for (int pid = 0; pid < 8; pid++)
+        for (int pid = 0; pid < GameManager.Instance.players.Length; pid++)
         {
             var player = GameManager.Instance.GetPlayer(pid);
             if (!player.isEliminated && !player.isAI)
@@ -58,7 +58,7 @@ public class IndependentShopMode : ShopMode
         }
 
         // AI(未被接管的)各生成私有 5 格（无 UI，各自按本人等级概率刷牌，like 走各自收藏池；已淘汰AI不参与）
-        for (int pid = 0; pid < 8; pid++)
+        for (int pid = 0; pid < GameManager.Instance.players.Length; pid++)
         {
             var aiPlayer = GameManager.Instance.GetPlayer(pid);
             if (aiPlayer.isEliminated || !aiPlayer.isAI)
@@ -87,7 +87,7 @@ public class IndependentShopMode : ShopMode
         currentHumanPid = -1;
 
         pendingHumanPids.Clear();
-        for (int pid = 0; pid < 8; pid++)
+        for (int pid = 0; pid < GameManager.Instance.players.Length; pid++)
         {
             var p = GameManager.Instance.GetPlayer(pid);
             if (!p.isEliminated && !p.isAI && !finishedHumanPids.Contains(pid))
@@ -206,7 +206,7 @@ public class IndependentShopMode : ShopMode
             yield return new WaitForSeconds(0.2f);
 
         // 人类全部结束后：未被接管的 AI 依次计算并购买自己的私有商店（可刷新）
-        for (int pid = 0; pid < 8; pid++)
+        for (int pid = 0; pid < GameManager.Instance.players.Length; pid++)
         {
             while (IsPanelBlocked())
                 yield return new WaitForSeconds(0.2f);
@@ -214,6 +214,9 @@ public class IndependentShopMode : ShopMode
             var player = GameManager.Instance.GetPlayer(pid);
             if (player.isEliminated || player.nextSkip || !player.isAI)
                 continue;
+
+            // 后台组的买卡没有任何界面表现，不需要逐个等待节奏
+            bool background = GameManager.Instance.IsBackgroundPlayer(pid);
 
             // 买卡/刷新循环：刷新次数不设上限，金币花光（付不起刷新费）自然结束；
             // 迭代上限按初始金币推算（每次买卡或刷新至少消耗 RefreshGoldCost），仅作防死循环保护
@@ -239,8 +242,9 @@ public class IndependentShopMode : ShopMode
             // 回合末锁卡：只把"本回合买不起的预设卡"锁到下回合（非预设卡不锁），下回合结束自动解锁
             TryLockAiCard(pid, player);
 
-            // 逐个 AI 结算之间保留一点节奏，避免 AI 选牌一瞬间全部结算完、商店立刻结束
-            yield return new WaitForSeconds(SysRandom.Range(0.25f, 0.5f));
+            // 逐个 AI 结算之间保留一点节奏，避免 AI 选牌一瞬间全部结算完、商店立刻结束（后台组不等）
+            if (!background)
+                yield return new WaitForSeconds(SysRandom.Range(0.25f, 0.5f));
         }
 
         host.RequestEnd();

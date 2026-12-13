@@ -177,8 +177,8 @@ namespace CommonConfig
             config[2003] = new StudentTalentConfig(2003, "王·攻击", "王职业武将攻击 +5%", 1, "Defense", 10, "atk", 1, "王", 5, 0, "2005", 2180, 1280);
             config[2004] = new StudentTalentConfig(2004, "士·护甲", "士职业武将护甲 +5%", 1, "Defense", 10, "armor", 1, "士", 5, 0, "2007", 1850, 1100);
             config[2005] = new StudentTalentConfig(2005, "王·生命", "王职业武将生命 +5%", 1, "Defense", 10, "hp", 1, "王", 5, 0, "2004", 2070, 1100);
-            config[2006] = new StudentTalentConfig(2006, "士·攻击", "士职业武将攻击 +5%", 1, "Defense", 10, "atk", 1, "士", 5, 0, "7001", 1520, 920);
-            config[2007] = new StudentTalentConfig(2007, "士·生命", "士职业武将生命 +5%", 1, "Defense", 10, "hp", 1, "士", 5, 0, "2006", 1740, 920);
+            config[2006] = new StudentTalentConfig(2006, "士·生命", "士职业武将生命 +5%", 1, "Defense", 10, "hp", 1, "士", 5, 0, "7001", 1520, 920);
+            config[2007] = new StudentTalentConfig(2007, "士·攻击", "士职业武将攻击 +5%", 1, "Defense", 10, "atk", 1, "士", 5, 0, "2006", 1740, 920);
             config[2008] = new StudentTalentConfig(2008, "士·魔抗", "士职业武将魔抗 +5%", 1, "Defense", 10, "magicres", 1, "士", 5, 0, "2007", 1960, 920);
             config[2009] = new StudentTalentConfig(2009, "盾·魔抗", "盾职业武将魔抗 +5%", 1, "Defense", 10, "magicres", 1, "盾", 5, 0, "2008,2011", 2180, 920);
             config[2010] = new StudentTalentConfig(2010, "盾·生命", "盾职业武将生命 +5%", 1, "Defense", 10, "hp", 1, "盾", 5, 0, "2007", 1850, 740);

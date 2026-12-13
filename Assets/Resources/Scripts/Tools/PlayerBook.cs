@@ -45,12 +45,14 @@ public class PlayerBook
             }
         }
         
-        // 计算需要的数量，确保不超过实际可用数量
-        int trueCount = Mathf.Min(4, trueIds.Count);
-        int falseCount = Mathf.Max(0, Mathf.Min(n - 4, falseIds.Count));
+        if (n <= 0) return new int[0];
+        int requestCount = n;
+
+        // 高级角色配额：约每 3 名 AI 出 1 名高级角色（15 人 → 10 普通 + 5 高级）
+        int falseTarget = Mathf.Clamp(Mathf.RoundToInt(n / 3f), 0, Mathf.Min(n, falseIds.Count));
 
         // 福禄寿三星只允许整组登场：先从高级角色池剔除，按概率命中时三人占满全部高级位（不再出其他高级角色）
-        bool trioReady = falseCount >= GameConst.TrioBossPlayerIds.Length;
+        bool trioReady = falseTarget >= GameConst.TrioBossPlayerIds.Length;
         foreach (int trioId in GameConst.TrioBossPlayerIds)
         {
             if (!falseIds.Contains(trioId))
@@ -58,12 +60,32 @@ public class PlayerBook
             falseIds.Remove(trioId);
         }
         bool trioOn = trioReady && SysRandom.Value < GameConst.TrioBossAppearChance;
+
+        int trueCount;
+        int falseCount;
         if (trioOn)
+        {
+            // 三星占满高级角色位，其余名额全部给普通角色
             falseCount = 0;
+            trueCount = Mathf.Min(n - GameConst.TrioBossPlayerIds.Length, trueIds.Count);
+        }
+        else
+        {
+            falseCount = Mathf.Min(falseTarget, falseIds.Count);
+            trueCount = Mathf.Min(n - falseCount, trueIds.Count);
+            // 普通角色不足时把差额补回高级角色
+            falseCount = Mathf.Min(n - trueCount, falseIds.Count);
+        }
 
         // 调整n，确保总数合理
         n = trueCount + falseCount + (trioOn ? GameConst.TrioBossPlayerIds.Length : 0);
-        if (n <= 0) return new int[0];
+        if (n <= 0)
+        {
+            GameLog.Warn("PlayerBook.GetRandomN: 可用玩家池为空，无法生成 AI");
+            return new int[0];
+        }
+        if (n < requestCount)
+            GameLog.Warn("PlayerBook.GetRandomN: 玩家池不足，目标 " + requestCount + " 人，实际 " + n + " 人");
         
         List<int> resultIds = new List<int>();
         

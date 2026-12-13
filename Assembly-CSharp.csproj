@@ -152,6 +152,7 @@
     <Compile Include="Assets\Epic Toon FX\Scripts\ETFXRotation.cs" />
     <Compile Include="Assets\DOTween\Modules\DOTweenModuleUnityVersion.cs" />
     <Compile Include="Assets\Resources\Scripts\Shop\IndependentShopMode.cs" />
+    <Compile Include="Assets\Resources\Scripts\Shop\BackgroundShopRunner.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillDumb.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondInitMpFill.cs" />
     <Compile Include="Assets\DOTween\Modules\DOTweenModulePhysics.cs" />
@@ -243,6 +244,7 @@
     <Compile Include="Assets\DOTween\Modules\DOTweenModuleUI.cs" />
     <Compile Include="Assets\MasterMagicFX\Scripts\Miscs\BillBoardParticle.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\FactionShieldManager.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\BackgroundBattleSimulator.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondInitAddItem.cs" />
     <Compile Include="Assets\DOTween\Modules\DOTweenModuleSprite.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffAtkDown.cs" />

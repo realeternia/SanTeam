@@ -100,6 +100,15 @@ public class GameManager : MonoBehaviour
     /// <summary>本局玩家出局顺序（pid，先出局的在前），用于计算最终名次</summary>
     [System.NonSerialized] public List<int> eliminateOrder = new List<int>();
 
+    /// <summary>
+    /// 本回合展示组（顶栏 / 前台真实战斗 / 共享商店共用）：玩家 1、2 固定占位，其余按生命值降序→PvP胜场→金币→pid 补齐到 8 人
+    /// </summary>
+    [System.NonSerialized] public List<int> displayGroupPids = new List<int>();
+    /// <summary>本回合后台组（展示组之外的存活玩家）：商店走单人模拟，战斗走战力+羁绊数值模拟</summary>
+    [System.NonSerialized] public List<int> backgroundGroupPids = new List<int>();
+    /// <summary>分组是否已构建（未构建时所有存活玩家都视为展示组，避免开局头像被全部隐藏）</summary>
+    [System.NonSerialized] private bool playerGroupsBuilt;
+
     // 调试阵容条目：武将ID + 等级（星级，1~HeroSelectionTool.MaxHeroCardLevel）+ 开局自动挂载的Buff（最多一个）
     [System.Serializable]
     public class DebugHeroEntry
@@ -140,6 +149,52 @@ public class GameManager : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+        EnsurePlayerSlots();
+    }
+
+    /// <summary>
+    /// 把场景里手工挂的 PlayerInfo 头像格补齐到 <see cref="GameConst.PlayerCount"/> 个（运行时克隆模板格）。
+    /// 场景只配置 8 个，顶栏最多显示 8 个，其余实例由展示组逻辑隐藏。
+    /// </summary>
+    private void EnsurePlayerSlots()
+    {
+        if (players != null && players.Length >= GameConst.PlayerCount)
+            return;
+
+        var list = players != null ? new List<PlayerInfo>(players) : new List<PlayerInfo>();
+        PlayerInfo template = null;
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            if (list[i] != null)
+            {
+                template = list[i];
+                break;
+            }
+        }
+        if (template == null || template.transform.parent == null)
+        {
+            GameLog.Error("PlayerInfo 头像格补齐失败：场景中没有可用模板");
+            return;
+        }
+
+        Transform parent = template.transform.parent;
+        while (list.Count < GameConst.PlayerCount)
+        {
+            GameObject clone = Instantiate(template.gameObject, parent);
+            clone.name = "PlayerInfoCell (" + list.Count + ")";
+            PlayerInfo info = clone.GetComponent<PlayerInfo>();
+            if (info == null)
+            {
+                GameLog.Error("PlayerInfo 头像格补齐失败：模板上缺少 PlayerInfo 组件");
+                Destroy(clone);
+                break;
+            }
+            info.pid = list.Count;
+            clone.SetActive(false);
+            list.Add(info);
+        }
+        players = list.ToArray();
+        GameLog.Debug("PlayerInfo 头像格补齐完成，共 " + players.Length + " 个（顶栏最多显示 " + GameConst.DisplaySlotCount + " 个）");
     }
     // Start is called before the first frame update
     void Start()
@@ -159,9 +214,17 @@ public class GameManager : MonoBehaviour
         }
 
         players[0].Init(0, currentPlayerId);
-        var pls = PlayerBook.GetRandomN(7);
-        for (int i = 0; i < 7; i++)
+        var pls = PlayerBook.GetRandomN(players.Length - 1);
+        for (int i = 0; i < pls.Length && i + 1 < players.Length; i++)
             players[i + 1].Init(i + 1, pls[i]);
+        // 玩家池不足时缺失的席位按空位处理（标记淘汰，不参与商店/战斗）
+        for (int i = pls.Length + 1; i < players.Length; i++)
+        {
+            players[i].Init(i, PlayerBook.GetWang());
+            players[i].isEliminated = true;
+        }
+
+        RefreshPlayerGroupsAndVisibility();
 
         GameLog.Debug("GameManager Start");
     }
@@ -185,9 +248,17 @@ public class GameManager : MonoBehaviour
         HeroScenario.SetCurrent(scenarioId); // 按当前剧本重算英雄面板/技能强度
 
         players[0].ResetForNewGame(0, currentPlayerId);
-        var pls = PlayerBook.GetRandomN(7);
-        for (int i = 0; i < 7; i++)
+        var pls = PlayerBook.GetRandomN(players.Length - 1);
+        for (int i = 0; i < pls.Length && i + 1 < players.Length; i++)
             players[i + 1].ResetForNewGame(i + 1, pls[i]);
+        // 玩家池不足时缺失的席位按空位处理（标记淘汰，不参与商店/战斗）
+        for (int i = pls.Length + 1; i < players.Length; i++)
+        {
+            players[i].ResetForNewGame(i, PlayerBook.GetWang());
+            players[i].isEliminated = true;
+        }
+
+        RefreshPlayerGroupsAndVisibility();
 
         GameLog.Debug("已重置全部玩家为新游戏初始状态");
     }
@@ -217,12 +288,12 @@ public class GameManager : MonoBehaviour
         return players[pid];
     }
 
-    /// <summary>本局已绑定存档玩家的 AI 席位 pid（pid>0 且配置 SavePlayerId>0）；未绑定返回 -1。</summary>
+    /// <summary>本局已绑定存档玩家的 AI 席位 pid（pid>0 且配置 SavePlayerId>0，且未淘汰）；未绑定返回 -1。</summary>
     public int GetBoundAiSeatPid()
     {
         foreach (var p in players)
         {
-            if (p != null && p.pid > 0 && p.playerConfig != null && p.playerConfig.SavePlayerId > 0)
+            if (p != null && p.pid > 0 && !p.isEliminated && p.playerConfig != null && p.playerConfig.SavePlayerId > 0)
                 return p.pid;
         }
         return -1;
@@ -238,6 +309,77 @@ public class GameManager : MonoBehaviour
                 list.Add(p.pid);
         }
         return list;
+    }
+
+    /// <summary>
+    /// 重算本回合的展示组 / 后台组：
+    /// 展示组 = 人类(pid0) + 绑定的第二个玩家座位（存活时固定占位）+ 其余按生命值降序→PvP胜场→金币→pid 补齐到
+    /// <see cref="GameConst.DisplaySlotCount"/> 人；其余存活玩家进后台组（存活≤8 时后台组为空，只开前台）。
+    /// </summary>
+    public void RebuildPlayerGroups()
+    {
+        var picked = new List<int>();
+        int boundPid = GetBoundAiSeatPid();
+
+        // 玩家 1、2 固定占位（只在存活时占位）
+        AddAliveToGroup(picked, 0);
+        AddAliveToGroup(picked, boundPid);
+
+        foreach (var p in players
+            .Where(p => p != null && !p.isEliminated)
+            .OrderByDescending(p => p.mark)
+            .ThenByDescending(p => p.pvpWinCount)
+            .ThenByDescending(p => p.gold)
+            .ThenBy(p => p.pid))
+        {
+            if (picked.Count >= GameConst.DisplaySlotCount)
+                break;
+            if (!picked.Contains(p.pid))
+                picked.Add(p.pid);
+        }
+
+        displayGroupPids = picked;
+        backgroundGroupPids = players
+            .Where(p => p != null && !p.isEliminated && !picked.Contains(p.pid))
+            .Select(p => p.pid)
+            .ToList();
+        playerGroupsBuilt = true;
+
+        GameLog.Debug("玩家分组：展示组[" + string.Join(",", displayGroupPids) + "] 后台组[" + string.Join(",", backgroundGroupPids) + "]");
+    }
+
+    private void AddAliveToGroup(List<int> group, int pid)
+    {
+        if (pid < 0 || pid >= players.Length || players[pid] == null)
+            return;
+        if (players[pid].isEliminated || group.Contains(pid))
+            return;
+        group.Add(pid);
+    }
+
+    /// <summary>是否属于本回合展示组（未构建分组时一律视为展示组）</summary>
+    public bool IsDisplayPlayer(int pid)
+    {
+        if (!playerGroupsBuilt)
+            return true;
+        return displayGroupPids.Contains(pid);
+    }
+
+    /// <summary>是否属于本回合后台组（商店单人模拟 / 战斗数值模拟）</summary>
+    public bool IsBackgroundPlayer(int pid)
+    {
+        return playerGroupsBuilt && backgroundGroupPids.Contains(pid);
+    }
+
+    /// <summary>重算展示组/后台组，并按分组与淘汰状态刷新头像显隐</summary>
+    public void RefreshPlayerGroupsAndVisibility()
+    {
+        RebuildPlayerGroups();
+        foreach (var p in players)
+        {
+            if (p != null)
+                p.ApplyEliminatedState();
+        }
     }
 
     public PlayerInfo GetFirstNoAiPlayer()
@@ -457,7 +599,13 @@ public class GameManager : MonoBehaviour
             // 确保players数组不为null且长度足够
             if (saveData.players != null)
             {
-                for (int i = 0; i < saveData.players.Count; i++)
+                int loadCount = Mathf.Min(saveData.players.Count, players.Length);
+                if (saveData.players.Count != players.Length)
+                {
+                    // 老 8 人存档读进 16 人局：缺失席位按"已淘汰空位"处理，本局按存档内的实际存活人数继续
+                    GameLog.Info("读档人数与当前对局人数不一致：存档 " + saveData.players.Count + " 人，当前 " + players.Length + " 人，缺失席位按空位处理");
+                }
+                for (int i = 0; i < loadCount; i++)
                 {
                     players[i].Deserialize(saveData.players[i]);
                     // 旧存档兼容：存档内的玩家Id按新配置映射（1→200、100→105、101→106，其他不变）
@@ -484,6 +632,16 @@ public class GameManager : MonoBehaviour
                     // 按存档中的生命值/淘汰标记重新同步头像显隐
                     players[i].ApplyEliminatedState();
                 }
+
+                // 存档里不存在的席位（如老 8 人存档）：重置为空位并标记淘汰，不参与商店与战斗
+                for (int i = loadCount; i < players.Length; i++)
+                {
+                    players[i].ResetForNewGame(i, PlayerBook.GetWang());
+                    players[i].isEliminated = true;
+                    players[i].ApplyEliminatedState();
+                }
+
+                RefreshPlayerGroupsAndVisibility();
             }
 
             // 加载friendRdData

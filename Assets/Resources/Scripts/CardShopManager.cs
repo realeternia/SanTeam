@@ -37,12 +37,12 @@ public class CardShopManager : MonoBehaviour
     private int era = 0;
     public bool hasEnterBattle = false;
 
-    public int[] playerStartGold = new int[8]; // 记录每个玩家开局金币（用于AI跳过判定）
+    public int[] playerStartGold = new int[GameConst.PlayerCount]; // 记录每个玩家开局金币（用于AI跳过判定）
 
     /// <summary>本轮商店配置（ShopBegin 内确定）</summary>
     public GameRoundConfig ShopCfg { get; private set; }
-    /// <summary>共享商店回合顺序：按积分低→高排序（仅共享模式使用）；非序列化属性</summary>
-    public int[] TurnOrder { get; private set; } = new int[8];
+    /// <summary>共享商店回合顺序：按积分低→高排序（仅共享模式使用，成员为本回合展示组）；非序列化属性</summary>
+    public int[] TurnOrder { get; private set; } = new int[0];
     /// <summary>本商店阶段是否已结束</summary>
     public bool IsShopEnd { get; set; }
     /// <summary>游戏是否已结束（人类玩家生命耗尽后置true：回到商店界面并停住，不再开新回合/新战斗）</summary>
@@ -131,11 +131,8 @@ public class CardShopManager : MonoBehaviour
         passBtn.gameObject.SetActive(false);
         refreshBtn.gameObject.SetActive(false);
 
-        // 游戏结束时把剩余存活玩家摆到居中槽位（去掉刚死亡玩家留下的空位）
-        var aliveIds = GameManager.Instance.GetAlivePlayerIds()
-            .OrderBy(pid => GameManager.Instance.GetPlayer(pid).GetComponent<RectTransform>().anchoredPosition.x)
-            .ToArray();
-        LayoutPlayersInCenterSlots(aliveIds);
+        // 游戏结束时把剩余存活玩家摆到居中槽位（去掉刚死亡玩家留下的空位，只保留展示组）
+        SortPlayersByScore();
 
         // 收尾结算：后台快速模拟剩余对局定出完整名次 → 写设备维度前三阵容记录 → 删除本局存档（结束后不能继续玩）
         GameManager.Instance.SettleGameOver();
@@ -502,13 +499,15 @@ public class CardShopManager : MonoBehaviour
         }
     }
 
-    // 商店开始时：只对存活玩家按生命值(mark)从低到高排序，生命相同金币少的排前，再相同按pid排
-    // 同时把存活玩家摆到8个原始槽位中居中的那一段（第1名在最左），回合顺序也按该排序；已淘汰玩家不占位、不参与轮转
+    // 商店开始时：先按展示组规则重算分组，再对展示组按生命值(mark)从低到高排序，生命相同金币少的排前，再相同按pid排
+    // 同时把展示组摆到8个原始槽位中居中的那一段（第1名在最左），回合顺序也按该排序；
+    // 已淘汰玩家与展示组之外的玩家不占顶栏槽位、不参与共享商店轮转（后台组走单人商店）
     private void SortPlayersByScore()
     {
-        var alivePlayers = GameManager.Instance.players.Where(p => !p.isEliminated).ToArray();
+        GameManager.Instance.RefreshPlayerGroupsAndVisibility();
 
-        TurnOrder = alivePlayers
+        TurnOrder = GameManager.Instance.displayGroupPids
+            .Select(pid => GameManager.Instance.GetPlayer(pid))
             .OrderBy(p => p.mark)
             .ThenBy(p => p.gold)
             .ThenBy(p => p.pid)
@@ -518,11 +517,12 @@ public class CardShopManager : MonoBehaviour
         LayoutPlayersInCenterSlots(TurnOrder);
     }
 
-    // 8个头像槽位的原始位置（按X升序），只取一次；之后位置保持不变，不再参与任何间距计算
+    // 8个头像槽位的原始位置（按X升序），只取一次；场景只配置了前8个头像格，运行时补齐的实例不参与取位
     private Vector2[] playerSlotPos;
     private void CapturePlayerSlotPositions()
     {
         playerSlotPos = GameManager.Instance.players
+            .Take(GameConst.DisplaySlotCount)
             .Select(p => p.GetComponent<RectTransform>().anchoredPosition)
             .OrderBy(pos => pos.x)
             .ToArray();
@@ -583,8 +583,10 @@ public class CardShopManager : MonoBehaviour
         var left = new List<int>();
         var right = new List<int>();
         var others = new List<int>();
-        foreach (var p in players)
+        // 顶栏只摆本回合展示组成员（后台组不占槽位、不提供切镜头入口）
+        foreach (int pid in GameManager.Instance.displayGroupPids)
         {
+            var p = players[pid];
             if (p.isEliminated)
                 continue;
             int group = (p.battleSide + 1) / 2;
@@ -726,16 +728,13 @@ public class CardShopManager : MonoBehaviour
 
         eraText.text = ConfigManager.GetYearName(GameManager.Instance.scenarioId, ShopCfg.Id);
 
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < playerStartGold.Length && i < GameManager.Instance.players.Length; i++)
         {
             if (!GameManager.Instance.GetPlayer(i).isEliminated)
+            {
                 GameManager.Instance.GetPlayer(i).SetRoundOver(false);
-        }
-
-        for (int i = 0; i < 8; i++)
-        {
-            if (!GameManager.Instance.GetPlayer(i).isEliminated)
                 playerStartGold[i] = GameManager.Instance.GetPlayer(i).gold; // 记录开局金币
+            }
         }
 
         CheckEraBonusGold();
@@ -776,9 +775,8 @@ public class CardShopManager : MonoBehaviour
         // 新商店阶段：AI 购买默认后台结算（是否需要展示过程由商店模式按是否有待选牌的人类决定）
         AiPresentationVisible = false;
 
-        // 进入商店前先同步一次头像显隐：生命值≤0 的玩家一律隐藏（防止未打淘汰标记的0血玩家仍显示）
-        for (int i = 0; i < GameManager.Instance.players.Length; i++)
-            GameManager.Instance.GetPlayer(i).ApplyEliminatedState();
+        // 进入商店前先重算展示组/后台组并同步头像显隐：已淘汰或不在展示组的玩家一律隐藏
+        GameManager.Instance.RefreshPlayerGroupsAndVisibility();
 
         // 新商店阶段：把刷牌权重表重置为全 1（每张卡首次全随机），权重不参与存档，读档后同样回到全 1
         HeroSelectionTool.ResetShopWeights();
@@ -798,25 +796,25 @@ public class CardShopManager : MonoBehaviour
         if (GameManager.Instance.year == 0)
         {
             GameLog.Debug("FirstRound ck");
-            for(int i = 0; i < 8; i++)
+            foreach (var player in GameManager.Instance.players)
             {
-                if (!GameManager.Instance.GetPlayer(i).isEliminated)
-                    GameManager.Instance.GetPlayer(i).FirstRound();
+                if (!player.isEliminated)
+                    player.FirstRound();
             }
         }
 
         var shopOpenIndex = GameManager.Instance.year; //第几场比赛
         ShopCfg = GameRoundConfig.GetConfig(Math.Min(100, shopOpenIndex + 1));
         var roundGold = ShopCfg.RoundGold;
-        for(int i = 0; i < 8; i++)
+        foreach (var player in GameManager.Instance.players)
         {
-            if (!GameManager.Instance.GetPlayer(i).isEliminated)
-                GameManager.Instance.GetPlayer(i).RoundGold(roundGold);
+            if (!player.isEliminated)
+                player.RoundGold(roundGold);
         }
 
         // 每回合商店阶段重置"当回合已买入卡"记录：当回合买入的新卡当回合不卖
-        for (int i = 0; i < 8; i++)
-            GameManager.Instance.GetPlayer(i).boughtThisShopCards.Clear();
+        foreach (var player in GameManager.Instance.players)
+            player.boughtThisShopCards.Clear();
 
         SortPlayersByScore();
 
@@ -829,9 +827,8 @@ public class CardShopManager : MonoBehaviour
         }
 
         // AI进商店：先把背包里的材料装备随机两两合成高级装备，再给英雄穿装备、自动使用消耗品（三方法内部只对 AI 生效）
-        for (int i = 0; i < 8; i++)
+        foreach (var aiPlayer in GameManager.Instance.players)
         {
-            var aiPlayer = GameManager.Instance.GetPlayer(i);
             if (aiPlayer.isEliminated)
                 continue;
             aiPlayer.AutoCombineItems();
@@ -849,17 +846,15 @@ public class CardShopManager : MonoBehaviour
         Mode.Bind(this);
 
         // 回合结束后、买卡前：AI 经验检查（总经验低于期望时按概率花金币买经验；先于商店生成，升级可影响本回合商店品质）
-        for (int i = 1; i < 8; i++)
+        foreach (var aiP in GameManager.Instance.players)
         {
-            var aiP = GameManager.Instance.GetPlayer(i);
             if (aiP.isAI && !aiP.isEliminated)
                 PlayerAI.ShopBegin(aiP);
         }
 
         // 第10/25/40回合：AI 自动许愿（先于商店生成，许愿英雄在本回合同样×3权重）
-        for (int i = 1; i < 8; i++)
+        foreach (var aiP in GameManager.Instance.players)
         {
-            var aiP = GameManager.Instance.GetPlayer(i);
             if (!aiP.isAI || aiP.isEliminated)
                 continue;
             for (int slot = 0; slot < GameConst.WishSlotCount; slot++)
@@ -895,6 +890,11 @@ public class CardShopManager : MonoBehaviour
 
         Mode?.End();
 
+        // 共享商店阶段：后台组不参与共享店轮转，在这里（商店结束、进战斗前）按单人商店口径同步结算买卡。
+        // 放在阶段结束时结算，商店期间排行榜/顶栏看到的是本回合发钱后的金币，不会出现"后台组开局就是0元"的错觉
+        if (Mode != null && Mode.Type == ShopModeType.Shared)
+            BackgroundShopRunner.RunAll(GameManager.Instance.backgroundGroupPids);
+
         GameManager.Instance.ClearTurn();
 
         var movingCardImages = GameObject.FindGameObjectsWithTag("MovingCard");
@@ -911,7 +911,7 @@ public class CardShopManager : MonoBehaviour
         WorldManager.Instance.BattleBegin(); 
         hasEnterBattle = true;
 
-        for(int i = 0; i < 8; i++)
+        for (int i = 0; i < GameManager.Instance.players.Length; i++)
             GameManager.Instance.GetPlayer(i).SetRoundOver(false);
     }
 }

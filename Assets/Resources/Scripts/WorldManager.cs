@@ -34,7 +34,7 @@ public class WorldManager : MonoBehaviour
     private readonly BattleMatch[] battleMatches = new BattleMatch[8];
     // 各号位存活单位数（下标=side，1~16；0未用）：阵亡判定 O(1) 读取，避免每次遍历全场
     private readonly int[] aliveUnitCount = new int[17];
-    private int[] killMark = new int[8];
+    private int[] killMark = new int[GameConst.PlayerCount]; // 战果分（下标=pid，含后台组）
     private int[] deathOrder = new int[8]; // 记录各阵营的死亡顺序，0表示未死亡
     private int deathCount = 0; // 记录已死亡的阵营数量
     private bool[] sideBattleOver = new bool[8]; // 各阵营战斗是否已结束（无存活敌方：如地图规则0 独立配对中对手先被全灭）
@@ -100,9 +100,15 @@ public class WorldManager : MonoBehaviour
     public TMP_Text textRestart;
     public Button buttonInfo;
     public GameObject BattleResultPanel;
+    public ScrollRect BattleResultScroll; // 结算玩家列表滚动区域（人数多时滚动查看，不再整体缩放）
     public GameObject BattleResultCellPrefab; // 用于显示玩家战斗结果的单元格预制体
     public GameObject BattleResultHeroCellPrefab; // 用于显示玩家战斗结果的单元格预制体
     private List<GameObject> battleResultCells = new List<GameObject>(); // 维护创建的结果单元格列表
+
+    /// <summary>结算列表单元格行高（与 BattleResultCell 预制体高度一致）</summary>
+    private const float BattleResultRowHeight = 50f;
+    /// <summary>结算列表内容区宽度（与场景中 ResultScroll 宽度一致），单元格按此宽度水平居中</summary>
+    private const float BattleResultContentWidth = 500f;
 
     public GameObject HudNode;
     public GameObject BattleTextNode;
@@ -159,6 +165,8 @@ public class WorldManager : MonoBehaviour
         hasWin = false; // 本场重置胜负标记（阵亡处理里不再重置，见 OnUnitDying）
         battleVersion++;
         currentMatch = null; // 重置号位分配，本场重新随机
+        // 开战前重算展示组（前台真实战斗）/后台组（数值模拟）：商店阶段已算过，这里兜底（如调试开局、读档直接进战斗）
+        GameManager.Instance.RebuildPlayerGroups();
         var roundCfg = GameRoundConfig.GetConfig(Math.Min(100, GameManager.Instance.year));
         isPveRound = roundCfg.RoundType == 1;
         // 调试阵容是 1 号位 vs 2 号位的对抗测试，强制按 PVP 结算：
@@ -219,7 +227,7 @@ public class WorldManager : MonoBehaviour
         // 按地图配置调整战斗摄像头高度（只影响世界相机，与UI相机无关）
         ApplyMapCameraHeight(newMapId);
 
-        killMark = new int[8];
+        killMark = new int[GameConst.PlayerCount];
         deathOrder = new int[8];
         deathCount = 0;
         sideBattleOver = new bool[8]; // 各阵营战斗结束状态本场重置
@@ -253,8 +261,10 @@ public class WorldManager : MonoBehaviour
             sideHadUnits[side - 1] = aliveUnitCount[side] > 0;
         GameLog.Debug("[BattleInit] spawn done");
 
-        // 存活玩家≤1（其余已淘汰）：没有可匹配的对手，直接判定该玩家获胜，避免无敌人导致战斗永不结束
-        if (!isPveRound && GameManager.Instance.GetAlivePlayerIds().Count <= 1)
+        // 前台展示组存活≤1（其余已淘汰或不在前台）：没有可匹配的对手，直接判定该玩家获胜，避免无敌人导致战斗永不结束
+        int frontAliveCount = GameManager.Instance.displayGroupPids
+            .Count(pid => !GameManager.Instance.GetPlayer(pid).isEliminated);
+        if (!isPveRound && frontAliveCount <= 1)
             ResolveBattleWithoutOpponent();
 
         // 兵种连锁：按同职业英雄数量施加职业被动属性加成（自身加成+全队加成，不走技能系统）
@@ -809,7 +819,12 @@ public class WorldManager : MonoBehaviour
         oddPlayerSide = 0;
         oddMonsterSide = 0;
 
-        var alive = GameManager.Instance.GetAlivePlayerIds();
+        // 前台真实战斗只匹配本回合展示组（最多8人）；展示组之外的存活玩家走后台数值模拟
+        var alive = GameManager.Instance.displayGroupPids
+            .Where(pid => pid >= 0 && pid < GameManager.Instance.players.Length
+                          && GameManager.Instance.GetPlayer(pid) != null
+                          && !GameManager.Instance.GetPlayer(pid).isEliminated)
+            .ToList();
         int n = alive.Count;
         if (n == 0)
         {
@@ -1864,6 +1879,12 @@ public class WorldManager : MonoBehaviour
         }
 
         {
+            // 前台战斗结束：后台组统一按「战力 + 羁绊修正」结算（胜负/扣血/战绩/经验与前台同口径）
+            // 后台组为空时也会清空上一场的后台结算记录
+            int rule = (mapInfo != null && MapConfig.HasConfig(mapInfo.Mapid)) ? MapConfig.GetConfig(mapInfo.Mapid).Rule : 0;
+            var backgroundPids = GameManager.Instance.HasDebugLineup() ? null : GameManager.Instance.backgroundGroupPids;
+            BackgroundBattleSimulator.Simulate(backgroundPids, isPveRound, rule);
+
             // 全场结束：恢复时间流速，后续掉落/结算表现按正常速度播放
             ResetRemainingBattleSpeed();
 
@@ -1897,24 +1918,38 @@ public class WorldManager : MonoBehaviour
             if (BattleResultCellPrefab != null)
             {
                 int[] match = GetMatch();
+                // 结算面板包含前台参赛玩家与后台组（后台只有胜负+扣血+战果分，没有战斗表现）
+                var resultPids = match.Where(id => id >= 0).ToList();
+                foreach (int backPid in BackgroundBattleSimulator.LastResultPids)
+                {
+                    if (!resultPids.Contains(backPid))
+                        resultPids.Add(backPid);
+                }
                 // 根据玩家的 mark（生命值）排序（-1号位为空/已淘汰，不显示）
-                var sortedPlayers = match
-                    .Where(id => id >= 0)
+                var sortedPlayers = resultPids
                     .Select(id => new { Id = id, Mark = GameManager.Instance.GetPlayer(id)?.mark ?? 0 })
                     .OrderByDescending(p => p.Mark)
                     .Select(p => p.Id)
                     .ToArray();
+                // 前台8人 + 后台组可能超过8行：列表放进滚动区域，行高与单元格尺寸保持固定，人多时滚动查看
+                bool useScroll = BattleResultScroll != null && BattleResultScroll.content != null;
+                if (!useScroll)
+                    GameLog.Warn("结算列表未引用 ResultScroll（BattleResultScroll 为空），退回面板内固定布局，人多时会超出面板");
+                Transform listParent = useScroll ? BattleResultScroll.content : BattleResultPanel.transform;
                 for (int i = 0; i < sortedPlayers.Length; i++)
                 {
                     int playerId = sortedPlayers[i];
                     // 创建结果单元格
-                    GameObject cell = Instantiate(BattleResultCellPrefab, BattleResultPanel.transform);
+                    GameObject cell = Instantiate(BattleResultCellPrefab, listParent);
+                    cell.transform.localScale = Vector3.one;
 
-                    // 设置位置，每个单元格垂直偏移50
+                    // 设置位置：滚动区域内以内容左上角为原点、水平居中；未配置滚动区域时沿用面板内绝对坐标
                     RectTransform rectTransform = cell.GetComponent<RectTransform>();
                     if (rectTransform != null)
                     {
-                        rectTransform.anchoredPosition = new Vector2(302, -120 - i * 50); // 起始位置向下100，每个单元格间距50
+                        rectTransform.anchoredPosition = useScroll
+                            ? new Vector2(BattleResultContentWidth * 0.5f, -BattleResultRowHeight * 0.5f - i * BattleResultRowHeight)
+                            : new Vector2(302, -120 - i * BattleResultRowHeight);
                     }
 
                     // 获取并设置单元格数据
@@ -1924,12 +1959,23 @@ public class WorldManager : MonoBehaviour
                         var player = GameManager.Instance.GetPlayer(playerId);
                         if (player != null)
                         {
-                            cellControl.SetData(player, i + 1, killMark[playerId]);
+                            int score = playerId < killMark.Length ? killMark[playerId] : 0;
+                            if (BackgroundBattleSimulator.LastKillMarks.ContainsKey(playerId))
+                                score = BackgroundBattleSimulator.GetKillMark(playerId);
+                            cellControl.SetData(player, i + 1, score);
                         }
                     }
 
                     // 添加到维护列表
                     battleResultCells.Add(cell);
+                }
+
+                // 内容区高度按行数撑开，超出可视区域时由 ScrollRect 提供滚动，并回到列表顶部
+                if (useScroll)
+                {
+                    RectTransform contentRect = BattleResultScroll.content;
+                    contentRect.sizeDelta = new Vector2(contentRect.sizeDelta.x, sortedPlayers.Length * BattleResultRowHeight);
+                    contentRect.anchoredPosition = Vector2.zero;
                 }
             }
             buttonInfo.gameObject.SetActive(true);

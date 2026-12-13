@@ -14,7 +14,7 @@ public class SharedShopMode : ShopMode
     public override ShopModeType Type => ShopModeType.Shared;
 
     // 共享商店回合状态
-    private bool[] playerPassed = new bool[8]; // 记录每个玩家是否pass过
+    private bool[] playerPassed = new bool[GameConst.PlayerCount]; // 记录每个玩家是否pass过（下标=pid）
     private int passedPlayers = 0;             // 记录pass的玩家数量
     private int round = 10000;                 // 回合序号（配合 host.TurnOrder 取当前玩家）
 
@@ -275,11 +275,12 @@ public class SharedShopMode : ShopMode
     private void NextTurn()
     {
         GameLog.Debug("NextTurn");
-        for (int i = 0; i < 8; i++)
+        // 最多绕一圈：找下一个还没pass的展示组成员；全部pass过则由 AfterAct 结束本阶段
+        for (int i = 0; i < host.TurnOrder.Length; i++)
         {
             round++;
             var pid = GetTurnPid();
-            if (!playerPassed[pid])
+            if (pid >= 0 && pid < playerPassed.Length && !playerPassed[pid])
             {
                 ShowTurnPlayer(GameManager.Instance.GetPlayer(pid));
                 return;

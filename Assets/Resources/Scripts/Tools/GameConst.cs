@@ -10,6 +10,15 @@ public static class GameConst
     /// <summary>剧本配置缺失时的兜底开始年份</summary>
     public const int DefaultScenarioStartYear = 184;
 
+    // ---- 对局人数 ----
+    /// <summary>一局玩家数量（1 名人类 + 15 名 AI）</summary>
+    public const int PlayerCount = 16;
+    /// <summary>
+    /// 顶栏展示组人数上限（= 前台真实战斗组 = 共享商店组）：
+    /// 玩家 1、2 固定占位，其余按排名补齐；展示组之外的玩家后台模拟结算
+    /// </summary>
+    public const int DisplaySlotCount = 8;
+
     // ---- 玩家池·福禄寿三星 ----
     /// <summary>福禄寿三星整组登场概率（0~1）：命中时三人占满全部高级角色位，同局不再出其他 CanPlay=false 角色</summary>
     public const float TrioBossAppearChance = 0.3f;
