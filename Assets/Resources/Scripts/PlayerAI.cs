@@ -1,21 +1,22 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
-using System.Numerics;
 using CommonConfig;
-using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 using System.Text;
 
 public static class PlayerAI
 {
     /// <summary>预设腾位时"受保护卡"（高品质/多张）的虚拟总价惩罚：只在没有更好的卡可卖时才作为最后手段卖出</summary>
     private const int FixRoomProtectedPenalty = 1000;
+    /// <summary>预设腾位每回合最多卖出的张数（还受"预设缺口数"和"软上限"约束）</summary>
+    private const int FixRoomMaxSellPerRound = 3;
+    /// <summary>第2/3次许愿只允许品质 ≥ 本值的预设卡（即 Q4/Q5）</summary>
+    private const int PresetWishMinQuality = 4;
 
-    // 许愿阶段（第10/25/40回合）：AI 自动选择1个许愿英雄，参考自身喜好(LikeJob/LikeForce)与当前优势卡职业/阵营。
-    // 一般许愿品质5/4，其余许愿品质3；选中的英雄在商店出卡权重×3，且同一英雄不会重复许愿。
+    // 许愿阶段（第10/25/40回合）：AI 自动选择1个许愿英雄，选中的英雄在商店出卡权重×3，且同一英雄不会重复许愿。
+    //   第1次（10回合）：优先许愿预设名单里当前等级最高的蓝卡(品质3)，名单里没有蓝卡时随机一张蓝卡
+    //   第2/3次（25/40回合）：只许愿上阵且属于预设名单的 Q4/Q5 卡（同品质比卡等级，再随机）
     public static void CheckWish(PlayerInfo playerInfo, int wishSlot)
     {
         if (playerInfo == null || playerInfo.isEliminated)
@@ -25,92 +26,142 @@ public static class PlayerAI
         if (!HeroSelectionTool.IsWishSlotUnlocked(wishSlot))
             return;
 
-        // 一般许愿品质5/4，其余品质3；目标档位为空时依次降档兜底
-        int roll = SysRandom.Range(0, 100);
-        int targetQuality = roll < AIConst.AiWishQuality5Rate
-            ? 5
-            : (roll < AIConst.AiWishQuality5Rate + AIConst.AiWishQuality4Rate ? 4 : 3);
-        int heroId = PickWishHero(playerInfo, targetQuality);
-        if (heroId == 0 && targetQuality == 5)
-            heroId = PickWishHero(playerInfo, 4);
-        if (heroId == 0 && targetQuality == 4)
-            heroId = PickWishHero(playerInfo, 5);
+        int heroId = wishSlot == 0 ? PickFirstWishHero(playerInfo) : PickPresetWishHero(playerInfo);
         if (heroId == 0)
-            heroId = PickWishHero(playerInfo, 3);
-        if (heroId == 0)
+        {
+            GameLog.Debug($"AI玩家{playerInfo.pid} 第{GameManager.Instance.year}回合许愿槽位{wishSlot}没有可许愿的英雄，跳过");
             return;
+        }
 
         HeroSelectionTool.SetWishHero(playerInfo, wishSlot, heroId);
         var heroCfg = HeroConfig.GetConfig(heroId);
-        GameLog.Debug($"AI玩家{playerInfo.pid} 第{GameManager.Instance.year}回合许愿槽位{wishSlot}选择：{heroCfg.Name}(品质{HeroScenario.GetQuality(heroCfg)})");
+        GameLog.Debug($"AI玩家{playerInfo.pid} 第{GameManager.Instance.year}回合许愿槽位{wishSlot}选择：{heroCfg.Name}(品质{HeroScenario.GetQuality(heroCfg)} 卡等级{GetOwnedCardLevel(playerInfo, heroId)})");
     }
 
-    // 在指定品质内根据自身喜好(LikeJob/LikeForce/LikeFriend)与当前手上的英雄加权随机一个许愿英雄
-    private static int PickWishHero(PlayerInfo playerInfo, int quality)
+    // 第1次许愿：预设名单里当前卡等级最高的蓝卡(品质3)；名单里没有蓝卡时从商店池随机一张蓝卡
+    private static int PickFirstWishHero(PlayerInfo playerInfo)
     {
-        var cfg = playerInfo.playerConfig;
-
-        // 当前手上的英雄：上阵主力算两票，其余备用卡算一票，统计职业/阵营分布
-        HashSet<int> lineupSet = new HashSet<int>(
-            playerInfo.GetStrongCardList(playerInfo.GetSlotCount()).Select(x => x.Item1));
-        Dictionary<string, int> ownedJobs = new Dictionary<string, int>();
-        Dictionary<int, int> ownedSides = new Dictionary<int, int>();
-        foreach (int cardId in playerInfo.cards.Keys)
+        var presetCards = GetPresetCards(playerInfo);
+        var candidates = new List<int>();
+        int bestLevel = -1;
+        if (presetCards != null)
         {
-            if (!ConfigManager.IsHeroCard(cardId))
-                continue;
-            var heroCfg = HeroConfig.GetConfig(cardId);
-            if (heroCfg == null || string.IsNullOrEmpty(heroCfg.Job))
-                continue;
-            int vote = lineupSet.Contains(cardId) ? 2 : 1;
-            ownedJobs.TryGetValue(heroCfg.Job, out var jc);
-            ownedJobs[heroCfg.Job] = jc + vote;
-            ownedSides.TryGetValue(HeroScenario.GetSide(heroCfg), out var sc);
-            ownedSides[HeroScenario.GetSide(heroCfg)] = sc + vote;
+            foreach (int heroId in presetCards)
+            {
+                if (HeroScenario.GetQuality(heroId) != 3 || !IsWishableHero(playerInfo, heroId))
+                    continue;
+                int level = GetOwnedCardLevel(playerInfo, heroId);
+                if (level > bestLevel)
+                {
+                    bestLevel = level;
+                    candidates.Clear();
+                    candidates.Add(heroId);
+                }
+                else if (level == bestLevel)
+                {
+                    candidates.Add(heroId);
+                }
+            }
         }
+        if (candidates.Count > 0)
+            return candidates[SysRandom.Range(0, candidates.Count)];
 
-        List<int> candidates = new List<int>();
-        List<float> weights = new List<float>();
+        // 预设名单里没有蓝卡：从商店池随机一张蓝卡
+        var blueCards = new List<int>();
         foreach (int heroId in HeroSelectionTool.GetHeroPoolCache())
         {
-            var heroCfg = HeroConfig.GetConfig(heroId);
-            if (heroCfg == null || HeroScenario.GetQuality(heroCfg) != quality)
-                continue;
-            if (ConfigManager.IsKingHero(heroId))
-                continue; // 主公不参与许愿
-            if (HeroSelectionTool.IsWishedHero(playerInfo, heroId))
-                continue; // 不重复许愿同一英雄
-
-            float weight = 1f;
-            // 自身喜好：职业 / 阵营 / 好友组命中即加权（与买卡评分同一口径）
-            if (LikeHasJob(cfg.LikeJob, heroCfg))
-                weight += 2f;
-            if (LikeHasForce(cfg.LikeForce, HeroScenario.GetSide(heroCfg)))
-                weight += 2f;
-            if (LikeHasFriend(cfg.LikeFriend, heroId))
-                weight += 2f;
-            // 当前手上的英雄：同职业/同阵营越多越优先（主力占两票）
-            if (ownedJobs.TryGetValue(heroCfg.Job, out var jobCount))
-                weight += 1.5f * Mathf.Min(3, jobCount);
-            if (ownedSides.TryGetValue(HeroScenario.GetSide(heroCfg), out var sideCount))
-                weight += 0.5f * Mathf.Min(3, sideCount);
-
-            candidates.Add(heroId);
-            weights.Add(weight);
+            if (HeroScenario.GetQuality(heroId) == 3 && IsWishableHero(playerInfo, heroId))
+                blueCards.Add(heroId);
         }
+        return blueCards.Count > 0 ? blueCards[SysRandom.Range(0, blueCards.Count)] : 0;
+    }
 
-        if (candidates.Count == 0)
+    // 第2/3次许愿：只许愿品质4/5（Q4/Q5）的预设卡，优先上阵，其次手牌；同类里取品质最高、同品质比卡等级
+    private static int PickPresetWishHero(PlayerInfo playerInfo)
+    {
+        var presetCards = GetPresetCards(playerInfo);
+        if (presetCards == null || presetCards.Count == 0)
             return 0;
 
-        float total = weights.Sum();
-        float roll = SysRandom.Range(0f, total);
-        for (int i = 0; i < candidates.Count; i++)
+        var presetSet = new HashSet<int>(presetCards);
+        var candidates = new List<int>();
+        if (playerInfo.battleCards != null)
         {
-            roll -= weights[i];
-            if (roll < 0f)
-                return candidates[i];
+            foreach (int heroId in playerInfo.battleCards)
+            {
+                if (heroId > 0 && presetSet.Contains(heroId) && IsWishableHero(playerInfo, heroId) && HeroScenario.GetQuality(heroId) >= PresetWishMinQuality)
+                    candidates.Add(heroId);
+            }
         }
-        return candidates[candidates.Count - 1];
+        int bestHeroId = PickBestWishCandidate(playerInfo, candidates);
+        if (bestHeroId != 0)
+            return bestHeroId;
+
+        // 兜底：上阵没有可许愿的预设卡时，从手牌里的预设卡按同一规则选，避免浪费许愿名额
+        candidates.Clear();
+        foreach (int cardId in presetCards)
+        {
+            if (playerInfo.cards.ContainsKey(cardId) && IsWishableHero(playerInfo, cardId) && HeroScenario.GetQuality(cardId) >= PresetWishMinQuality)
+                candidates.Add(cardId);
+        }
+        return PickBestWishCandidate(playerInfo, candidates);
+    }
+
+    // 候选里取品质最高：同品质比卡等级，仍相同则随机（避免多玩家/多局固定同一张）
+    private static int PickBestWishCandidate(PlayerInfo playerInfo, List<int> candidates)
+    {
+        var best = new List<int>();
+        int bestQuality = 0;
+        int bestLevel = 0;
+        foreach (int heroId in candidates)
+        {
+            int quality = HeroScenario.GetQuality(heroId);
+            int level = GetOwnedCardLevel(playerInfo, heroId);
+            if (best.Count == 0 || quality > bestQuality || (quality == bestQuality && level > bestLevel))
+            {
+                best.Clear();
+                best.Add(heroId);
+                bestQuality = quality;
+                bestLevel = level;
+            }
+            else if (quality == bestQuality && level == bestLevel)
+            {
+                best.Add(heroId);
+            }
+        }
+        return best.Count > 0 ? best[SysRandom.Range(0, best.Count)] : 0;
+    }
+
+    // 当前是否已拥有该卡及其卡等级（未拥有返回0）
+    private static int GetOwnedCardLevel(PlayerInfo playerInfo, int heroId)
+    {
+        int count;
+        if (!playerInfo.cards.TryGetValue(heroId, out count) || count <= 0)
+            return 0;
+        return HeroSelectionTool.GetCardLevel(count, true);
+    }
+
+    // 是否出现在许愿可选列表里：品质>1、非主公、本局未许愿过、且未满级（满级后买卡无效）
+    private static bool IsWishableHero(PlayerInfo playerInfo, int heroId)
+    {
+        if (!HeroConfig.HasConfig(heroId) || !HeroScenario.IsAvailable(heroId))
+            return false;
+        if (HeroScenario.GetQuality(heroId) <= 1)
+            return false;
+        if (ConfigManager.IsKingHero(heroId))
+            return false;
+        if (HeroSelectionTool.IsWishedHero(playerInfo, heroId))
+            return false;
+        int count;
+        return !playerInfo.cards.TryGetValue(heroId, out count) || !HeroSelectionTool.IsHeroCardMaxLevel(count);
+    }
+
+    // 预设名单：优先取本局 PlayerInfo.fixCards，读档/模拟器场景兜底到按配置缓存的名单
+    private static List<int> GetPresetCards(PlayerInfo playerInfo)
+    {
+        if (playerInfo != null && playerInfo.fixCards != null && playerInfo.fixCards.Count > 0)
+            return playerInfo.fixCards;
+        return GetFixCards(playerInfo != null && playerInfo.playerConfig != null ? playerInfo.playerConfig.Id : -1);
     }
 
 
@@ -198,8 +249,6 @@ public static class PlayerAI
                 continue;
             if (strongSet.Contains(cardId))
                 continue; // 主力上阵不卖
-            if (ConfigManager.IsKingHero(cardId))
-                continue; // 主公核心不卖
             if (cfg.InitCards != null && cfg.InitCards.Contains(cardId))
                 continue; // 初始卡不卖
             if (playerInfo.boughtThisShopCards.Contains(cardId))
@@ -225,14 +274,14 @@ public static class PlayerAI
     // 是否为预设阵容卡：预设优先级高于淘汰线（名单卡即使低品质也照买，否则名单会被规则悄悄砍掉）
     private static bool IsPresetCard(PlayerInfo playerInfo, int cardId)
     {
-        var presetCards = GetFixCards(playerInfo != null && playerInfo.playerConfig != null ? playerInfo.playerConfig.Id : -1);
+        var presetCards = GetPresetCards(playerInfo);
         return presetCards != null && presetCards.Contains(cardId);
     }
 
     // 预设名单里是否还有没拿到的卡（用于把空出来的卡种类位优先留给预设卡）
     private static bool HasMissingPresetCards(PlayerInfo playerInfo)
     {
-        var presetCards = GetFixCards(playerInfo != null && playerInfo.playerConfig != null ? playerInfo.playerConfig.Id : -1);
+        var presetCards = GetPresetCards(playerInfo);
         if (presetCards == null || presetCards.Count == 0)
             return false;
         foreach (int heroId in presetCards)
@@ -333,12 +382,15 @@ public static class PlayerAI
     {
         if (playerInfo == null || playerInfo.nextSkip)
             return false;
+        // 货架上有买不起的预设卡：不刷新——刷掉就再也拿不回来，留给买卡阶段卖卡凑钱或回合末锁卡
+        if (offers != null && offers.Any(o => !o.sold && o.isHero && playerInfo.gold < o.price && IsPresetCard(playerInfo, o.cardId)))
+            return false;
         if (FilterOffers(playerInfo, offers).Count > 0 && !IsRichGold(playerInfo))
             return false;
         return playerInfo.gold >= CardShopManager.RefreshGoldCost;
     }
 
-    public static bool AiCheckBuyCard(PlayerInfo playerInfo, int era, List<ShopOffer> offers)
+    public static bool AiCheckBuyCard(PlayerInfo playerInfo, List<ShopOffer> offers, bool forceIndependentRates = false)
     {
         if(playerInfo.nextSkip)
             return false;
@@ -353,6 +405,9 @@ public static class PlayerAI
 
         // 过滤出真正可考虑的候选：买得起 + 英雄卡 + 非满级同卡 + 通过淘汰过滤（与 AI 刷新判定共用同一口径）
         var affordableCards = FilterOffers(playerInfo, offers);
+        // 买不起的预设卡：若手里有"可卖的非预设卡"（未上阵优先、上阵仅限战力后三），也允许进入评分，
+        // 购买前先卖卡凑钱再买（凑不够则整张跳过，绝不半途卖卡）
+        AddUnaffordablePresetOffers(playerInfo, offers, affordableCards);
         if (affordableCards.Count == 0)
             return false;
 
@@ -372,7 +427,9 @@ public static class PlayerAI
         List<(ShopOffer card, float score)> scoredCards = new List<(ShopOffer card, float score)>();
         foreach (var pickCard in affordableCards)
         {
-            float? score = ScoreOffer(playerInfo, playerConfig, cards, year, ctx, strongList, pickCard, heroCardCount, weakHeroCard, true);
+            // 买不起的预设卡允许越过"英雄卡硬上限"：购买前会先卖卡，卖掉后自然腾出卡位
+            bool allowHeroCapBySell = playerInfo.gold < pickCard.price && IsPresetCard(playerInfo, pickCard.cardId);
+            float? score = ScoreOffer(playerInfo, playerConfig, cards, year, ctx, strongList, pickCard, heroCardCount, weakHeroCard, true, allowHeroCapBySell, forceIndependentRates);
             if (score == null) // 不参与本次选择（满级/超上限无法换位等）
                 continue;
             // 加入分数列表
@@ -384,6 +441,35 @@ public static class PlayerAI
         if (scoredCards.Count == 0)
         {
             GameLog.Debug($"AI玩家{playerInfo.pid} 本回合没有可买候选（金币{playerInfo.gold}），结束购买");
+            return false;
+        }
+
+        // 预设优先：候选里只要有预设卡，就只在预设卡内部比较分数（分最高者先买，只剩 1 张就直接买）；
+        // 预设卡全部买不进时，才进入下面"其他卡"的评分对比流程
+        var presetScored = scoredCards.Where(x => IsPresetCard(playerInfo, x.card.cardId)).ToList();
+        if (presetScored.Count > 0)
+        {
+            presetScored.Sort((a, b) => b.score.CompareTo(a.score));
+            var presetSb = new StringBuilder();
+            presetSb.AppendLine($"{playerInfo.playerNameText.text} 预设优先选卡 候选数量: {presetScored.Count}");
+            foreach (var item in presetScored)
+            {
+                var presetCfg = HeroConfig.GetConfig(item.card.cardId);
+                presetSb.AppendLine($"  预设卡 {presetCfg.Name}({item.card.cardId}) 分数: {item.score} 价格: {item.card.price} 金币: {playerInfo.gold}");
+                if (TryBuyCandidate(playerInfo, item.card, presetSb))
+                {
+                    GameLog.Debug(presetSb.ToString());
+                    return true;
+                }
+            }
+            GameLog.Debug(presetSb.ToString());
+        }
+
+        // 其他卡：排除预设卡后按原有评分口径比较（预设卡已在上面优先处理）
+        scoredCards = scoredCards.Where(x => !IsPresetCard(playerInfo, x.card.cardId)).ToList();
+        if (scoredCards.Count == 0)
+        {
+            GameLog.Debug($"AI玩家{playerInfo.pid} 没有其他可买候选（预设卡均已尝试），结束购买");
             return false;
         }
 
@@ -417,7 +503,6 @@ public static class PlayerAI
             scoredCards = scoredCards.Take(pickPool).ToList();
 
         // 尝试购买：按分数加权随机挑一张；若买不进（如满包且无可卖弱卡），跳过该卡继续挑下一张。
-        // 好处：满包时仍能买到"同卡（升星）"等无需腾位的候选；避免一次失败就整回合收工导致金币花不出去。
         // 全部失败才返回 false，由调用方把该玩家标记跳过（防死循环）。
         var tryPool = new List<(ShopOffer card, float score)>(scoredCards);
         while (tryPool.Count > 0)
@@ -443,45 +528,166 @@ public static class PlayerAI
             tryPool.RemoveAt(pickIndex);
 
             sb.AppendLine($"选中卡片: ID={selectedCard.cardId}, 名称={HeroConfig.GetConfig(selectedCard.cardId).Name}, roll={randomValue}, 英雄卡={selectedCard.isHero}");
-
-            bool sameCard = cards.ContainsKey(selectedCard.cardId);
-            int heroCardCountNow = playerInfo.GetHeroCardList().Count;
-            // 新英雄种类上限：达到硬上限直接跳过；超过软上限时先卖弱卡腾位，保证买入后回到软上限
-            if (selectedCard.isHero && !sameCard)
-            {
-                if (heroCardCountNow >= GetHeroCardHardCap(playerInfo))
-                {
-                    GameLog.Debug($"AI玩家{playerInfo.pid} 英雄卡已达硬上限{GetHeroCardHardCap(playerInfo)}，跳过新英雄 {HeroConfig.GetConfig(selectedCard.cardId).Name}");
-                    continue; // 换下一张候选
-                }
-
-                int softCap = GetHeroCardSoftCap(playerInfo);
-                if (heroCardCountNow >= softCap)
-                    SellWeakCards(playerInfo, heroCardCountNow + 1 - softCap); // 卖出多余的弱卡腾位
-            }
-
-            // 真实购买结果：英雄卡已满且无弱卡可卖等情况下购买会失败，此时换一张候选继续尝试
-            if (CardShopManager.Instance.BuyOffer(playerInfo, selectedCard))
+            if (TryBuyCandidate(playerInfo, selectedCard, sb))
             {
                 GameLog.Debug(sb.ToString());
                 return true;
             }
-
-            GameLog.Debug($"AI玩家{playerInfo.pid} 买卡失败跳过 {HeroConfig.GetConfig(selectedCard.cardId).Name}，继续尝试下一张");
         }
 
         GameLog.Debug(sb.ToString());
         return false;
     }
 
+    // 尝试买入一张候选：先按需卖卡凑钱，再处理英雄卡上限与腾位，最后走真实购买入口；买不进返回 false
+    private static bool TryBuyCandidate(PlayerInfo playerInfo, ShopOffer selectedCard, StringBuilder sb)
+    {
+        // 买不起的预设卡：按"卖非预设卡凑钱"规则先卖再买（凑不够则不卖、换下一张候选）
+        if (playerInfo.gold < selectedCard.price && !TrySellCardsToAfford(playerInfo, selectedCard))
+        {
+            sb.AppendLine($"  跳过 {HeroConfig.GetConfig(selectedCard.cardId).Name}：卖卡凑钱不足(金币{playerInfo.gold} 价格{selectedCard.price})");
+            return false;
+        }
+
+        bool sameCard = playerInfo.cards.ContainsKey(selectedCard.cardId);
+        int heroCardCountNow = playerInfo.GetHeroCardList().Count;
+        // 新英雄种类上限：达到硬上限直接跳过；超过软上限时先卖弱卡腾位，保证买入后回到软上限
+        if (selectedCard.isHero && !sameCard)
+        {
+            if (heroCardCountNow >= GetHeroCardHardCap(playerInfo))
+            {
+                GameLog.Debug($"AI玩家{playerInfo.pid} 英雄卡已达硬上限{GetHeroCardHardCap(playerInfo)}，跳过新英雄 {HeroConfig.GetConfig(selectedCard.cardId).Name}");
+                return false;
+            }
+
+            int softCap = GetHeroCardSoftCap(playerInfo);
+            if (heroCardCountNow >= softCap)
+                SellWeakCards(playerInfo, heroCardCountNow + 1 - softCap); // 卖出多余的弱卡腾位
+        }
+
+        if (CardShopManager.Instance.BuyOffer(playerInfo, selectedCard))
+            return true;
+
+        GameLog.Debug($"AI玩家{playerInfo.pid} 买卡失败跳过 {HeroConfig.GetConfig(selectedCard.cardId).Name}，继续尝试下一张");
+        return false;
+    }
+
+    // 把"买不起但值得卖卡凑钱"的预设卡补进候选：与 FilterOffers 其余口径一致（英雄卡、非满级同卡），
+    // 金币不足在这里刻意放行；是否真能凑够在购买前由 TrySellCardsToAfford 统一结算
+    private static void AddUnaffordablePresetOffers(PlayerInfo playerInfo, List<ShopOffer> offers, List<ShopOffer> result)
+    {
+        if (playerInfo == null || offers == null || result == null)
+            return;
+
+        foreach (var offer in offers)
+        {
+            if (offer == null || !offer.isHero)
+                continue;
+            if (playerInfo.gold >= offer.price)
+                continue; // 买得起：FilterOffers 已处理
+            if (!IsPresetCard(playerInfo, offer.cardId))
+                continue;
+            int exp;
+            if (playerInfo.cards.TryGetValue(offer.cardId, out exp) && HeroSelectionTool.IsHeroCardMaxLevel(exp))
+                continue; // 满级同卡买入无收益
+            if (result.Exists(c => c.cardId == offer.cardId))
+                continue;
+            result.Add(offer);
+        }
+    }
+
+    // 买不起的预设卡：卖非预设卡凑钱，凑够才卖（凑不够一张都不卖，避免白卖）
+    // 可卖：非预设、非主公、非初始卡、非当回合买入、卡级<3；未上阵优先，
+    // 上阵卡仅当战力在上阵阵容中排后三（人数<=3 时都算后三）才允许卖
+    private static bool TrySellCardsToAfford(PlayerInfo playerInfo, ShopOffer offer)
+    {
+        if (playerInfo == null || offer == null || playerInfo.playerConfig == null)
+            return false;
+
+        int need = offer.price - playerInfo.gold;
+        if (need <= 0)
+            return true; // 已经买得起
+        if (!IsPresetCard(playerInfo, offer.cardId))
+            return false; // 只对预设卡破例卖卡凑钱
+
+        var cfg = playerInfo.playerConfig;
+        var lineup = playerInfo.GetStrongCardList(playerInfo.GetSlotCount()).Select(x => x.Item1).ToList();
+        var lineupSet = new HashSet<int>(lineup);
+        // 上阵卡按战力升序取后三，只有战力最低的这三张允许卖
+        var weakLineup = new HashSet<int>(lineup.OrderBy(heroId => GetCardPower(playerInfo, heroId)).Take(3));
+
+        var candidates = new List<Tuple<int, bool, int>>(); // heroId、是否上阵、可返还金币
+        int sellableTotal = 0;
+        foreach (var kv in playerInfo.cards)
+        {
+            int cardId = kv.Key;
+            if (!ConfigManager.IsHeroCard(cardId))
+                continue;
+            if (IsPresetCard(playerInfo, cardId))
+                continue; // 预设卡不卖
+            if (playerInfo.boughtThisShopCards.Contains(cardId))
+                continue; // 当回合买入不卖
+            if (cfg.InitCards != null && cfg.InitCards.Contains(cardId))
+                continue; // 初始卡不卖
+            if (HeroSelectionTool.GetCardLevel(kv.Value, true) >= 3)
+                continue; // 3星及以上成型主力不卖
+
+            bool inLineup = lineupSet.Contains(cardId);
+            if (inLineup && !weakLineup.Contains(cardId))
+                continue; // 上阵卡只有战力排后三时才允许卖
+
+            int refund = PlayerInfo.GetSellGold(HeroSelectionTool.GetPrice(HeroConfig.GetConfig(cardId)), kv.Value);
+            candidates.Add(new Tuple<int, bool, int>(cardId, inLineup, refund));
+            sellableTotal += refund;
+        }
+        if (sellableTotal < need)
+            return false; // 凑不够：一张都不卖
+
+        // 未上阵优先卖，其次战力低的优先
+        candidates.Sort((a, b) =>
+        {
+            if (a.Item2 != b.Item2)
+                return a.Item2 ? 1 : -1;
+            return GetCardPower(playerInfo, a.Item1).CompareTo(GetCardPower(playerInfo, b.Item1));
+        });
+
+        int goldBefore = playerInfo.gold;
+        int collected = 0;
+        var soldNames = new List<string>();
+        foreach (var candidate in candidates)
+        {
+            if (collected >= need)
+                break;
+            collected += candidate.Item3;
+            soldNames.Add($"{HeroConfig.GetConfig(candidate.Item1).Name}(+{candidate.Item3}金)");
+            playerInfo.SellCard(candidate.Item1);
+        }
+        GameLog.Debug($"AI玩家{playerInfo.pid} 买预设卡{HeroConfig.GetConfig(offer.cardId).Name}(价格{offer.price} 原金币{goldBefore}) 卖卡凑钱：{string.Join("、", soldNames)}");
+        return true;
+    }
+
+    // 卡牌战力（与 GetStrongCardList 同口径）：价格 × 卡等级
+    private static int GetCardPower(PlayerInfo playerInfo, int cardId)
+    {
+        if (playerInfo == null)
+            return 0;
+        var heroCfg = HeroConfig.GetConfig(cardId);
+        if (heroCfg == null)
+            return 0;
+        int exp;
+        if (!playerInfo.cards.TryGetValue(cardId, out exp))
+            return 0;
+        return HeroSelectionTool.GetPrice(heroCfg) * HeroSelectionTool.GetCardLevel(exp, true);
+    }
+
     // 品质偏好系数：按当前商店实际出卡概率线性插值——概率最高的品质取 QualityBiasMax(2.0)、最低取 QualityBiasMin(0.5)
     // 概率来源与真实刷牌一致：独立买卡(ShopType=1)按该玩家等级读 PlayerLevelConfig；共享轮换按存活最高玩家等级推算
     // 品质1概率 = 100 - 品质2 - 品质3 - 品质4 - 品质5
-    private static float GetQualityBias(int quality, PlayerInfo playerInfo)
+    private static float GetQualityBias(int quality, PlayerInfo playerInfo, bool forceIndependentRates = false)
     {
         int q2, q3, q4, q5;
         var shopMgr = CardShopManager.Instance;
-        if (shopMgr != null && shopMgr.Mode != null && shopMgr.Mode.Type == ShopModeType.Independent)
+        if (forceIndependentRates || (shopMgr != null && shopMgr.Mode != null && shopMgr.Mode.Type == ShopModeType.Independent))
         {
             var lvCfg = PlayerLevelConfig.GetConfig(Mathf.Clamp(playerInfo.level, 1, GameConst.PlayerMaxLevel));
             if (lvCfg == null)
@@ -589,6 +795,10 @@ public static class PlayerAI
             if (playerInfo.boughtThisShopCards.Contains(cardId))
                 continue;
 
+            // 预设卡不卖：名单卡是长期目标，腾位/回收超上限时都不参与
+            if (IsPresetCard(playerInfo, cardId))
+                continue;
+
             var heroCfg = HeroConfig.GetConfig(cardId);
             var price = HeroSelectionTool.GetPrice(heroCfg);
 
@@ -603,9 +813,6 @@ public static class PlayerAI
 
             if (playerInfo.playerConfig.InitCards != null && playerInfo.playerConfig.InitCards.Contains(cardId))
                 continue; //初始卡不删
-
-            if (ConfigManager.IsKingHero(cardId))
-                continue; //主公核心不删
 
             float value = GetLineupValue(ctx, heroCfg);
             // 总价倍率：卡堆总价占本家最高卡堆的比例，线性映射到 [1, 3] 倍——低总价的卡堆卖得更靠前
@@ -645,7 +852,7 @@ public static class PlayerAI
     // includeNoise=false 时不叠加"聪明度抖动"，用于锁卡时比较真实的分数差距
     private static float? ScoreOffer(PlayerInfo playerInfo, PlayerConfig playerConfig, Dictionary<int, int> cards,
         int year, AiContext ctx, List<int> strongList, ShopOffer pickCard, int heroCardCount,
-        Tuple<int, int> weakHeroCard, bool includeNoise)
+        Tuple<int, int> weakHeroCard, bool includeNoise, bool allowHeroCapBySell = false, bool forceIndependentRates = false)
     {
         float smart = Mathf.Clamp(playerConfig.Intelligence, 1, 99) / 99f;
         float score = 1f;
@@ -668,7 +875,7 @@ public static class PlayerAI
             // 否则中后期新英雄种类会被 year-8 价格差规则整段锁死，预设卡永远换不进来
             if (!hasSameCard)
             {
-                if (heroCardCount >= GetHeroCardHardCap(playerInfo))
+                if (heroCardCount >= GetHeroCardHardCap(playerInfo) && !allowHeroCapBySell)
                     return null;
                 if (!isPreset && heroCardCount >= GetHeroCardSoftCap(playerInfo))
                 {
@@ -682,7 +889,7 @@ public static class PlayerAI
             }
             int quality = HeroScenario.GetQuality(heroCfg);
             // 品质偏好：按本回合商店实际出卡概率提升——概率最高的品质系数 2.0、最低 0.5，中间线性插值
-            score *= GetQualityBias(quality, playerInfo);
+            score *= GetQualityBias(quality, playerInfo, forceIndependentRates);
             // 品质价值偏好（温和版）：阵容价值按"每 1 金强度"= 品质系数² ÷ 价格 衡量，开平方压平档位差距。
             // 系数取自 CombatConst.QualityAttrFactors（与战斗面板同源，不硬编码）；Q1 归一后约为 1.00/0.93/0.87/0.83/0.79
             float qf = CombatConst.QualityAttrFactors[Mathf.Clamp(quality - 1, 0, CombatConst.QualityAttrFactors.Length - 1)];
@@ -692,11 +899,11 @@ public static class PlayerAI
             if (HeroSelectionTool.IsWishedHero(playerInfo, pickCard.cardId))
                 score *= AIConst.WishCardBias;
 
-            // 预设阵容：名单内的卡（含重复买来升星）优先拿，商店一出现就抢
-            if (isPreset)
-                score *= AIConst.PresetCardBias;
+            // 预设阵容：不再用倍率加权，改由 AiCheckBuyCard 的"预设优先"两段式处理
+            // （候选里有预设卡就只在预设卡内比较分数，没有预设候选才比较其他卡）
+
             // 保位：预设还没拿齐且当前有空卡种类位时，非预设的新英雄降权，把空位留给预设卡
-            else if (!hasSameCard && heroCardCount < GetHeroCardSoftCap(playerInfo) && HasMissingPresetCards(playerInfo))
+            if (!isPreset && !hasSameCard && heroCardCount < GetHeroCardSoftCap(playerInfo) && HasMissingPresetCards(playerInfo))
                 score *= AIConst.PresetSlotReserveDiscount;
 
             // 升星导向：重复卡按"距下一星的卡数"加权（越近越高），上阵主力额外加成。
@@ -749,8 +956,8 @@ public static class PlayerAI
         return score;
     }
 
-    // AI 回合末锁卡判定：商店里买不起的卡中，评分最高的达到第二名 AiLockScoreRatio 倍（明星卡），
-    // 或该卡是品质3/4且已在上阵名单里（需要升星）时锁定，下回合保持原卡位，下回合结束自动解锁
+    // AI 回合末锁卡判定：只锁预设名单内的卡——商店里出现预设卡、本回合买不起（卖卡也凑不够）时，
+    // 按评分取最高的一张锁到下回合（保持原卡位，下回合结束自动解锁）；非预设卡一律不锁
     public static bool TryAiLockCard(PlayerInfo playerInfo, List<ShopOffer> offers, out int lockedHeroId)
     {
         lockedHeroId = 0;
@@ -761,8 +968,10 @@ public static class PlayerAI
         var playerConfig = playerInfo.playerConfig;
         var cards = playerInfo.cards;
 
-        // 锁卡评估必须包含"当前买不起"的卡
-        var candidates = FilterOffers(playerInfo, offers, true);
+        // 锁卡评估必须包含"当前买不起"的卡，且只看预设名单内的卡
+        var candidates = FilterOffers(playerInfo, offers, true)
+            .Where(offer => IsPresetCard(playerInfo, offer.cardId))
+            .ToList();
         if (candidates.Count == 0)
             return false;
 
@@ -784,21 +993,13 @@ public static class PlayerAI
 
         scored = scored.OrderByDescending(x => x.score).ToList();
         var top = scored[0];
-        // 买得起就不需要锁（买卡阶段已处理）
+        // 买得起就不需要锁（买卡阶段已处理）；卖卡能凑够的也已在买卡阶段处理，能走到这里说明本回合确实买不进
         if (playerInfo.gold >= top.card.price)
             return false;
 
-        var topCfg = HeroConfig.GetConfig(top.card.cardId);
-        // 需要升星的卡：品质3/4且已拥有且在上阵名单，直接锁（确定性收益，不看分差）
-        bool needStarUp = topCfg != null && HeroScenario.GetQuality(topCfg) >= 3
-            && cards.ContainsKey(top.card.cardId) && strongList.Contains(top.card.cardId);
-        // 明星卡：评分达到第二名的 AiLockScoreRatio 倍
-        bool dominant = scored.Count >= 2 && top.score >= scored[1].score * AIConst.AiLockScoreRatio;
-        if (!needStarUp && !dominant)
-            return false;
-
         lockedHeroId = top.card.cardId;
-        GameLog.Debug($"AI玩家{playerInfo.pid} 锁卡 {topCfg?.Name}({lockedHeroId}) 分数{top.score:F2} 第二名{(scored.Count >= 2 ? scored[1].score : 0f):F2} 金币{playerInfo.gold} 价格{top.card.price} 升星卡={needStarUp}");
+        var topCfg = HeroConfig.GetConfig(top.card.cardId);
+        GameLog.Debug($"AI玩家{playerInfo.pid} 锁预设卡 {topCfg?.Name}({lockedHeroId}) 分数{top.score:F2} 金币{playerInfo.gold} 价格{top.card.price} 预设候选{scored.Count}张");
         return true;
     }
 
@@ -845,44 +1046,51 @@ public static class PlayerAI
     {
         return PresetStrategyFactory.Build(playerConfig);
     }
-    // 预设阵容腾位：名单卡还没拿齐时，卖掉"总价最低的非预设卡"（非上阵、低价低星优先），
+    // 预设阵容腾位：名单卡还没拿齐时，卖掉"总价最低的非预设卡"（低价低星优先），
     // 否则卡种类位会被早期杂卡占死，预设卡永远买不进来（实测达成率只有 22%）。
-    // 中后期卡位常被 Q4/多张卡占满，此时允许"最后手段"卖受保护卡（加惩罚而非直接跳过），
-    // 否则预设卡永远没有位子可进；3星以上成型主力、主公、初始卡始终不卖。
+    // 腾位可打破常规卖卡保护：主公 / 初始卡 / 3星主力都可卖；但预设卡本身不卖，
+    // 上阵卡先"锁定"（可锁多张），只有战力排后三的才允许卖。
+    // 只按总价（品质×张数）从低到高优先，高品质/多张卡加惩罚尽量后卖；每回合最多腾 3 个。
     private static void MakeRoomForFixCards(PlayerInfo playerInfo)
     {
         var playerConfig = playerInfo.playerConfig;
-        var presetCards = GetFixCards(playerConfig != null ? playerConfig.Id : -1);
+        var presetCards = GetPresetCards(playerInfo);
         if (playerConfig == null || presetCards == null || presetCards.Count == 0)
             return;
 
-        // 只要还有预设卡没拿到，就持续腾位（每回合最多腾 3 个，避免把阵容卖空）
-        for (int sellRound = 0; sellRound < 3; sellRound++)
+        // 只腾"缺口数"：已有空位先抵扣（空位交给保位规则留给预设卡），缺口最多按 3 个/回合处理；
+        // 卖完最多到"软上限 - 缺口"，不会把阵容卖空
+        int missing = 0;
+        foreach (int heroId in presetCards)
         {
-            bool hasMissing = false;
-            foreach (int heroId in presetCards)
-            {
-                if (!playerInfo.cards.ContainsKey(heroId))
-                {
-                    hasMissing = true;
-                    break;
-                }
-            }
-            if (!hasMissing)
-                return;
-            // 已经有空卡种类位就不需要再卖（空位交给保位规则留给预设卡，避免为了预留把阵容卖空）
-            if (playerInfo.GetHeroCardList().Count < GetHeroCardSoftCap(playerInfo))
-                return;
+            if (!playerInfo.cards.ContainsKey(heroId))
+                missing++;
+        }
+        if (missing <= 0)
+            return;
 
-            HashSet<int> lineup = new HashSet<int>();
-            foreach (var item in playerInfo.GetStrongCardList(playerInfo.GetSlotCount()))
-                lineup.Add(item.Item1);
+        int softCap = GetHeroCardSoftCap(playerInfo);
+        int freeSlots = Mathf.Max(0, softCap - playerInfo.GetHeroCardList().Count);
+        int sellCount = Mathf.Min(missing - freeSlots, FixRoomMaxSellPerRound);
+        if (sellCount <= 0)
+            return;
+
+        for (int sellRound = 0; sellRound < sellCount; sellRound++)
+        {
+            // 上阵主力先"锁定"（可锁多张）：只有战力排后三的上阵卡允许卖，其余上阵卡不参与腾位
+            var lineup = playerInfo.GetStrongCardList(playerInfo.GetSlotCount()).Select(x => x.Item1).ToList();
+            var lineupSet = new HashSet<int>(lineup);
+            var weakLineup = new HashSet<int>(lineup.OrderBy(heroId => GetCardPower(playerInfo, heroId)).Take(3));
 
             int sellCardId = 0;
             int sellTotalValue = int.MaxValue;
             foreach (int cardId in playerInfo.GetHeroCardList())
             {
-                if (lineup.Contains(cardId) || presetCards.Contains(cardId))
+                // 腾位可打破常规卖卡保护：主公 / 初始卡 / 3星主力都可卖；
+                // 但预设卡本身不卖，上阵卡只有战力后三才允许卖
+                if (presetCards.Contains(cardId))
+                    continue;
+                if (lineupSet.Contains(cardId) && !weakLineup.Contains(cardId))
                     continue;
                 int cardCount;
                 if (!playerInfo.cards.TryGetValue(cardId, out cardCount) || cardCount <= 0)
@@ -890,13 +1098,7 @@ public static class PlayerAI
                 var heroCfg = HeroConfig.GetConfig(cardId);
                 if (heroCfg == null)
                     continue;
-                if (ConfigManager.IsKingHero(cardId))
-                    continue; // 主公核心不卖
-                if (playerConfig.InitCards != null && playerConfig.InitCards.Contains(cardId))
-                    continue; // 初始卡不卖
-                if (HeroSelectionTool.GetCardLevel(cardCount, true) >= 3)
-                    continue; // 3星及以上成型主力不卖
-                // 总价 ∝ 品质 × 张数（单卡价格 = 品质 × 2）；受保护卡（高品质/多张）加惩罚，只在没有更好的卡可卖时动用
+                // 总价 ∝ 品质 × 张数（单卡价格 = 品质 × 2）；高品质/多张卡加惩罚，尽量后卖、少伤主力
                 bool protectedCard = HeroScenario.GetQuality(heroCfg) >= AIConst.SellKeepQuality || cardCount >= AIConst.SellKeepLevel;
                 int totalValue = HeroScenario.GetQuality(heroCfg) * cardCount + (protectedCard ? FixRoomProtectedPenalty : 0);
                 if (totalValue < sellTotalValue)

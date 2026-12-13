@@ -135,14 +135,14 @@ public static class PostGameSimulator
             return;
         }
 
-        int era = CardShopManager.Instance.Era;
         var offers = BuildHeadlessOffers(player);
         int guard = player.gold / CardShopManager.RefreshGoldCost + 10;
         while (guard-- > 0)
         {
             // AI 买卡会把报价标记为已售出，这里按未售出的卡重新参与评分
             var unsold = offers.Where(o => !o.sold).ToList();
-            if (PlayerAI.AiCheckBuyCard(player, era, unsold))
+            // 后台模拟的是每个玩家各自的私有商店，品质概率口径强制走独立商店（按玩家等级）
+            if (PlayerAI.AiCheckBuyCard(player, unsold, true))
                 continue;
 
             if (!PlayerAI.ShouldAiRefresh(player, unsold))

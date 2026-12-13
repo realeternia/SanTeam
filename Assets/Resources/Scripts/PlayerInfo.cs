@@ -659,10 +659,18 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         if (sellCount > 0)
             count = Math.Min(sellCount, count);
         // 卖卡公式：按原价×数量计总，总价<=5 全额返还，否则约返还80%（totalValue - (totalValue-1)/5）
-        var totalValue = price * count;
-        var gold = totalValue <= 5 ? totalValue : totalValue - (totalValue - 1) / 5;
+        var gold = GetSellGold(price, count);
         AddGold(gold);
         RemoveCard(cardId, count);
+    }
+
+    // 卖卡返还金币（SellCard 与 AI 卖卡凑钱判定共用同一公式，避免两处口径分叉）
+    public static int GetSellGold(int price, int count)
+    {
+        if (price <= 0 || count <= 0)
+            return 0;
+        int totalValue = price * count;
+        return totalValue <= 5 ? totalValue : totalValue - (totalValue - 1) / 5;
     }
 
     private void RemoveCard(int cardId, int count)
@@ -923,10 +931,12 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     }
 
 
-    // 按总战力(价格×卡等级)降序取前count张英雄卡
+    // 按总战力(价格×卡等级)降序取前count张英雄卡；
+    // AI 玩家先把预设名单内的卡全部放上去（按战力降序占位），剩余名额再按战力补，保证名单卡不被高价杂卡挤出
     public List<Tuple<int, int>> GetStrongCardList(int count)
     {
         List<Tuple<int, int>> sortDataList = new List<Tuple<int, int>>();
+        var presetCards = isAI ? fixCards : null;
 
         foreach (int cardId in cards.Keys)
         {
@@ -938,17 +948,34 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
             float weight = heroPrice * HeroSelectionTool.GetCardLevel(cards[cardId], true);
             // 预设阵容：名单内的卡强制优先上阵（拿了就上，不卖）
-            var fixCards = PlayerAI.GetFixCards(playerConfig != null ? playerConfig.Id : -1);
-            if (isAI && fixCards != null && fixCards.Contains(cardId))
-                weight *= 1f + AIConst.PresetLineupWeight;
+            // 预设卡由下方"先占位"逻辑保证上阵，不再做加权
             sortDataList.Add(new Tuple<int, int>(cardId, Mathf.RoundToInt(weight)));
         }
 
         sortDataList.Sort((a, b) => b.Item2.CompareTo(a.Item2));
 
         List<Tuple<int, int>> results = new List<Tuple<int, int>>();
-        for (int i = 0; i < Math.Min(count, sortDataList.Count); i++)
-            results.Add(new Tuple<int, int>(sortDataList[i].Item1, HeroSelectionTool.GetCardLevel(cards[sortDataList[i].Item1], true)));
+        if (presetCards != null)
+        {
+            // 预设卡先占位（拿了就上），队内仍按战力降序
+            foreach (var item in sortDataList)
+            {
+                if (results.Count >= count)
+                    break;
+                if (presetCards.Contains(item.Item1))
+                    results.Add(new Tuple<int, int>(item.Item1, HeroSelectionTool.GetCardLevel(cards[item.Item1], true)));
+            }
+        }
+
+        // 剩余名额按战力降序补
+        foreach (var item in sortDataList)
+        {
+            if (results.Count >= count)
+                break;
+            if (results.Exists(r => r.Item1 == item.Item1))
+                continue;
+            results.Add(new Tuple<int, int>(item.Item1, HeroSelectionTool.GetCardLevel(cards[item.Item1], true)));
+        }
 
         return results;
     }

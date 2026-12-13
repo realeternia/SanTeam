@@ -224,7 +224,7 @@ public class IndependentShopMode : ShopMode
                 var offers = GetOffers(pid);
 
                 // 买得动就继续买（复用共享模式同一套 AI 评分/购买）
-                if (PlayerAI.AiCheckBuyCard(player, host.Era, offers))
+                if (PlayerAI.AiCheckBuyCard(player, offers))
                     continue;
 
                 // 买不动：当前无可用卡（或"钱多"）且付得起刷新费就继续刷新，否则留钱到下回合
@@ -236,7 +236,7 @@ public class IndependentShopMode : ShopMode
                 break;
             }
 
-            // 回合末锁卡：买不起但评分明显领先（或需要升星的品质3/4上阵卡）时锁到下回合，下回合结束自动解锁
+            // 回合末锁卡：只把"本回合买不起的预设卡"锁到下回合（非预设卡不锁），下回合结束自动解锁
             TryLockAiCard(pid, player);
 
             // 逐个 AI 结算之间保留一点节奏，避免 AI 选牌一瞬间全部结算完、商店立刻结束
@@ -313,6 +313,13 @@ public class IndependentShopMode : ShopMode
                 continue;
             }
             var heroCfg = HeroConfig.GetConfig(l.cardId);
+            // 锁定卡在该玩家手里已满级(Lv5)：买入无收益，忽略该锁定，保留本回合新刷的卡
+            int lockedExp;
+            if (player.cards.TryGetValue(l.cardId, out lockedExp) && HeroSelectionTool.IsHeroCardMaxLevel(lockedExp))
+            {
+                GameLog.Debug($"AI玩家{pid} 锁定卡{l.cardId}已满级，忽略该锁定");
+                continue;
+            }
             list[l.slotIndex] = new ShopOffer
             {
                 cardId = l.cardId,

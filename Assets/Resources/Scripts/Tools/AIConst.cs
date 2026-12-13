@@ -3,12 +3,6 @@
 /// </summary>
 public static class AIConst
 {
-    // ---- 许愿(like) ----
-    /// <summary>AI 许愿品质5的概率(%)</summary>
-    public const int AiWishQuality5Rate = 50;
-    /// <summary>AI 许愿品质4的概率(%)，其余情况许愿品质3</summary>
-    public const int AiWishQuality4Rate = 40;
-
     // ---- 卖卡意向 ----
     /// <summary>卖卡意向倍率区间：按"同卡堆总价(单价×张数)÷本家最高总价"归一后线性映射，总价越高越不舍得卖</summary>
     public const float SellValueMultiplierMin = 1f;
@@ -28,14 +22,11 @@ public static class AIConst
     public const float RichExpBuyGoldRate = 0.35f;
 
     // ---- 锁卡 ----
-    /// <summary>锁卡门槛：买不起的卡中评分最高的那张，分数达到第二名的该倍数才锁定（品质3/4已在用的上阵卡不受此限制）</summary>
-    public const float AiLockScoreRatio = 2f;
-    /// <summary>每个商店阶段最多锁定的卡位数（独立买卡商店私有5格）；锁定时长为1回合，下回合结束自动解锁</summary>
+    /// <summary>每个商店阶段最多锁定的卡位数（独立买卡商店私有5格）；锁定时长为1回合，下回合结束自动解锁。
+    /// 锁卡只针对"买不起的预设名单卡"（非预设卡一律不锁）</summary>
     public const int AiLockMaxPerShop = 1;
 
     // ---- 英雄卡数量上限 ----
-    /// <summary>软上限溢出时，非强卡新卡每多囤1张的拒买概率(%)（锁卡判定同样复用该上限配置）</summary>
-    public const int AiOverLimitRejectPerCard = 35;
 
     // ---- 打法风格(PlayerConfig.Strategy 的合法取值) ----
     // 运行时的选牌/刷新/上阵统一走默认口径，各流派差异只在"预设阵容生成"阶段体现
@@ -91,10 +82,6 @@ public static class AIConst
     public const float HotCardPenaltyPerPlayer = 0.12f;
     /// <summary>热门卡惩罚下限：无论多少对手持有，评分最多折损到本值，避免热门核心卡被整体挤出候选池</summary>
     public const float HotCardPenaltyFloor = 0.55f;
-    /// <summary>预设阵容·上阵加权：名单内的卡强制优先上阵</summary>
-    public const float PresetLineupWeight = 9f;
-    /// <summary>预设阵容卡评分倍率：名单内的卡（含重复买来升星）在买卡评分里乘本值，商店出现时优先拿走</summary>
-    public const float PresetCardBias = 10f;
     /// <summary>预设保位折扣：预设卡还没拿齐、且当前有空卡种类位时，非预设的新英雄卡评分乘本值，把空位留给预设卡</summary>
     public const float PresetSlotReserveDiscount = 0.3f;
 }

@@ -199,7 +199,7 @@ public class SharedShopMode : ShopMode
             if (playerInfo.isAI)
             {
                 var offers = GetOffers(currentPlayerId);
-                var result = PlayerAI.AiCheckBuyCard(playerInfo, host.Era, offers);
+                var result = PlayerAI.AiCheckBuyCard(playerInfo, offers);
 
                 // 买不动时：当前无可用卡（或"钱多"）且付得起刷新费就继续刷新共享店再重估；
                 // 否则留钱到下回合。迭代上限按金币推算，仅作防死循环保护；
@@ -211,7 +211,7 @@ public class SharedShopMode : ShopMode
                 {
                     RefreshSharedBoard(playerInfo);
                     offers = GetOffers(currentPlayerId);
-                    result = PlayerAI.AiCheckBuyCard(playerInfo, host.Era, offers);
+                    result = PlayerAI.AiCheckBuyCard(playerInfo, offers);
                 }
 
                 if (!result)

@@ -29,8 +29,39 @@ public class CardPickSim
     private const int MaxStepsPerRound = 20000;
 
     /// <summary>日志回调（逐行输出到界面）</summary>
-    public Action<string> OnLog;    /// <summary>运行结束回调（success, message）</summary>
+    public Action<string> OnLog;
+    /// <summary>带品质分段的日志回调（GUI 按品质给每段文字着色）；为空时退回 OnLog 输出纯文本</summary>
+    public Action<LogLine> OnRichLog;
+    /// <summary>运行结束回调（success, message）</summary>
     public Action<bool, string> OnFinished;
+
+    /// <summary>品质着色日志行：GUI 逐段上色，文件/无头模式只输出 Text</summary>
+    public class LogLine
+    {
+        public string Text;
+        public List<LogSegment> Segments;
+    }
+
+    /// <summary>日志片段：Quality>0 表示英雄品质（GUI 按品质色显示），否则用默认颜色</summary>
+    public class LogSegment
+    {
+        public string Text;
+        public int Quality;
+    }
+
+    /// <summary>回合统计：每回合末各玩家的上阵价值（价格×卡等级总和），Values 按玩家顺序（pid 0~7）</summary>
+    public class RoundStat
+    {
+        public int Round;
+        public int[] Values;
+    }
+
+    /// <summary>逐回合上阵价值历史（供 GUI 折线图）</summary>
+    public readonly List<RoundStat> LineupValueHistory = new List<RoundStat>();
+
+    /// <summary>每回合结束回调（后台线程调用，GUI 需自行切回 UI 线程）</summary>
+    public Action<RoundStat> OnRoundStats;
+
     /// <summary>策略覆盖（A/B 评测用）：非空时强制所有玩家的 PlayerConfig.Strategy 为该值，便于对比各打法强度</summary>
     public static string StrategyOverride;
     /// <summary>预设配额覆盖（A/B 评测用）：>=0 时强制所有玩家的 PlayerConfig.FixCardQuota 为该值（四位配额码，如 1222）</summary>
@@ -54,6 +85,7 @@ public class CardPickSim
         public int refreshCount;
         public int buyExpCount;
         public int sellLoss;   // 卖卡损失：Σ(卖出卡总价 - 实际退款)，即卖卡折扣损失
+        public int[] lastWishes; // 上一帧的许愿槽位快照，用于差分出本回合新选的许愿英雄
     }
 
     // 统计
@@ -83,6 +115,7 @@ public class CardPickSim
         {
             Log("========== 选牌模拟器开始 ==========");
             Log($"模拟回合数：{Rounds}，玩家数：8（全部 AI）");
+            LineupValueHistory.Clear();
 
             // 1) 配置初始化（与游戏启动一致）
             ConfigManager.Init();
@@ -172,6 +205,7 @@ public class CardPickSim
         {
             var st = new PlayerState { info = p, lastGold = p.gold };
             st.lastCards = new Dictionary<int, int>(p.cards);
+            st.lastWishes = (int[])p.wishHeroes.Clone();
             states.Add(st);
         }
     }
@@ -285,8 +319,26 @@ public class CardPickSim
         for (int i = 0; i < states.Count; i++)
             preTotalExp[i] = states[i].info.GetTotalExp();
 
-        // 开始本回合商店（内部完成加钱/排序/year++/AI经验检查/生成商店/启动 Mode.Drive 协程）
+        // 开始本回合商店（内部完成加钱/排序/year++/AI经验检查/许愿/生成商店/启动 Mode.Drive 协程）
         shop.ShopBegin();
+
+        // 许愿：第10/25/40回合的 AI 许愿在 ShopBegin 内完成，这里差分出本回合新选的许愿英雄
+        for (int i = 0; i < states.Count; i++)
+        {
+            var st = states[i];
+            var wishes = st.info.wishHeroes;
+            for (int slot = 0; slot < wishes.Length && slot < st.lastWishes.Length; slot++)
+            {
+                if (wishes[slot] != 0 && wishes[slot] != st.lastWishes[slot])
+                {
+                    var wishCfg = HeroConfig.GetConfig(wishes[slot]);
+                    string wishName = wishCfg != null ? wishCfg.Name : wishes[slot].ToString();
+                    int wishQuality = wishCfg != null ? HeroScenario.GetQuality(wishCfg) : 0;
+                    Log($"  [第{round}回合] P{st.info.pid} 许愿槽位{slot} → ♥{wishName}(品质{wishQuality})");
+                }
+                st.lastWishes[slot] = wishes[slot];
+            }
+        }
 
         // 差分出 AI 买经验事件
         for (int i = 0; i < states.Count; i++)
@@ -341,6 +393,14 @@ public class CardPickSim
 
         // 商店结束后的战斗结算：按真机规则近似推进等级（复用游戏真实经验曲线）
         AdvanceLevelOneRound(round);
+
+        // 记录本回合末的上阵价值（价格×卡等级总和，与自动上阵同口径），供 GUI 折线图
+        var values = new int[states.Count];
+        for (int i = 0; i < states.Count; i++)
+            values[i] = CalcPlayerPower(states[i].info);
+        var stat = new RoundStat { Round = round, Values = values };
+        LineupValueHistory.Add(stat);
+        OnRoundStats?.Invoke(stat);
     }
 
     // ---------------- 等级近似推进 ----------------
@@ -416,8 +476,8 @@ public class CardPickSim
         while (guard-- > 0)
         {
             var offers = shop.Mode.GetOffers(0);
-            // 复用游戏 AI 选牌/购买（返回真实购买结果，买得动就继续买）
-            if (offers != null && offers.Count > 0 && PlayerAI.AiCheckBuyCard(human, shop.Era, offers))
+            // 复用游戏 AI 选牌/购买（返回真实购买结果，买得动就继续买）；模拟器商店为玩家私有，品质口径固定走独立商店
+            if (offers != null && offers.Count > 0 && PlayerAI.AiCheckBuyCard(human, offers, true))
                 continue;
 
             // 买不动：当前无可用卡（或钱多）且付得起刷新费才刷新自己的 5 格后重试（与 IndependentShopMode 中 AI 的处理一致）
@@ -471,7 +531,7 @@ public class CardPickSim
                     int refund = CalcSellRefund(price, sold);
                     int prev = cur;
                     cur += refund;
-                    Log($"  [第{round}回合] P{pid} 卖出 {CardName(cardId)}x{sold}（原有{oldCount} → 现{newCount}，+{refund}金）金币 {prev}→{cur}");
+                    Log($"  [第{round}回合] P{pid} 卖出 {CardNameWithMarks(info, cardId)}x{sold}（原有{oldCount} → 现{newCount}，+{refund}金）金币 {prev}→{cur}");
                     st.sellCount += sold;
                     st.sellLoss += price * sold - refund; // 卖出卡总价与退款的差额即卖卡折扣损失
                     totalSells += sold;
@@ -491,7 +551,7 @@ public class CardPickSim
                     int cost = GetCardPrice(cardId) * bought;
                     int prev = cur;
                     cur -= cost;
-                    Log($"  [第{round}回合] P{pid} 买入 {CardName(cardId)}x{bought}（原有{oldCount} → 现{newCount}，-{cost}金）金币 {prev}→{cur}");
+                    Log($"  [第{round}回合] P{pid} 买入 {CardNameWithMarks(info, cardId)}x{bought}（原有{oldCount} → 现{newCount}，-{cost}金）金币 {prev}→{cur}");
                     st.buyCount += bought;
                     totalBuys += bought;
                     buySpent += cost;
@@ -554,15 +614,23 @@ public class CardPickSim
         return sum;
     }
 
-    private static string CardName(int cardId)
+    // 买卖日志用：英雄名+卡ID，许愿牌前缀♥、命中喜好前缀★（与结算阵容标记一致）
+    private static string CardNameWithMarks(PlayerInfo p, int cardId)
     {
         if (ConfigManager.IsHeroCard(cardId))
         {
             var cfg = HeroConfig.GetConfig(cardId);
             if (cfg != null)
-                return $"{cfg.Name}({cardId})";
+                return $"{MarkPrefix(p, cardId)}{cfg.Name}({cardId})";
         }
         return cardId.ToString();
+    }
+
+    // 英雄名前缀：♥=自己许愿的牌，★=命中玩家喜好（LikeForce 势力 / LikeJob 职业 / LikeFriend 好友组）
+    private static string MarkPrefix(PlayerInfo p, int cardId)
+    {
+        return (HeroSelectionTool.IsWishedHero(p, cardId) ? "♥" : "")
+            + (IsLikedByPlayer(p, cardId) ? "★" : "");
     }
 
     // 仅英雄名（结算展示用，不带卡ID）
@@ -578,9 +646,7 @@ public class CardPickSim
     {
         int exp = p.cards.TryGetValue(cardId, out var e) ? e : 0;
         int level = HeroSelectionTool.GetCardLevel(exp, true);
-        // 英雄名前缀：♥=自己许愿的牌，★=命中玩家喜好（LikeForce 势力 / LikeJob 职业 / LikeFriend 好友组）
-        string name = (HeroSelectionTool.IsWishedHero(p, cardId) ? "♥" : "")
-            + (IsLikedByPlayer(p, cardId) ? "★" : "") + HeroName(cardId);
+        string name = MarkPrefix(p, cardId) + HeroName(cardId);
         if (level >= HeroSelectionTool.MaxHeroCardLevel)
             return $"{name}Lv{level}(MAX)";
         if (level <= 0)
@@ -830,8 +896,8 @@ public class CardPickSim
             Log($"P{p.pid}（{p.playerConfig.Name}） {levelText} 上阵格={p.GetSlotCount()} 金币={p.gold} 英雄卡={heroCards}张(软上限{PlayerAI.GetHeroCardSoftCap(p)}) " +
                 $"买入={st.buyCount} 卖出={st.sellCount} 刷新={st.refreshCount} 买经验={st.buyExpCount}");
             Log($"    经济：上阵价值={lineupValue} ｜ 预备价值={benchValue} ｜ 刷新+升级消耗={refreshExpSpend}金 ｜ 卖卡损失={st.sellLoss}金");
-            Log($"    上阵阵容({lineupNames.Count}/{p.GetSlotCount()})：{(lineupNames.Count > 0 ? string.Join("、", lineupNames) : "无")}");
-            Log($"    未上阵阵容({benchNames.Count})：{(benchNames.Count > 0 ? string.Join("、", benchNames) : "无")}");
+            LogLineup($"    上阵阵容({lineupIds.Count}/{p.GetSlotCount()})：", lineupIds, lineupNames);
+            LogLineup($"    未上阵阵容({benchIds.Count})：", benchIds, benchNames);
             // 预设阵容达成率：最终持有（上阵+预备）覆盖了几张预设卡；上阵率的分母取"当前可上阵的预设卡数"
             // = min(预设张数, 上阵格数)——上阵格装不下的预设卡不该计入分母，否则 10 张名单永远达不到 100%
             if (p.fixCards != null && p.fixCards.Count > 0)
@@ -855,81 +921,62 @@ public class CardPickSim
                 Log($"    预设达成：持有{holdCount}/{p.fixCards.Count} ｜ 上阵{lineupCount}/{lineupDenominator}（上阵格{p.GetSlotCount()}） ｜ 缺失：{(missingText.Count > 0 ? string.Join(",", missingText) : "无")}");
             }
 
-            // 上阵阵容羁绊（仅列 Lv2 及以上）：职业 / 国家 / 好友关系
+            // 羁绊统计（仅列 Lv2 及以上）：职业 / 国家 / 好友，按名称显示，命中喜好前置 ★
+            // 口径：职业 Lv=同职业人数，国家/好友 Lv=人数-1
             string bondText = BuildBondSummary(p, lineupIds);
-            if (bondText != null)
-                Log($"    羁绊(Lv≥2)：{bondText}");
-            // 羁绊达成数（机器可读，供策略 A/B 脚本聚合）：职业 Lv=同职业人数，国家/好友 Lv=人数-1
-            Log($"    羁绊统计：{BuildBondStatLine(lineupIds)}");
+            Log($"    羁绊统计(Lv≥2)：{(bondText != null ? bondText : "无")}");
         }
         Log("------------------------------");
     }
 
-    // 羁绊达成数：统计上阵阵容中，职业/国家/好友 各自在各等级上的羁绊条数
-    //   职业：Lv = 同职业上阵人数（Lv2 起有意义）
-    //   国家：Lv = 同阵营上阵人数 - 1（仅参与同阵营护盾的阵营计入）
-    //   好友：Lv = 好友组上阵成员数 - 1
-    // 超过 5 级统一并入 Lv5，避免输出过长
-    private static string BuildBondStatLine(List<int> lineupIds)
+    // 阵容日志：每个英雄按自身品质分段（GUI 按品质色显示），文件/无头模式仍是纯文本
+    private void LogLineup(string title, List<int> cardIds, List<string> names)
     {
-        var jobLevels = new int[6];
-        var sideLevels = new int[6];
-        var friendLevels = new int[6];
-
-        var jobCounts = new Dictionary<string, int>();
-        var sideCounts = new Dictionary<int, int>();
-        foreach (var id in lineupIds)
+        var segments = new List<LogSegment> { new LogSegment { Text = title } };
+        if (cardIds.Count == 0)
         {
-            var cfg = HeroConfig.GetConfig(id);
-            if (cfg == null)
-                continue;
-            jobCounts[cfg.Job] = jobCounts.TryGetValue(cfg.Job, out var jc) ? jc + 1 : 1;
-            int cfgSide = HeroScenario.GetSide(cfg);
-            sideCounts[cfgSide] = sideCounts.TryGetValue(cfgSide, out var sc) ? sc + 1 : 1;
+            segments.Add(new LogSegment { Text = "无" });
         }
-        foreach (var kv in jobCounts)
-            jobLevels[Math.Min(kv.Value, 5)]++;
-        foreach (var kv in sideCounts)
+        for (int i = 0; i < cardIds.Count; i++)
         {
-            var forceCfg = ConfigManager.GetForceConfig(kv.Key);
-            if (forceCfg == null || !forceCfg.JoinFactionShield)
-                continue;
-            sideLevels[Math.Min(kv.Value - 1, 5)]++;
+            if (i > 0)
+                segments.Add(new LogSegment { Text = "、" });
+            segments.Add(new LogSegment { Text = names[i], Quality = HeroScenario.GetQuality(cardIds[i]) });
         }
-        foreach (var friendCfg in HeroFriendConfig.ConfigList)
-        {
-            int present = 0;
-            foreach (var mid in friendCfg.Heros)
-            {
-                if (lineupIds.Contains(mid))
-                    present++;
-            }
-            if (present <= 0)
-                continue;
-            friendLevels[Math.Min(present - 1, 5)]++;
-        }
-
-        var sb = new System.Text.StringBuilder();
-        for (int lv = 1; lv <= 5; lv++)
-            sb.Append($"JobLv{lv}={jobLevels[lv]} ");
-        // 一条"达成数"合计：职业/国家在 Lv2 及以上的羁绊条数（最常用的强度指标）
-        sb.Append($"JobLv2Plus={jobLevels[2] + jobLevels[3] + jobLevels[4] + jobLevels[5]} | ");
-        for (int lv = 1; lv <= 5; lv++)
-            sb.Append($"SideLv{lv}={sideLevels[lv]} ");
-        sb.Append($"SideLv2Plus={sideLevels[2] + sideLevels[3] + sideLevels[4] + sideLevels[5]} | ");
-        for (int lv = 1; lv <= 5; lv++)
-            sb.Append($"FriendLv{lv}={friendLevels[lv]} ");
-        return sb.ToString().Trim();
+        LogSegments(segments);
     }
 
     private void Log(string line)
     {
         OnLog?.Invoke(line);
-        if (logFilePath != null)
+        WriteLogFile(line);
+    }
+
+    // 品质着色日志：GUI 走 OnRichLog 逐段上色；文件/无头模式只写纯文本
+    private void LogSegments(List<LogSegment> segments)
+    {
+        var sb = new StringBuilder();
+        foreach (var seg in segments)
+            sb.Append(seg.Text);
+        string line = sb.ToString();
+
+        if (OnRichLog != null)
         {
-            try { File.AppendAllText(logFilePath, line + Environment.NewLine, Encoding.UTF8); }
-            catch { }
+            OnRichLog(new LogLine { Text = line, Segments = segments });
+            WriteLogFile(line);
         }
+        else
+        {
+            Log(line);
+        }
+    }
+
+    private void WriteLogFile(string line)
+    {
+        if (logFilePath == null)
+            return;
+        try { File.AppendAllText(logFilePath, line + Environment.NewLine, Encoding.UTF8); }
+        catch { }
     }
 
     /// <summary>日志文件路径（在模拟器目录 Logs/ 下，随模拟生成）</summary>

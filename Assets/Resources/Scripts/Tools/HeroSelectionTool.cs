@@ -148,16 +148,18 @@ public static class HeroSelectionTool
         return false;
     }
 
-    // 刷牌（共享模式）：先按共享商店品质概率（存活最高玩家等级+高品质加成）roll出品质，再从该品质的英雄池随机选一张（pid用于许愿加权）
+    // 刷牌（共享模式）：先按共享商店品质概率（存活最高玩家等级+高品质加成）roll出品质，再从该品质的英雄池随机选一张（pid用于许愿加权）；
+    // 同样排除刷牌者已满级(Lv5)的英雄（开局按首个玩家、刷新按付款玩家）；但板面共用，仍可能出现别人刷出而自己已满级的卡，该类卡买入会失败
     public static int GetRandomHeroIdForSharedShop(int pid)
     {
-        return GetRandomHeroIdByQuality(RollQuality(), pid);
+        return GetRandomHeroIdByQuality(RollQuality(), pid, true);
     }
 
-    // 刷牌（独立买卡）：按玩家等级(PlayerLevelConfig)的品质概率roll出品质，再从该品质英雄池随机选一张（pid用于许愿加权）
+    // 刷牌（独立买卡）：按玩家等级(PlayerLevelConfig)的品质概率roll出品质，再从该品质英雄池随机选一张（pid用于许愿加权）；
+    // 独立商店是玩家私有板面，刷牌时直接排除该玩家已满级(Lv5)的英雄（满级再买不涨经验）
     public static int GetRandomHeroIdByLevel(int level, int pid)
     {
-        return GetRandomHeroIdByQuality(RollQualityByLevel(level), pid);
+        return GetRandomHeroIdByQuality(RollQualityByLevel(level), pid, true);
     }
 
     // 商店刷牌权重表：每张卡初始权重 1（首次全随机），每次被刷出后 ×ShopWeightDecay（降低连续重复刷新概率）；
@@ -187,7 +189,8 @@ public static class HeroSelectionTool
 
     // 按已定品质从英雄池随机选一张（该品质池为空则回退整池随机）；刷出后该卡权重 ×0.5
     // pid>=0 时，该玩家的许愿英雄在此品质内权重 ×3
-    public static int GetRandomHeroIdByQuality(int quality, int pid = -1)
+    // excludePlayerMaxLevel=true 时先剔除该玩家已满级(Lv5)的英雄（仅独立商店私有板面使用，共享板面多人共用不剔除）
+    public static int GetRandomHeroIdByQuality(int quality, int pid = -1, bool excludePlayerMaxLevel = false)
     {
         List<int> candidates = new List<int>();
         foreach (var hero in heroPoolCache)
@@ -202,9 +205,38 @@ public static class HeroSelectionTool
         if (candidates.Count == 0)
             return 0;
 
+        if (excludePlayerMaxLevel)
+            candidates = FilterPlayerMaxLevelHeroes(candidates, pid);
+
         int heroId = WeightedPickHero(candidates, pid);
         DecayShopWeight(heroId);
         return heroId;
+    }
+
+    // 剔除该玩家已满级(Lv5)的英雄：满级后再买不涨经验，刷出来也无法购买。
+    // 该品质池里全部满级时回退原候选，保证商店仍能刷满格子（刷出的满级卡由购买入口拦截）
+    private static List<int> FilterPlayerMaxLevelHeroes(List<int> candidates, int pid)
+    {
+        if (pid < 0 || GameManager.Instance == null)
+            return candidates;
+        var player = GameManager.Instance.GetPlayer(pid);
+        if (player == null || player.cards == null)
+            return candidates;
+
+        var result = new List<int>();
+        foreach (int heroId in candidates)
+        {
+            int exp;
+            if (player.cards.TryGetValue(heroId, out exp) && IsHeroCardMaxLevel(exp))
+                continue;
+            result.Add(heroId);
+        }
+        if (result.Count == 0)
+        {
+            GameLog.Debug($"商店刷牌：玩家{pid} 该品质英雄已全部满级，回退原候选");
+            return candidates;
+        }
+        return result;
     }
 
     // 按权重随机取一张（权重全部非正时回退等概率）；许愿英雄额外乘 WishHeroWeightMultiplier
