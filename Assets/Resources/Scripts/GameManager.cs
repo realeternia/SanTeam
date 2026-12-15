@@ -578,6 +578,10 @@ public class GameManager : MonoBehaviour
                     }
                 }
             }
+
+            // 旧存档英雄Id兼容：改号/已删除的英雄换成现行Id，存档列表可正常显示上阵头像
+            for (int i = 0; i < summary.lineHeroes.Count; i++)
+                summary.lineHeroes[i] = HeroIdCompat.Resolve(summary.lineHeroes[i]);
         }
         catch (System.Exception e)
         {
@@ -653,6 +657,7 @@ public class GameManager : MonoBehaviour
                         GameLog.Warn("存档玩家Id无效，已映射: " + players[i].playerId + " → " + mappedId + " (pid=" + players[i].pid + ")");
                         players[i].playerId = mappedId;
                     }
+                    HeroIdCompat.FixPlayerData(players[i]);
                     players[i].SetPlayerData();
                     players[i].EnsureSoldierCells();
                     players[i].UpdateView();
@@ -678,17 +683,27 @@ public class GameManager : MonoBehaviour
                 friendRdData.AddRange(saveData.friendRdData);
             }
 
-            // 加载heroIds
+            // 加载heroIds（旧存档兼容：改号英雄换新Id，已删除英雄按同品质随机补一张，无法识别的丢弃）
             if (saveData.heroIds != null)
             {
-                heroIds = new List<int>();
-                heroIds.AddRange(saveData.heroIds);
+                heroIds = HeroIdCompat.ResolveHeroIds(saveData.heroIds);
             }
 
             // 加载商店卡位锁定状态（AI 锁卡不存档，读档时清空，避免沿用上一局的锁定记录）
             shopLocks = saveData.shopLocks != null
                 ? new List<ShopLockData>(saveData.shopLocks)
                 : new List<ShopLockData>();
+            // 旧存档兼容：锁定的英雄卡Id若已改号/删除，同步换新Id，无法识别的锁直接丢弃
+            for (int i = shopLocks.Count - 1; i >= 0; i--)
+            {
+                int fixedCardId = HeroIdCompat.Resolve(shopLocks[i].cardId);
+                if (fixedCardId <= 0)
+                {
+                    shopLocks.RemoveAt(i);
+                    continue;
+                }
+                shopLocks[i].cardId = fixedCardId;
+            }
             IndependentShopMode.ClearAiLocks();
 
             currentSaveSlot = slot;
