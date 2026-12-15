@@ -40,7 +40,7 @@ namespace CommonConfig
 
         private static Dictionary<string, FieldMetaInfo> fieldMeta = new Dictionary<string, FieldMetaInfo>()
         {
-            {"Id", new FieldMetaInfo("势力Id（对应 HeroConfig.Side：1蜀 2魏 3吴 4董 5晋 6袁 7刘璋 8刘表 9马腾 10野）", "int", 60)},
+            {"Id", new FieldMetaInfo("势力Id（对应 HeroConfig.Side：1蜀 2魏 3吴 4董 5晋 6袁 7刘璋 8刘表 9马腾 10野 11汉 12黄）", "int", 60)},
             {"Name", new FieldMetaInfo("势力名", "string", 0)},
             {"Names", new FieldMetaInfo("势力短名（剧本字段 品质:短名 使用，如 蜀/魏/吴/董/晋/袁/璋/表/马/野）", "string", 0)},
             {"Colorstr", new FieldMetaInfo("势力主色（十六进制，如#284600，用于阵营背景/图标）", "string", 0)},
@@ -54,7 +54,7 @@ namespace CommonConfig
         public static List<CellMeta> CellMetas { get { return cellMeta; } }
 
         /// <summary>
-        ///势力Id（对应 HeroConfig.Side：1蜀 2魏 3吴 4董 5晋 6袁 7刘璋 8刘表 10野）
+        ///势力Id（对应 HeroConfig.Side：1蜀 2魏 3吴 4董 5晋 6袁 7刘璋 8刘表 9马腾 10野 11汉 12黄）
         /// </summary>
         public int Id;
         /// <summary>
@@ -117,6 +117,8 @@ namespace CommonConfig
             config[8] = new ForceConfig(8, "刘表", "表", "#2E5A7A", "", true);
             config[9] = new ForceConfig(9, "马腾", "马", "#8B5A2B", "", true);
             config[10] = new ForceConfig(10, "野", "野", "#323232", "", false);
+            config[11] = new ForceConfig(11, "汉廷", "汉", "#7A1F1F", "", true);
+            config[12] = new ForceConfig(12, "黄巾", "黄", "#B8860B", "", true);
 
             RebuildIndex();
 

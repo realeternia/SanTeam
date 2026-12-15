@@ -1646,7 +1646,7 @@ namespace DesignCoder
 
                 var brief = new HeroBrief();
                 brief.Name = row.ContainsKey("Name") ? row["Name"] : "";
-                foreach (string field in new[] { "Scenario1", "Scenario2", "Scenario3" })
+                foreach (string field in new[] { "Scenario1", "Scenario2", "Scenario3", "Scenario4" })
                 {
                     string value;
                     if (!row.TryGetValue(field, out value)) continue;

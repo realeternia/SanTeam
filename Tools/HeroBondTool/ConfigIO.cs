@@ -85,7 +85,7 @@ namespace HeroBondTool
                 hero.Id = ParseInt(args[0]);
                 hero.Name = Unquote(args[1]);
                 hero.Job = Unquote(args[3]);
-                for (int i = 0; i < 3; i++)
+                for (int i = 0; i < hero.Scenarios.Length; i++)
                     hero.Scenarios[i] = i + 4 < args.Count ? Unquote(args[4 + i]) : "";
                 store.Heroes.Add(hero);
                 store.HeroById[hero.Id] = hero;

@@ -6,16 +6,16 @@ using UnityEngine;
 
 /// <summary>
 /// 剧本英雄数据访问封装。
-/// HeroConfig 不再持有全局 Side/Quality 字段，改为按剧本列 Scenario1/2/3（格式“品质:阵营”，空=该剧本不出场）解析：
-/// 剧本Id 1 群雄割据 / 2 三国鼎立 / 3 三家归晋；0 = 老存档，英雄池取剧本1+2并集（品质/阵营优先剧本2，其次剧本1，最后剧本3兜底）。
+/// HeroConfig 不再持有全局 Side/Quality 字段，改为按剧本列 Scenario1/2/3/4（格式“品质:阵营”，空=该剧本不出场）解析：
+/// 剧本Id 1 黄巾起义(180) / 2 群雄割据(194) / 3 三国鼎立(220) / 4 三家归晋(263)；0 = 老存档，英雄池取剧本1+2+3并集（品质/阵营优先剧本3，其次剧本2，再剧本1，最后剧本4兜底）。
 /// 同时缓存“品质无关”的英雄基础面板与专属技能强度，在切换剧本时按当前剧本品质重算，保证数值与品质一致。
 /// </summary>
 public static class HeroScenario
 {
-    /// <summary>老存档剧本Id：英雄池使用剧本1+2并集</summary>
+    /// <summary>老存档剧本Id：英雄池使用剧本1+2+3并集（旧版本剧本1+2+4 的等价池）</summary>
     public const int LegacyId = 0;
 
-    private const int MaxScenarioId = 3;
+    private const int MaxScenarioId = 4;
 
     private class HeroInfo
     {
@@ -49,7 +49,7 @@ public static class HeroScenario
     /// <summary>当前剧本Id（0 = 老存档）</summary>
     public static int CurrentId { get { return currentId; } }
 
-    /// <summary>当前是否老存档（英雄池为剧本1+2并集）</summary>
+    /// <summary>当前是否老存档（英雄池为剧本1+2+3并集）</summary>
     public static bool IsLegacy { get { return currentId == LegacyId; } }
 
     /// <summary>剧本Id是否有效（0 或 ScenarioConfig 已登记）</summary>
@@ -62,7 +62,7 @@ public static class HeroScenario
     public static string GetScenarioName(int scenarioId)
     {
         if (scenarioId == LegacyId)
-            return "老存档(剧本1+2)";
+            return "老存档(剧本1+2+3)";
         return ScenarioConfig.HasConfig(scenarioId) ? ScenarioConfig.GetConfig(scenarioId).Name : "未知剧本";
     }
 
@@ -127,14 +127,14 @@ public static class HeroScenario
         return IsAvailable(heroId, currentId);
     }
 
-    /// <summary>英雄是否在指定剧本出场（0 = 剧本1+2并集）</summary>
+    /// <summary>英雄是否在指定剧本出场（0 = 剧本1+2+3并集）</summary>
     public static bool IsAvailable(int heroId, int scenarioId)
     {
         var info = GetInfo(heroId);
         if (info == null)
             return false;
         if (scenarioId == LegacyId)
-            return HasField(info, 1) || HasField(info, 2);
+            return HasField(info, 1) || HasField(info, 2) || HasField(info, 3);
         if (scenarioId < 1 || scenarioId > MaxScenarioId)
             return false;
         return HasField(info, scenarioId);
@@ -146,7 +146,7 @@ public static class HeroScenario
         return GetHeroIds(currentId);
     }
 
-    /// <summary>指定剧本可用英雄Id列表（0 = 剧本1+2并集）</summary>
+    /// <summary>指定剧本可用英雄Id列表（0 = 剧本1+2+3并集）</summary>
     public static List<int> GetHeroIds(int scenarioId)
     {
         var ids = new List<int>();
@@ -304,6 +304,7 @@ public static class HeroScenario
         ParseScenarioField(heroCfg, 1, heroCfg.Scenario1, info);
         ParseScenarioField(heroCfg, 2, heroCfg.Scenario2, info);
         ParseScenarioField(heroCfg, 3, heroCfg.Scenario3, info);
+        ParseScenarioField(heroCfg, 4, heroCfg.Scenario4, info);
         heroInfos[heroId] = info;
         return info;
     }
@@ -313,23 +314,25 @@ public static class HeroScenario
         return info.quality[scenarioId] > 0 && info.side[scenarioId] > 0;
     }
 
-    // 当前剧本有该英雄则取当前剧本；未出场时退回老存档口径（优先剧本2，其次剧本1，最后剧本3兜底）。
+    // 当前剧本有该英雄则取当前剧本；未出场时退回老存档口径（优先剧本3，其次剧本2，再剧本1，最后剧本4兜底）。
     // 未出场英雄不会进入英雄池，退回口径仅用于图鉴/调试窗口等非池内展示，避免出现品质0/阵营0。
     private static int ResolveQuality(HeroInfo info, int scenarioId)
     {
         if (scenarioId >= 1 && scenarioId <= MaxScenarioId && info.quality[scenarioId] > 0)
             return info.quality[scenarioId];
+        if (info.quality[3] > 0) return info.quality[3];
         if (info.quality[2] > 0) return info.quality[2];
         if (info.quality[1] > 0) return info.quality[1];
-        return info.quality[3];
+        return info.quality[4];
     }
 
     private static int ResolveSide(HeroInfo info, int scenarioId)
     {
         if (scenarioId >= 1 && scenarioId <= MaxScenarioId && info.side[scenarioId] > 0)
             return info.side[scenarioId];
+        if (info.side[3] > 0) return info.side[3];
         if (info.side[2] > 0) return info.side[2];
         if (info.side[1] > 0) return info.side[1];
-        return info.side[3];
+        return info.side[4];
     }
 }

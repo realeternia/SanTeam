@@ -666,6 +666,34 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         var gold = GetSellGold(price, count, HasItemByEffect("sellhigh"));
         AddGold(gold);
         RemoveCard(cardId, count);
+
+        // 英雄卡整组卖完后，把它身上的装备脱回背包：
+        // AI 卖卡没有背包界面帮你先卸装备，不处理会挂在不存在的英雄上（看起来装备变少、也无法再装备给其他英雄）
+        if (!cards.ContainsKey(cardId))
+            UnwearAllEquips(cardId);
+    }
+
+    /// <summary>
+    /// 回收"装备所属英雄已不在收藏中"的装备回背包（HeroId 归零）。
+    /// 用于卖英雄/旧存档等场景兜底，避免装备挂在已不存在的英雄上而永久失效。返回回收件数。
+    /// </summary>
+    public int ReclaimOrphanEquips()
+    {
+        if (items == null || items.Count == 0)
+            return 0;
+
+        int reclaimed = 0;
+        foreach (var slot in items)
+        {
+            if (slot.HeroId != 0 && !cards.ContainsKey(slot.HeroId))
+            {
+                slot.HeroId = 0;
+                reclaimed++;
+            }
+        }
+        if (reclaimed > 0)
+            GameLog.Info($"玩家{pid} 回收{reclaimed}件装备回背包（原装备英雄已不存在）");
+        return reclaimed;
     }
 
     // 卖卡返还金币（SellCard 与 AI 卖卡凑钱判定共用同一公式，避免两处口径分叉）
@@ -1114,6 +1142,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         if (!isAI)
             return;
+
+        // 兜底：先把挂在已不存在英雄上的装备收回背包，避免历史卖卡留下的装备永久失效
+        ReclaimOrphanEquips();
 
         var freeItemIds = items
             .Where(slot => slot.HeroId == 0)

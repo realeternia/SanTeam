@@ -385,7 +385,7 @@ public class GameHuarongPanel : MonoBehaviour
         {
             if (cfg == null)
                 continue;
-            if (IsShuLowQuality(cfg.Scenario1) || IsShuLowQuality(cfg.Scenario2) || IsShuLowQuality(cfg.Scenario3))
+            if (IsShuLowQuality(cfg.Scenario1) || IsShuLowQuality(cfg.Scenario2) || IsShuLowQuality(cfg.Scenario3) || IsShuLowQuality(cfg.Scenario4))
                 shuLowHeroes.Add(cfg.Id);
         }
         shuLowHeroes.Sort();

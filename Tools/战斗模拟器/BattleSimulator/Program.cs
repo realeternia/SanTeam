@@ -124,7 +124,7 @@ static class Program
 
         // 找一个不同剧本品质不同的英雄，验证同一技能行在不同剧本下按当前剧本品质重算
         HeroConfig varied = null;
-        int v1 = 0, v2 = 0, v3 = 0;
+        int v1 = 0, v2 = 0, v3 = 0, v4 = 0;
         foreach (var h in HeroConfig.ConfigList)
         {
             if (string.IsNullOrEmpty(h.Skill1))
@@ -132,9 +132,10 @@ static class Program
             int q1 = HeroScenario.GetQuality(h.Id, 1);
             int q2 = HeroScenario.GetQuality(h.Id, 2);
             int q3 = HeroScenario.GetQuality(h.Id, 3);
-            if (q1 != q2 || q2 != q3)
+            int q4 = HeroScenario.GetQuality(h.Id, 4);
+            if (q1 != q2 || q2 != q3 || q3 != q4)
             {
-                varied = h; v1 = q1; v2 = q2; v3 = q3;
+                varied = h; v1 = q1; v2 = q2; v3 = q3; v4 = q4;
                 break;
             }
         }
@@ -142,8 +143,8 @@ static class Program
         {
             var variedRow = ConfigManager.GetSkillConfig(varied.Skill1, 1);
             Utf8Console.WriteLine("");
-            Utf8Console.WriteLine("=== 剧本品质不同的英雄：" + varied.Name + "（品质 剧本1=" + v1 + " 剧本2=" + v2 + " 剧本3=" + v3 + "）===");
-            foreach (int s in new[] { 1, 2, 3 })
+            Utf8Console.WriteLine("=== 剧本品质不同的英雄：" + varied.Name + "（品质 剧本1=" + v1 + " 剧本2=" + v2 + " 剧本3=" + v3 + " 剧本4=" + v4 + "）===");
+            foreach (int s in new[] { 1, 2, 3, 4 })
             {
                 HeroScenario.SetCurrent(s);
                 var cfg = HeroScenario.BuildHeroSkillConfig(varied.Id, variedRow);

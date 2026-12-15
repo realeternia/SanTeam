@@ -5,10 +5,10 @@
 public static class GameConst
 {
     // ---- 剧本(Scenario) ----
-    /// <summary>新游戏的默认剧本Id（1 群雄割据；老存档为0，英雄池取剧本1+2并集）</summary>
+    /// <summary>新游戏的默认剧本Id（1 黄巾起义(180)；老存档为0，英雄池取剧本1+2+3并集）</summary>
     public const int DefaultScenarioId = 1;
     /// <summary>剧本配置缺失时的兜底开始年份</summary>
-    public const int DefaultScenarioStartYear = 184;
+    public const int DefaultScenarioStartYear = 180;
 
     // ---- 对局人数 ----
     /// <summary>一局玩家数量（1 名人类 + 15 名 AI）</summary>

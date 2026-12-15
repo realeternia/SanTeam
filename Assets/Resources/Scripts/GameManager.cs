@@ -34,8 +34,10 @@ public class GameManager : MonoBehaviour
         public List<int> heroIds = new List<int>();
         public List<ShopLockData> shopLocks = new List<ShopLockData>();
         public int year;
-        /// <summary>剧本Id（1/2/3；0 = 老存档，英雄池取剧本1+2并集）</summary>
+        /// <summary>剧本Id（1黄巾180/2群雄194/3三国220/4晋263；0 = 老存档，英雄池取剧本1+2+3并集）</summary>
         public int scenarioId;
+        /// <summary>存档版本（0/缺省 = 剧本重新编号前的旧存档，读档时需把 scenarioId 1/2/3/4 映射为 2/3/4/1）</summary>
+        public int saveVersion;
         /// <summary>存档归属玩家；0=旧存档（按旺仔处理，需做玩家Id兼容映射）</summary>
         public int ownerPlayerId;
     }
@@ -76,6 +78,25 @@ public class GameManager : MonoBehaviour
     /// <summary>最大存档槽位数</summary>
     public const int SaveSlotCount = 5;
 
+    /// <summary>当前存档结构版本（1 = 剧本按年份重新编号：1黄巾180 / 2群雄194 / 3三国220 / 4晋263）</summary>
+    public const int CurrentSaveVersion = 1;
+
+    /// <summary>
+    /// 旧存档剧本Id映射（saveVersion &lt; 1 时使用）：
+    /// 旧1 群雄割据(194) → 新2；旧2 三国鼎立(220) → 新3；旧3 三家归晋(263) → 新4；旧4 黄巾起义(180) → 新1；0 老存档保持0。
+    /// </summary>
+    public static int MapLegacyScenarioId(int legacyScenarioId)
+    {
+        switch (legacyScenarioId)
+        {
+            case 1: return 2;
+            case 2: return 3;
+            case 3: return 4;
+            case 4: return 1;
+            default: return 0;
+        }
+    }
+
     public static GameManager Instance;
     public PlayerInfo[] players; //不能new，都是配置好的
     public List<FriendRandomData> friendRdData;
@@ -85,7 +106,7 @@ public class GameManager : MonoBehaviour
     public int year;
     /// <summary>当前存档槽位（-1 表示尚未选择/新建）</summary>
     public int currentSaveSlot = -1;
-    /// <summary>当前剧本Id（1/2/3；0 = 老存档，英雄池取剧本1+2并集）</summary>
+    /// <summary>当前剧本Id（1黄巾180/2群雄194/3三国220/4晋263；0 = 老存档，英雄池取剧本1+2+3并集）</summary>
     public int scenarioId = GameConst.DefaultScenarioId;
     /// <summary>新开局进入首个商店时补一次存档标记（ShopBegin 消费后清零）</summary>
     public bool pendingNewGameSave;
@@ -502,7 +523,9 @@ public class GameManager : MonoBehaviour
             string json = File.ReadAllText(savePath);
             SaveData saveData = JsonUtility.FromJson<SaveData>(json);
             summary.year = saveData.year;
-            summary.scenarioId = saveData.scenarioId;
+            summary.scenarioId = saveData.saveVersion >= CurrentSaveVersion
+                ? saveData.scenarioId
+                : MapLegacyScenarioId(saveData.scenarioId);
 
             // 存档归属玩家：旧存档（ownerPlayerId=0）回退为旺仔
             summary.ownerPlayerId = saveData.ownerPlayerId > 0 ? saveData.ownerPlayerId : PlayerBook.GetWang();
@@ -576,8 +599,12 @@ public class GameManager : MonoBehaviour
             string json = File.ReadAllText(savePath);
             SaveData saveData = JsonUtility.FromJson<SaveData>(json);
             year = saveData.year;
-            // 剧本Id：老存档没有该字段，JsonUtility 读出 0，按“剧本1+2并集”兼容
-            scenarioId = saveData.scenarioId;
+            // 剧本Id：saveVersion<1 是剧本重新编号前的旧存档，按映射把旧 1/2/3/4 转成新 2/3/4/1；更老的存档读出 0，按“剧本1+2+3并集”兼容
+            scenarioId = saveData.saveVersion >= CurrentSaveVersion
+                ? saveData.scenarioId
+                : MapLegacyScenarioId(saveData.scenarioId);
+            if (saveData.saveVersion < CurrentSaveVersion)
+                GameLog.Debug("旧存档剧本Id兼容映射: " + saveData.scenarioId + " → " + scenarioId);
             HeroScenario.SetCurrent(scenarioId);
 
             // 存档归属玩家：旧存档（ownerPlayerId=0）回退为旺仔，并做玩家Id兼容映射
@@ -860,6 +887,7 @@ public class GameManager : MonoBehaviour
 
             saveData.year = year;
             saveData.scenarioId = scenarioId;
+            saveData.saveVersion = CurrentSaveVersion;
             saveData.ownerPlayerId = currentPlayerId;
 
             // 序列化每个PlayerInfo对象
@@ -918,7 +946,7 @@ public class GameManager : MonoBehaviour
 
     public void InitHeros(bool loadSave)
     {
-        // 英雄池按当前剧本生成：剧本1/2/3 只取该剧本出场英雄；老存档(0) 取剧本1+2并集
+        // 英雄池按当前剧本生成：剧本1~4 只取该剧本出场英雄；老存档(0) 取剧本1+2+3并集
         BuildHeros();
 
         HeroSelectionTool.UpdateHeroPoolCache(heroIds);

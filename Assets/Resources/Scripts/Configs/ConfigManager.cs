@@ -80,7 +80,7 @@ public static class ConfigManager
                 skillDict[skillCfg.Sname] = skillCfg;
         }
 
-        // 英雄品质/阵营不再写回 HeroConfig，统一由 HeroScenario 按当前剧本的 Scenario1/2/3 字段解析。
+        // 英雄品质/阵营不再写回 HeroConfig，统一由 HeroScenario 按当前剧本的 Scenario1/2/3/4 字段解析。
         // 数值写回（百分比语义）：HeroConfig 数值列 = 相对 JobConfig 职业基准的百分比修正（0=无修正用基准，非0=±%）
         foreach (var heroCfg in HeroConfig.ConfigList)
         {

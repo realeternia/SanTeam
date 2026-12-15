@@ -9,12 +9,12 @@ namespace HeroBondTool
         public int Id;
         public string Name;
         public string Job;
-        public string[] Scenarios = new string[3];
+        public string[] Scenarios = new string[4];
 
         /// <summary>取指定剧本的原始字段（"品质:阵营"，空=不出场）。</summary>
         public string GetRaw(int scenarioId)
         {
-            if (scenarioId < 1 || scenarioId > 3)
+            if (scenarioId < 1 || scenarioId > Scenarios.Length)
                 return "";
             return Scenarios[scenarioId - 1] ?? "";
         }
@@ -50,7 +50,7 @@ namespace HeroBondTool
         /// <summary>不在场时用于灰显参考的品质：取第一个有出场剧本的品质。</summary>
         public int GetReferenceQuality()
         {
-            for (int i = 1; i <= 3; i++)
+            for (int i = 1; i <= Scenarios.Length; i++)
                 if (IsPresent(i))
                     return GetQuality(i);
             return 0;
@@ -59,7 +59,7 @@ namespace HeroBondTool
         /// <summary>不在场时用于灰显参考的阵营：取第一个有出场剧本的阵营。</summary>
         public string GetReferenceSide()
         {
-            for (int i = 1; i <= 3; i++)
+            for (int i = 1; i <= Scenarios.Length; i++)
                 if (IsPresent(i))
                     return GetSide(i);
             return "";
