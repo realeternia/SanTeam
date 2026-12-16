@@ -113,12 +113,12 @@ namespace CommonConfig
             config[4] = new ForceConfig(4, "董侯", "董", "#1E646E", "side4", true);
             config[5] = new ForceConfig(5, "晋国", "晋", "#5A326E", "side5", true);
             config[6] = new ForceConfig(6, "袁氏", "袁", "#785A1E", "side6", true);
-            config[7] = new ForceConfig(7, "刘璋", "璋", "#4C6A2E", "", true);
-            config[8] = new ForceConfig(8, "刘表", "表", "#2E5A7A", "", true);
-            config[9] = new ForceConfig(9, "马腾", "马", "#8B5A2B", "", true);
-            config[10] = new ForceConfig(10, "野", "野", "#323232", "", false);
-            config[11] = new ForceConfig(11, "汉廷", "汉", "#7A1F1F", "", true);
-            config[12] = new ForceConfig(12, "黄巾", "黄", "#B8860B", "", true);
+            config[7] = new ForceConfig(7, "刘璋", "璋", "#4C6A2E", "side7", true);
+            config[8] = new ForceConfig(8, "刘表", "表", "#2E5A7A", "side8", true);
+            config[9] = new ForceConfig(9, "马腾", "马", "#8B5A2B", "side9", true);
+            config[10] = new ForceConfig(10, "野", "野", "#323232", "side10", false);
+            config[11] = new ForceConfig(11, "汉廷", "汉", "#7A1F1F", "side11", true);
+            config[12] = new ForceConfig(12, "黄巾", "黄", "#B8860B", "side12", true);
 
             RebuildIndex();
 

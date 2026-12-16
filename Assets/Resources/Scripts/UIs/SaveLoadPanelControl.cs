@@ -38,6 +38,7 @@ public class SaveLoadPanelControl : MonoBehaviour
     private GameObject scenarioPanel;
     private readonly List<int> scenarioIds = new List<int>();
     private readonly List<RawImage> scenarioImages = new List<RawImage>();
+    private readonly List<RectTransform> scenarioRects = new List<RectTransform>();
     private int selectedScenarioId = -1;
     private TMP_Text scenarioDesText;
     private RectTransform scenarioAvatarRoot;
@@ -53,7 +54,11 @@ public class SaveLoadPanelControl : MonoBehaviour
 
     private const float ScenarioImageWidth = 432f;  // 剧本图宽（720:320 = 72:32 等比）
     private const float ScenarioImageHeight = 192f; // 剧本图高（432:192 = 72:32）
-    private const float ScenarioImageGap = 48f;     // 剧本按钮横向间距
+    private const float ScenarioCardNormalScale = 0.82f;  // 未选中剧本卡片缩放（卡片堆叠显示）
+    private const float ScenarioCardSelectedScale = 1.08f; // 选中剧本卡片放大倍数
+    private const float ScenarioCardStep = 305f;          // 剧本卡片中心横向间距（小于未选中卡片宽度，形成堆叠）
+    private const float ScenarioCardSelectedY = 12f;      // 选中剧本卡片上移量
+    private const float ScenarioCardTweenDuration = 0.22f; // 剧本卡片选中/取消选中动画时长
     private const float ScenarioAvatarSize = 96f;   // 武将头像尺寸
     private const float ScenarioAvatarGap = 10f;    // 武将头像横向间距
     private const int ScenarioAvatarCount = 10;     // 预览的高品质武将数量
@@ -434,18 +439,27 @@ public class SaveLoadPanelControl : MonoBehaviour
         }
 
         for (int i = scenarioRow.childCount - 1; i >= 0; i--)
-            Destroy(scenarioRow.GetChild(i).gameObject);
+        {
+            var oldChild = scenarioRow.GetChild(i);
+            oldChild.DOKill();
+            var oldImg = oldChild.GetComponent<RawImage>();
+            if (oldImg != null)
+                oldImg.DOKill();
+            oldChild.gameObject.SetActive(false);
+            Destroy(oldChild.gameObject);
+        }
         scenarioIds.Clear();
         scenarioImages.Clear();
+        scenarioRects.Clear();
 
-        var scenarios = ScenarioConfig.ConfigList.OrderBy(c => c.Id).ToList();
+        // 剧本按开始年份排序，从左到右对应时代顺序
+        var scenarios = ScenarioConfig.ConfigList.OrderBy(c => c.StartYear).ThenBy(c => c.Id).ToList();
         if (scenarios.Count == 0)
         {
             GameLog.Error("SaveLoadPanelControl 剧本配置为空，跳过剧本格子创建");
             return;
         }
 
-        float totalWidth = scenarios.Count * ScenarioImageWidth + (scenarios.Count - 1) * ScenarioImageGap;
         for (int i = 0; i < scenarios.Count; i++)
         {
             var cfg = scenarios[i];
@@ -459,9 +473,8 @@ public class SaveLoadPanelControl : MonoBehaviour
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             rt.pivot = new Vector2(0.5f, 0.5f);
             rt.sizeDelta = new Vector2(ScenarioImageWidth, ScenarioImageHeight);
-            rt.anchoredPosition = new Vector2(
-                -totalWidth / 2 + ScenarioImageWidth / 2 + i * (ScenarioImageWidth + ScenarioImageGap),
-                0);
+            rt.anchoredPosition = new Vector2((i - (scenarios.Count - 1) / 2f) * ScenarioCardStep, 0f);
+            rt.localScale = Vector3.one * ScenarioCardNormalScale;
 
             var rawImg = go.GetComponent<RawImage>();
             rawImg.texture = Resources.Load<Texture2D>("Textures/Scenario/" + cfg.Pic);
@@ -481,6 +494,7 @@ public class SaveLoadPanelControl : MonoBehaviour
 
             scenarioIds.Add(scenarioId);
             scenarioImages.Add(rawImg);
+            scenarioRects.Add(rt);
         }
     }
 
@@ -558,7 +572,7 @@ public class SaveLoadPanelControl : MonoBehaviour
         SelectPlayer(playerId);
     }
 
-    // 选中剧本：选中高亮、未选中暗调
+    // 选中剧本：选中卡片放大并置顶突出，未选中卡片缩小堆叠在后，带 Tween 过渡
     private void SelectScenario(int scenarioId)
     {
         if (!scenarioIds.Contains(scenarioId))
@@ -568,12 +582,40 @@ public class SaveLoadPanelControl : MonoBehaviour
         }
 
         selectedScenarioId = scenarioId;
+        int count = scenarioIds.Count;
         for (int i = 0; i < scenarioImages.Count; i++)
         {
-            if (scenarioImages[i] == null)
+            var img = scenarioImages[i];
+            var rt = i < scenarioRects.Count ? scenarioRects[i] : null;
+            if (img == null || rt == null)
                 continue;
+
             bool selected = scenarioIds[i] == scenarioId;
-            scenarioImages[i].color = selected ? SysColor.Theme.ScenarioSelected : SysColor.Theme.ScenarioNormal;
+            Vector2 targetPos = new Vector2((i - (count - 1) / 2f) * ScenarioCardStep, selected ? ScenarioCardSelectedY : 0f);
+            float targetScale = selected ? ScenarioCardSelectedScale : ScenarioCardNormalScale;
+            Color targetColor = selected ? SysColor.Theme.ScenarioSelected : SysColor.Theme.ScenarioNormal;
+
+            rt.DOKill();
+            img.DOKill();
+            rt.DOAnchorPos(targetPos, ScenarioCardTweenDuration).SetEase(Ease.OutQuad).SetUpdate(true);
+            rt.DOScale(targetScale, ScenarioCardTweenDuration).SetEase(Ease.OutQuad).SetUpdate(true);
+            img.DOColor(targetColor, ScenarioCardTweenDuration).SetUpdate(true);
+        }
+
+        // 先按从左到右恢复堆叠顺序，再把选中卡片移到最后（显示在最前）
+        for (int i = 0; i < scenarioRects.Count; i++)
+        {
+            if (scenarioRects[i] == null || scenarioIds[i] == scenarioId)
+                continue;
+            scenarioRects[i].SetAsLastSibling();
+        }
+        for (int i = 0; i < scenarioRects.Count; i++)
+        {
+            if (scenarioIds[i] == scenarioId && scenarioRects[i] != null)
+            {
+                scenarioRects[i].SetAsLastSibling();
+                break;
+            }
         }
 
         // 切换剧本时刷新历史描述与该剧本的高品质武将头像
