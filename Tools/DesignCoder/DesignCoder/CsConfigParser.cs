@@ -929,4 +929,308 @@ namespace DesignCoder
             return display;
         }
     }
+
+    /// <summary>
+    /// 配置保存时的三方合并：base 为工具加载时的文件内容，ours 为工具内修改后的内容，theirs 为磁盘上被外部修改后的内容。
+    /// 以 theirs 为基准，把 ours 相对 base 的差异（字段/行/单元格）逐项改上去；同一单元格双方都改过时使用 theirs。
+    /// </summary>
+    public static class ConfigMerger
+    {
+        public static ConfigData Merge(ConfigData baseCfg, ConfigData oursCfg, ConfigData theirsCfg)
+        {
+            var merged = new ConfigData();
+            merged.ClassName = MergeValue(baseCfg.ClassName, oursCfg.ClassName, theirsCfg.ClassName);
+            merged.Namespace = MergeValue(baseCfg.Namespace, oursCfg.Namespace, theirsCfg.Namespace);
+            merged.UsingSection = MergeValue(baseCfg.UsingSection, oursCfg.UsingSection, theirsCfg.UsingSection);
+            merged.PreFieldCode = MergeValue(baseCfg.PreFieldCode, oursCfg.PreFieldCode, theirsCfg.PreFieldCode);
+            merged.PreLoadCode = MergeValue(baseCfg.PreLoadCode, oursCfg.PreLoadCode, theirsCfg.PreLoadCode);
+            merged.PostLoadCode = MergeValue(baseCfg.PostLoadCode, oursCfg.PostLoadCode, theirsCfg.PostLoadCode);
+            merged.HasFieldMeta = theirsCfg.HasFieldMeta;
+
+            merged.Fields = MergeFields(baseCfg, oursCfg, theirsCfg);
+
+            bool useId = merged.Fields.Any(f => f.Name == "Id");
+            merged.Rows = MergeRows(baseCfg, oursCfg, theirsCfg, merged.Fields, useId);
+
+            // 单元格配色（CellMeta）：只有一方改过时用改过的一方，双方都改过则用 theirs
+            bool oursMetasChanged = !CellMetasEqual(baseCfg.CellMetas, oursCfg.CellMetas);
+            bool theirsMetasChanged = !CellMetasEqual(baseCfg.CellMetas, theirsCfg.CellMetas);
+            var metaSource = (oursMetasChanged && !theirsMetasChanged) ? oursCfg.CellMetas : theirsCfg.CellMetas;
+            merged.CellMetas = metaSource.Select(cm => new CellMeta(cm.Row, cm.Col, cm.ForeColor, cm.BackColor)).ToList();
+
+            return merged;
+        }
+
+        // 单个值合并：ours 没改则用 theirs；theirs 没改则用 ours；双方都改（冲突）用 theirs
+        private static string MergeValue(string baseVal, string oursVal, string theirsVal)
+        {
+            baseVal = baseVal ?? "";
+            oursVal = oursVal ?? "";
+            theirsVal = theirsVal ?? "";
+            if (oursVal == baseVal) return theirsVal;
+            if (theirsVal == baseVal) return oursVal;
+            if (oursVal == theirsVal) return theirsVal;
+            return theirsVal;
+        }
+
+        private static int? MergeWidth(int? baseW, int? oursW, int? theirsW)
+        {
+            int b = baseW ?? 0, o = oursW ?? 0, t = theirsW ?? 0;
+            if (o == b) return theirsW;
+            if (t == b) return oursW;
+            return theirsW;
+        }
+
+        private static bool MergeBool(bool baseVal, bool oursVal, bool theirsVal)
+        {
+            if (oursVal == baseVal) return theirsVal;
+            if (theirsVal == baseVal) return oursVal;
+            return theirsVal;
+        }
+
+        private static FieldDef CloneField(FieldDef f)
+        {
+            return new FieldDef
+            {
+                Name = f.Name,
+                Type = f.Type,
+                Comment = f.Comment,
+                ChineseName = f.ChineseName,
+                Width = f.Width,
+                FieldRule = f.FieldRule,
+                IsIndex = f.IsIndex,
+            };
+        }
+
+        private static Dictionary<string, FieldDef> IndexFields(List<FieldDef> fields)
+        {
+            var map = new Dictionary<string, FieldDef>();
+            foreach (var f in fields)
+            {
+                if (!map.ContainsKey(f.Name)) map[f.Name] = f;
+            }
+            return map;
+        }
+
+        private static bool FieldMetaEquals(FieldDef a, FieldDef b)
+        {
+            return (a.ChineseName ?? "") == (b.ChineseName ?? "")
+                && (a.Type ?? "") == (b.Type ?? "")
+                && (a.Width ?? 0) == (b.Width ?? 0)
+                && (a.FieldRule ?? "") == (b.FieldRule ?? "")
+                && a.IsIndex == b.IsIndex
+                && (a.Comment ?? "") == (b.Comment ?? "");
+        }
+
+        private static List<FieldDef> MergeFields(ConfigData baseCfg, ConfigData oursCfg, ConfigData theirsCfg)
+        {
+            var baseMap = IndexFields(baseCfg.Fields);
+            var oursMap = IndexFields(oursCfg.Fields);
+
+            var merged = theirsCfg.Fields.Select(CloneField).ToList();
+            var mergedMap = IndexFields(merged);
+
+            // 三份都有的字段：逐属性合并，冲突用 theirs
+            for (int i = 0; i < merged.Count; i++)
+            {
+                FieldDef tf = merged[i];
+                FieldDef bf, of;
+                if (!baseMap.TryGetValue(tf.Name, out bf)) continue;
+                if (!oursMap.TryGetValue(tf.Name, out of)) continue;
+
+                var nf = CloneField(tf);
+                nf.ChineseName = MergeValue(bf.ChineseName, of.ChineseName, tf.ChineseName);
+                nf.Type = MergeValue(bf.Type, of.Type, tf.Type);
+                nf.Width = MergeWidth(bf.Width, of.Width, tf.Width);
+                nf.FieldRule = MergeValue(bf.FieldRule, of.FieldRule, tf.FieldRule);
+                nf.IsIndex = MergeBool(bf.IsIndex, of.IsIndex, tf.IsIndex);
+                nf.Comment = MergeValue(bf.Comment, of.Comment, tf.Comment);
+                merged[i] = nf;
+                mergedMap[nf.Name] = nf;
+            }
+
+            // 我方删掉的列：theirs 未改动该列才真正删除，否则保留 theirs
+            for (int i = merged.Count - 1; i >= 0; i--)
+            {
+                FieldDef tf = merged[i];
+                FieldDef bf;
+                if (!baseMap.TryGetValue(tf.Name, out bf)) continue;
+                if (oursMap.ContainsKey(tf.Name)) continue;
+                if (FieldMetaEquals(bf, tf))
+                {
+                    merged.RemoveAt(i);
+                    mergedMap.Remove(tf.Name);
+                }
+            }
+
+            // 我方新增的列：theirs 没有就补上（按我方字段顺序定位）
+            for (int oi = 0; oi < oursCfg.Fields.Count; oi++)
+            {
+                FieldDef of = oursCfg.Fields[oi];
+                if (baseMap.ContainsKey(of.Name)) continue;
+                if (mergedMap.ContainsKey(of.Name)) continue;
+
+                int insertAt = 0;
+                bool foundPrev = false;
+                for (int pi = oi - 1; pi >= 0; pi--)
+                {
+                    string prevName = oursCfg.Fields[pi].Name;
+                    int prevIdx = merged.FindIndex(f => f.Name == prevName);
+                    if (prevIdx >= 0)
+                    {
+                        insertAt = prevIdx + 1;
+                        foundPrev = true;
+                        break;
+                    }
+                }
+                if (!foundPrev && oi == oursCfg.Fields.Count - 1)
+                    insertAt = merged.Count;
+
+                var nf = CloneField(of);
+                merged.Insert(insertAt, nf);
+                mergedMap[nf.Name] = nf;
+            }
+
+            return merged;
+        }
+
+        private static string GetRowKey(Dictionary<string, string> row, int index, bool useId)
+        {
+            if (useId)
+            {
+                string id;
+                if (row.TryGetValue("Id", out id) && !string.IsNullOrWhiteSpace(id))
+                    return "Id:" + id.Trim();
+            }
+            return "Idx:" + index;
+        }
+
+        private static List<string> BuildRowKeys(List<Dictionary<string, string>> rows, bool useId)
+        {
+            var keys = new List<string>();
+            var seen = new Dictionary<string, int>();
+            for (int i = 0; i < rows.Count; i++)
+            {
+                string key = GetRowKey(rows[i], i, useId);
+                int count;
+                if (seen.TryGetValue(key, out count))
+                {
+                    count++;
+                    seen[key] = count;
+                    key = key + "#" + count;
+                }
+                else
+                {
+                    seen[key] = 1;
+                }
+                keys.Add(key);
+            }
+            return keys;
+        }
+
+        private static Dictionary<string, Dictionary<string, string>> BuildRowMap(List<Dictionary<string, string>> rows, List<string> keys)
+        {
+            var map = new Dictionary<string, Dictionary<string, string>>();
+            for (int i = 0; i < rows.Count && i < keys.Count; i++)
+                map[keys[i]] = rows[i];
+            return map;
+        }
+
+        private static string GetRowValue(Dictionary<string, string> row, string fieldName)
+        {
+            string val;
+            if (row != null && row.TryGetValue(fieldName, out val) && val != null)
+                return val;
+            return "";
+        }
+
+        private static bool RowsEqual(Dictionary<string, string> a, Dictionary<string, string> b)
+        {
+            foreach (var kv in a)
+            {
+                if (GetRowValue(b, kv.Key) != (kv.Value ?? "")) return false;
+            }
+            foreach (var kv in b)
+            {
+                if (!a.ContainsKey(kv.Key) && !string.IsNullOrEmpty(kv.Value)) return false;
+            }
+            return true;
+        }
+
+        private static Dictionary<string, string> ProjectRow(Dictionary<string, string> row, List<FieldDef> fields)
+        {
+            var result = new Dictionary<string, string>();
+            foreach (var f in fields)
+                result[f.Name] = GetRowValue(row, f.Name);
+            return result;
+        }
+
+        private static List<Dictionary<string, string>> MergeRows(ConfigData baseCfg, ConfigData oursCfg, ConfigData theirsCfg, List<FieldDef> mergedFields, bool useId)
+        {
+            var baseKeys = BuildRowKeys(baseCfg.Rows, useId);
+            var oursKeys = BuildRowKeys(oursCfg.Rows, useId);
+            var theirsKeys = BuildRowKeys(theirsCfg.Rows, useId);
+
+            var baseMap = BuildRowMap(baseCfg.Rows, baseKeys);
+            var oursMap = BuildRowMap(oursCfg.Rows, oursKeys);
+            var theirsMap = BuildRowMap(theirsCfg.Rows, theirsKeys);
+
+            var mergedRows = new List<Dictionary<string, string>>();
+
+            for (int i = 0; i < theirsCfg.Rows.Count; i++)
+            {
+                string key = theirsKeys[i];
+                var tr = theirsCfg.Rows[i];
+                Dictionary<string, string> br, or;
+                bool hasBase = baseMap.TryGetValue(key, out br);
+                bool hasOurs = oursMap.TryGetValue(key, out or);
+
+                if (!hasBase)
+                {
+                    // theirs 新增行（若双方新增同一 Id，冲突用 theirs）
+                    mergedRows.Add(ProjectRow(tr, mergedFields));
+                    continue;
+                }
+
+                if (!hasOurs)
+                {
+                    // 我方删除了该行：theirs 未改动才真正删除，改过则冲突保留 theirs
+                    if (!RowsEqual(br, tr))
+                        mergedRows.Add(ProjectRow(tr, mergedFields));
+                    continue;
+                }
+
+                // 三份都有：逐单元格合并，双方都改过同一格（冲突）用 theirs
+                var mergedRow = new Dictionary<string, string>();
+                foreach (var f in mergedFields)
+                {
+                    mergedRow[f.Name] = MergeValue(GetRowValue(br, f.Name), GetRowValue(or, f.Name), GetRowValue(tr, f.Name));
+                }
+                mergedRows.Add(mergedRow);
+            }
+
+            // 我方新增的行（theirs 没有同 Id 才追加）
+            for (int i = 0; i < oursCfg.Rows.Count; i++)
+            {
+                string key = oursKeys[i];
+                if (baseMap.ContainsKey(key)) continue;
+                if (theirsMap.ContainsKey(key)) continue;
+                mergedRows.Add(ProjectRow(oursCfg.Rows[i], mergedFields));
+            }
+
+            return mergedRows;
+        }
+
+        private static bool CellMetasEqual(List<CellMeta> a, List<CellMeta> b)
+        {
+            if (a.Count != b.Count) return false;
+            for (int i = 0; i < a.Count; i++)
+            {
+                if (a[i].Row != b[i].Row || a[i].Col != b[i].Col
+                    || a[i].ForeColor != b[i].ForeColor || a[i].BackColor != b[i].BackColor)
+                    return false;
+            }
+            return true;
+        }
+    }
 }

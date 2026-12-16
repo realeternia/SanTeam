@@ -609,21 +609,118 @@ namespace DesignCoder
                 return;
             }
 
+            // 保存前先检查是否有配置文件被外部修改，有则提示确认（融合外部修改）
+            var externalNames = new List<string>();
+            foreach (string configName in modifiedConfigs)
+            {
+                if (!loadedConfigs.ContainsKey(configName)) continue;
+                string checkPath = Path.Combine(ConfigDir, configName + "_s.cs");
+                if (!File.Exists(checkPath)) continue;
+                try
+                {
+                    string baseSource;
+                    string diskSource = File.ReadAllText(checkPath, Encoding.UTF8);
+                    if (originalSources.TryGetValue(configName, out baseSource)
+                        && !string.Equals(diskSource, baseSource, StringComparison.Ordinal))
+                    {
+                        externalNames.Add(configName);
+                    }
+                }
+                catch
+                {
+                    // 读取失败交给后面保存流程报错
+                }
+            }
+            if (externalNames.Count > 0)
+            {
+                var confirm = MessageBox.Show(
+                    "检测到以下配置文件被外部修改过：\n" + string.Join("、", externalNames) +
+                    "\n\n保存时会先加载外部修改，再把本工具的修改融合上去；同一单元格双方都改过时以外部为准。\n是否继续保存？",
+                    "外部修改提示", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning);
+                if (confirm != DialogResult.OK) return;
+            }
+
+            var savedNames = new List<string>();
+            var mergedNames = new List<string>();
+            var failedMessages = new List<string>();
+
             foreach (string configName in modifiedConfigs)
             {
                 string filePath = Path.Combine(ConfigDir, configName + "_s.cs");
-                if (loadedConfigs.ContainsKey(configName))
+                if (!loadedConfigs.ContainsKey(configName)) continue;
+
+                var config = loadedConfigs[configName];
+                try
                 {
-                    var config = loadedConfigs[configName];
-                    string newSource = config.GenerateSource();
-                    File.WriteAllText(filePath, newSource, Encoding.UTF8);
-                    originalSources[configName] = newSource;
+                    string baseSource = null;
+                    string diskSource = File.Exists(filePath) ? File.ReadAllText(filePath, Encoding.UTF8) : null;
+                    bool hasExternalChange = diskSource != null
+                        && originalSources.TryGetValue(configName, out baseSource)
+                        && !string.Equals(diskSource, baseSource, StringComparison.Ordinal);
+
+                    if (hasExternalChange)
+                    {
+                        // 文件被外部修改过：先加载磁盘内容作为 theirs，再把本工具的修改 diff 合并上去
+                        ConfigData baseCfg = ConfigData.Parse(baseSource);
+                        ConfigData theirsCfg = ConfigData.Parse(diskSource);
+                        ConfigData mergedCfg = ConfigMerger.Merge(baseCfg, config, theirsCfg);
+                        string mergedSource = mergedCfg.GenerateSource();
+                        File.WriteAllText(filePath, mergedSource, Encoding.UTF8);
+                        loadedConfigs[configName] = mergedCfg;
+                        originalSources[configName] = mergedSource;
+                        mergedNames.Add(configName);
+                    }
+                    else
+                    {
+                        string newSource = config.GenerateSource();
+                        File.WriteAllText(filePath, newSource, Encoding.UTF8);
+                        originalSources[configName] = newSource;
+                    }
+                    savedNames.Add(configName);
+                }
+                catch (Exception ex)
+                {
+                    failedMessages.Add(configName + "：" + ex.Message);
                 }
             }
-            
-            modifiedConfigs.Clear();
+
+            foreach (string configName in savedNames)
+                modifiedConfigs.Remove(configName);
+
+            // 当前表格若合并了外部修改，用合并结果刷新界面
+            if (currentConfigName != null && mergedNames.Contains(currentConfigName) && loadedConfigs.ContainsKey(currentConfigName))
+            {
+                currentConfig = loadedConfigs[currentConfigName];
+                isLoading = true;
+                try
+                {
+                    CacheCurrentScroll();
+                    BuildDataTable();
+                    SetupDataGridView();
+                    ApplyColors();
+                }
+                finally
+                {
+                    isLoading = false;
+                }
+            }
+
             UpdateListViewModifiedMarks();
-            MessageBox.Show("保存成功", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
+
+            if (failedMessages.Count > 0)
+            {
+                MessageBox.Show("以下配置保存失败（保留为未保存状态）：\n" + string.Join("\n", failedMessages),
+                    "提示", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            else if (mergedNames.Count > 0)
+            {
+                MessageBox.Show("保存成功（已合并外部修改：" + string.Join("、", mergedNames) + "）",
+                    "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+            else
+            {
+                MessageBox.Show("保存成功", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
         }
 
         private void btnNewRow_Click(object sender, EventArgs e)
