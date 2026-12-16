@@ -366,7 +366,7 @@ namespace SkillBaseTool
             return tiers.OrderBy(t => Math.Abs(PrimaryValue(store.ComponentByName[t].Effect, 1) - handValue.Value)).First();
         }
 
-        /// <summary>为尚未模板化的品质 1~4 英雄技能自动填 Template / Modules，返回被改动的行 Id。</summary>
+        /// <summary>为尚未模板化的品质 1~5 英雄技能自动填 Template / Modules，返回被改动的行 Id。</summary>
         public static HashSet<int> AutoAssign(DataStore store, out int assignedGroups, out List<string> skipped)
         {
             var changed = new HashSet<int>();
@@ -375,7 +375,7 @@ namespace SkillBaseTool
             foreach (var group in store.Skills.GroupBy(s => s.Sname))
             {
                 var lv1 = group.FirstOrDefault(s => s.Lv == 1) ?? group.First();
-                if (lv1.Quality < 1 || lv1.Quality > 4)
+                if (lv1.Quality < 1 || lv1.Quality > 5)
                     continue;
                 // 已是锁定技能（如「才干」的初始属性）保持原样，不参与自动分配
                 if (IsLockedForEdit(store, lv1))

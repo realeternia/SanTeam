@@ -17,6 +17,10 @@ namespace SkillBaseTool
 
         private readonly Mode mode;
         private Label lblSummary;
+        private ComboBox cboScenario;
+        private bool suppressScenario;
+        /// <summary>剧本切换回调（由 MainForm 接到统一刷新各页签）。</summary>
+        public Action ScenarioChanged;
         private Canvas canvas;
         private readonly ToolTip tooltip = new ToolTip();
         private DataStore store;
@@ -45,13 +49,46 @@ namespace SkillBaseTool
             };
             var legend = new Label
             {
-                Text = "颜色 = 品质（灰 Q1 / 绿 Q2 / 蓝 Q3 / 金 Q4）；大方块面积 = 技能数；小方块 Q 标签后为价格",
+                Text = "颜色 = 品质（灰 Q1 / 绿 Q2 / 浅蓝 Q3 / 淡紫 Q4 / 金 Q5）；大方块面积 = 技能数；小方块 Q 标签后为价格",
                 Font = Theme.Small,
                 ForeColor = Theme.Faint,
                 AutoSize = true,
                 Location = new Point(16, 30),
             };
-            top.Controls.AddRange(new Control[] { lblSummary, legend });
+            var lblScenario = new Label
+            {
+                Text = "剧本",
+                Font = Theme.Base,
+                ForeColor = Theme.Muted,
+                AutoSize = true,
+            };
+            cboScenario = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Theme.Card2,
+                ForeColor = Theme.Text,
+                Font = Theme.Base,
+                Size = new Size(180, 26),
+            };
+            cboScenario.SelectedIndexChanged += (s, e) =>
+            {
+                if (suppressScenario || store == null || cboScenario.SelectedIndex < 0)
+                    return;
+                if (cboScenario.SelectedIndex == store.Scenario)
+                    return;
+                store.SetScenario(cboScenario.SelectedIndex);
+                if (ScenarioChanged != null)
+                    ScenarioChanged();
+                else
+                    Bind(store);
+            };
+            top.Controls.AddRange(new Control[] { lblSummary, legend, lblScenario, cboScenario });
+            top.Resize += (s, e) =>
+            {
+                cboScenario.Location = new Point(Math.Max(0, top.Width - cboScenario.Width - 16), 12);
+                lblScenario.Location = new Point(Math.Max(0, cboScenario.Left - lblScenario.Width - 6), 16);
+            };
 
             canvas = new Canvas(this) { Dock = DockStyle.Fill };
             canvas.MouseMove += OnCanvasMouseMove;
@@ -64,13 +101,31 @@ namespace SkillBaseTool
         public void Bind(DataStore data)
         {
             store = data;
+            SyncScenarioCombo();
             RebuildBlocks();
             ClearTip();
             layoutDirty = true;
             canvas.Invalidate();
         }
 
-        /// <summary>按模板 / 组件分组重建大方块（只统计 Q1–Q4 英雄技能）。</summary>
+        /// <summary>按当前数据重建剧本下拉并回填选中项。</summary>
+        private void SyncScenarioCombo()
+        {
+            if (cboScenario == null || store == null)
+                return;
+            suppressScenario = true;
+            cboScenario.Items.Clear();
+            for (int i = 0; i <= store.ScenarioNames.Count; i++)
+            {
+                string name = i == 0 ? "" : store.ScenarioNames[i - 1];
+                cboScenario.Items.Add(DataStore.ScenarioOptionText(i, name));
+            }
+            int selected = Math.Max(0, Math.Min(store.Scenario, cboScenario.Items.Count - 1));
+            cboScenario.SelectedIndex = selected;
+            suppressScenario = false;
+        }
+
+        /// <summary>按模板 / 组件分组重建大方块（只统计 Q1–Q5 英雄技能）。</summary>
         private void RebuildBlocks()
         {
             blocks = new List<Block>();
@@ -92,8 +147,8 @@ namespace SkillBaseTool
                     blocks.Add(MakeBlock(tpl.Name, tpl.Quality, tpl.Score, used, true));
                 }
                 int unassigned = skills.Count(s => string.IsNullOrEmpty(s.TemplateName));
-                lblSummary.Text = string.Format("模板视角：{0} 个模板（无人引用 {1}）/ {2} 个 Q1–Q4 英雄技能（未模板化 {3}）",
-                    blocks.Count, unused, skills.Count, unassigned);
+                lblSummary.Text = string.Format("【{0}】模板视角：{1} 个模板（无人引用 {2}）/ {3} 个 Q1–Q5 英雄技能（未模板化 {4}）",
+                    store.ScenarioLabel, blocks.Count, unused, skills.Count, unassigned);
             }
             else
             {
@@ -106,8 +161,8 @@ namespace SkillBaseTool
                     // 无人引用的组件也要画出来，内部显示“无”
                     blocks.Add(MakeBlock(comp.Name, comp.Quality, comp.Score, used, false));
                 }
-                lblSummary.Text = string.Format("组件视角：{0} 个组件（无人引用 {1}）/ {2} 个 Q1–Q4 英雄技能（一个技能可同时出现在多个组件方块中）",
-                    blocks.Count, unused, skills.Count);
+                lblSummary.Text = string.Format("【{0}】组件视角：{1} 个组件（无人引用 {2}）/ {3} 个 Q1–Q5 英雄技能（一个技能可同时出现在多个组件方块中）",
+                    store.ScenarioLabel, blocks.Count, unused, skills.Count);
             }
             // treemap 要求按面积（技能数）降序
             blocks = blocks.OrderByDescending(b => b.Count).ThenByDescending(b => b.Score).ToList();

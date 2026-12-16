@@ -16,6 +16,11 @@ namespace SkillBaseTool
         public const string ComponentFile = "SkillTemplateComponentConfig_s.cs";
         public const string HeroFile = "HeroConfig_s.cs";
         public const string BuffFile = "BuffConfig_s.cs";
+        public const string ScenarioFile = "ScenarioConfig_s.cs";
+        /// <summary>HeroConfig 的剧本列数（Scenario1~Scenario4）。</summary>
+        public const int ScenarioCount = 4;
+        /// <summary>HeroConfig 构造参数里 Skill1 的列索引。</summary>
+        private const int HeroColSkill1 = 21;
 
         /// <summary>从可执行文件目录向上查找 Unity 工程根目录。</summary>
         public static string FindRoot()
@@ -41,14 +46,32 @@ namespace SkillBaseTool
             store.HeroPath = Path.Combine(cfgDir, HeroFile);
             store.BuffPath = Path.Combine(cfgDir, BuffFile);
 
+            LoadScenarioNames(store);
             LoadHeroQualities(store);
             LoadBuffTokens(store);
             LoadTemplates(store);
             LoadComponents(store);
             LoadSkills(store);
+            store.SetScenario(DataStore.ScenarioAll);
             foreach (var kv in ParseRows(ReadText(store.BasePath, out _), "SkillBaseConfig"))
                 store.BaseRows[kv.Key] = kv.Value;
             return store;
+        }
+
+        /// <summary>读取 ScenarioConfig 的剧本名，供剧本下拉显示（缺失时回退「剧本N」）。</summary>
+        private static void LoadScenarioNames(DataStore store)
+        {
+            store.ScenarioNames.Clear();
+            for (int i = 0; i < ScenarioCount; i++)
+                store.ScenarioNames.Add("");
+            string path = Path.Combine(Path.GetDirectoryName(store.HeroPath) ?? "", ScenarioFile);
+            if (!File.Exists(path))
+                return;
+            foreach (var kv in ParseRows(ReadText(path, out _), "ScenarioConfig"))
+            {
+                if (kv.Key >= 1 && kv.Key <= ScenarioCount && kv.Value.Length >= 2)
+                    store.ScenarioNames[kv.Key - 1] = CfgUtil.Unquote(kv.Value[1]);
+            }
         }
 
         private static void LoadHeroQualities(DataStore store)
@@ -57,32 +80,47 @@ namespace SkillBaseTool
             foreach (var kv in ParseRows(text, "HeroConfig"))
             {
                 var a = kv.Value;
-                if (a.Length < 7)
+                if (a.Length < 4 + ScenarioCount)
                     continue;
                 string name = CfgUtil.Unquote(a[1]);
                 string job = CfgUtil.Unquote(a[3]);
-                var qs = new List<int>();
-                for (int i = 4; i <= 6; i++)
+                // 各剧本品质（品质:阵营，空=该剧本不出场）
+                var qs = new int[ScenarioCount];
+                bool any = false;
+                for (int i = 0; i < ScenarioCount; i++)
                 {
-                    string s = CfgUtil.Unquote(a[i]);
+                    string s = CfgUtil.Unquote(a[4 + i]);
                     if (s.Length > 0 && char.IsDigit(s[0]))
-                        qs.Add(s[0] - '0');
+                    {
+                        qs[i] = s[0] - '0';
+                        if (qs[i] > 0)
+                            any = true;
+                    }
                 }
-                if (qs.Count > 0)
-                    store.HeroQuality[name] = qs.Min();
+                if (any)
+                    store.HeroScenarioQuality[name] = qs;
                 if (job.Length > 0)
                     store.HeroJob[name] = job;
 
-                // HeroConfig 倒数第二列是挂载的技能名：Sname 不是英雄名的技能（如「才干」）靠它反查品质/职业
-                string skillName = a.Length >= 2 ? CfgUtil.Unquote(a[a.Length - 2]) : "";
+                // HeroConfig.Skill1 是挂载的技能名：Sname 不是英雄名的技能（如「才干」）靠它反查各剧本品质/职业
+                string skillName = a.Length > HeroColSkill1 ? CfgUtil.Unquote(a[HeroColSkill1]) : "";
                 if (skillName.Length == 0)
                     continue;
-                if (qs.Count > 0)
+                if (any)
                 {
-                    int q = qs.Min();
-                    int old;
-                    if (!store.SkillQuality.TryGetValue(skillName, out old) || q < old)
-                        store.SkillQuality[skillName] = q;
+                    int[] skillQs;
+                    if (!store.SkillScenarioQuality.TryGetValue(skillName, out skillQs))
+                    {
+                        skillQs = new int[ScenarioCount];
+                        store.SkillScenarioQuality[skillName] = skillQs;
+                    }
+                    for (int i = 0; i < ScenarioCount; i++)
+                    {
+                        if (qs[i] <= 0)
+                            continue;
+                        if (skillQs[i] == 0 || qs[i] < skillQs[i])
+                            skillQs[i] = qs[i];
+                    }
                 }
                 if (job.Length > 0)
                 {
@@ -184,18 +222,8 @@ namespace SkillBaseTool
             {
                 if (kv.Value.Length != Col.Count)
                     continue;
-                string sname = CfgUtil.Unquote(kv.Value[Col.Sname]);
-                int quality = store.GetQuality(sname);
-                if (quality == 0)
-                    quality = store.GetSkillQuality(sname);
-                string job = store.GetJob(sname);
-                if (job.Length == 0)
-                    job = store.GetSkillJob(sname);
-                var row = new SkillRow(kv.Key, kv.Value)
-                {
-                    Quality = quality,
-                    Job = job,
-                };
+                // 品质/职业按当前剧本由 DataStore.SetScenario 统一填充
+                var row = new SkillRow(kv.Key, kv.Value);
                 store.Skills.Add(row);
                 store.SkillById[row.Id] = row;
             }

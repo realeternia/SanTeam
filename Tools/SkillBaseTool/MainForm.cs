@@ -74,6 +74,10 @@ namespace SkillBaseTool
             componentView = new TreemapView(TreemapView.Mode.Component) { Dock = DockStyle.Fill };
             // 对比页「保存所有」直接复用生成页的「应用」逻辑
             compareView.ApplyAll = generateView.ApplyStaged;
+            // ①③④ 页签的剧本过滤共用同一份选中状态，切换后统一刷新
+            generateView.ScenarioChanged = OnScenarioChanged;
+            templateView.ScenarioChanged = OnScenarioChanged;
+            componentView.ScenarioChanged = OnScenarioChanged;
 
             var pageGen = new TabPage("① 模板化 / 待应用") { BackColor = Theme.Bg };
             var pageCompare = new TabPage("② 待应用对比") { BackColor = Theme.Bg };
@@ -104,6 +108,16 @@ namespace SkillBaseTool
 
         }
 
+        /// <summary>①③④ 页签切换剧本后统一刷新（保持各页签下拉与数据一致）。</summary>
+        private void OnScenarioChanged()
+        {
+            if (store == null)
+                return;
+            generateView.Bind(store);
+            templateView.Bind(store);
+            componentView.Bind(store);
+        }
+
         private void Reload()
         {
             try
@@ -115,14 +129,18 @@ namespace SkillBaseTool
                         "读取失败", MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
+                int scenario = store != null ? store.Scenario : DataStore.ScenarioAll;
                 store = ConfigIO.Load(root);
+                if (scenario < 0 || scenario > store.ScenarioNames.Count)
+                    scenario = DataStore.ScenarioAll;
+                store.SetScenario(scenario);
                 lblPath.Text = "工程：" + root;
                 generateView.Bind(store);
                 compareView.Bind(store);
                 templateView.Bind(store);
                 componentView.Bind(store);
-                lblStatus.Text = string.Format("已加载 技能 {0} 行 / 模板 {1} 条 / 组件 {2} 条 / 待应用 {3} 行 / 英雄品质 {4} 条",
-                    store.Skills.Count, store.Templates.Count, store.Components.Count, store.BaseRows.Count, store.HeroQuality.Count);
+                lblStatus.Text = string.Format("已加载 技能 {0} 行 / 模板 {1} 条 / 组件 {2} 条 / 待应用 {3} 行 / 英雄 {4} 条",
+                    store.Skills.Count, store.Templates.Count, store.Components.Count, store.BaseRows.Count, store.HeroScenarioQuality.Count);
             }
             catch (Exception ex)
             {

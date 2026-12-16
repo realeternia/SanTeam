@@ -20,6 +20,12 @@ namespace SkillBaseTool
         private int moduleColumn = -1;
         /// <summary>顶部搜索框：按技能/英雄/ID/脚本/模板/组件/状态模糊过滤。</summary>
         private TextBox txtSearch;
+        /// <summary>剧本过滤下拉（全剧本 / 剧本1~4）。</summary>
+        private ComboBox cboScenario;
+        /// <summary>剧本下拉回填选中项时抑制 SelectedIndexChanged。</summary>
+        private bool suppressScenario;
+        /// <summary>剧本切换回调（由 MainForm 接到统一刷新各页签）。</summary>
+        public Action ScenarioChanged;
         /// <summary>列索引 → 允许显示的单元格文本；不存在表示该列不过滤。</summary>
         private readonly Dictionary<int, HashSet<string>> columnFilters = new Dictionary<int, HashSet<string>>();
         /// <summary>各列原始表头（不含筛选标记），用于恢复。</summary>
@@ -84,7 +90,38 @@ namespace SkillBaseTool
             };
             txtSearch.TextChanged += (s, e) => RefreshGrid();
 
-            top.Controls.AddRange(new Control[] { lblStats, btnAuto, btnGen, btnCheck, btnApply, tip, lblSearch, txtSearch });
+            var lblScenario = new Label
+            {
+                Text = "剧本",
+                Font = Theme.Base,
+                ForeColor = Theme.Muted,
+                AutoSize = true,
+                Location = new Point(832, 50),
+            };
+            cboScenario = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat,
+                BackColor = Theme.Card2,
+                ForeColor = Theme.Text,
+                Font = Theme.Base,
+                Location = new Point(872, 46),
+                Size = new Size(180, 26),
+            };
+            cboScenario.SelectedIndexChanged += (s, e) =>
+            {
+                if (suppressScenario || store == null || cboScenario.SelectedIndex < 0)
+                    return;
+                if (cboScenario.SelectedIndex == store.Scenario)
+                    return;
+                store.SetScenario(cboScenario.SelectedIndex);
+                if (ScenarioChanged != null)
+                    ScenarioChanged();
+                else
+                    RefreshGrid();
+            };
+
+            top.Controls.AddRange(new Control[] { lblStats, btnAuto, btnGen, btnCheck, btnApply, tip, lblSearch, txtSearch, lblScenario, cboScenario });
 
             grid = new DataGridView { Dock = DockStyle.Fill, Margin = new Padding(0) };
             Theme.StyleGrid(grid);
@@ -236,9 +273,27 @@ namespace SkillBaseTool
         public void Bind(DataStore data)
         {
             store = data;
+            SyncScenarioCombo();
             // 重新加载（编辑保存 / 自动分配 / 生成 SkillBase）后保留已有列筛选，只恢复表头标记
             ApplyFilterHeaders();
             RefreshGrid();
+        }
+
+        /// <summary>按当前数据重建剧本下拉并回填选中项。</summary>
+        private void SyncScenarioCombo()
+        {
+            if (cboScenario == null || store == null)
+                return;
+            suppressScenario = true;
+            cboScenario.Items.Clear();
+            for (int i = 0; i <= store.ScenarioNames.Count; i++)
+            {
+                string name = i == 0 ? "" : store.ScenarioNames[i - 1];
+                cboScenario.Items.Add(DataStore.ScenarioOptionText(i, name));
+            }
+            int selected = Math.Max(0, Math.Min(store.Scenario, cboScenario.Items.Count - 1));
+            cboScenario.SelectedIndex = selected;
+            suppressScenario = false;
         }
 
         private void RefreshGrid()
@@ -277,10 +332,15 @@ namespace SkillBaseTool
                 rowSkills.Add(s);
                 shown++;
 
+                // 技能名按品质染色
+                grid.Rows[idx].Cells[0].Style.ForeColor = Theme.QualityColor(s.Quality);
                 // 品质列按品质染色
                 grid.Rows[idx].Cells[2].Style.ForeColor = Theme.QualityColor(s.Quality);
                 // 价格列：>13 红 / >10 黄 / 其余常规
                 grid.Rows[idx].Cells[3].Style.ForeColor = Theme.PriceColor(price);
+                // 类型按类别染色、脚本按脚本名分色（通用脚本也能区分）
+                grid.Rows[idx].Cells[4].Style.ForeColor = Theme.TypeColor(s.Type);
+                grid.Rows[idx].Cells[5].Style.ForeColor = Theme.ScriptColor(s.ScriptName);
 
                 var cell = grid.Rows[idx].Cells[8];
                 cell.Style.ForeColor = status == "OK" ? Theme.Ok
@@ -301,8 +361,8 @@ namespace SkillBaseTool
             Theme.EndBulkFill(grid);
             if (keepId != 0)
                 SelectSkill(keepId);
-            lblStats.Text = string.Format("品质 1~4 英雄技能 {0} 个{1}：已模板化 {2}，待应用行 {3}",
-                skills.Count, (keyword.Length > 0 || columnFilters.Count > 0) ? "（筛选显示 " + shown + "）" : "", templated, store.BaseRows.Count);
+            lblStats.Text = string.Format("【{0}】品质 1~5 英雄技能 {1} 个{2}：已模板化 {3}，待应用行 {4}",
+                store.ScenarioLabel, skills.Count, (keyword.Length > 0 || columnFilters.Count > 0) ? "（筛选显示 " + shown + "）" : "", templated, store.BaseRows.Count);
         }
 
         /// <summary>按技能 Id 选中对应行并滚动到可见位置；未找到（例如被筛选隐藏）时保持默认。</summary>
@@ -549,7 +609,7 @@ namespace SkillBaseTool
         {
             if (store == null)
                 return;
-            if (MessageBox.Show(this, "将按技能脚本/类型为品质 1~4 英雄技能自动写入 Template 与 Modules（同 Sname 五级一起），并保存 SkillConfig。继续？",
+            if (MessageBox.Show(this, "将按技能脚本/类型为品质 1~5 英雄技能自动写入 Template 与 Modules（同 Sname 五级一起），并保存 SkillConfig。继续？",
                     "自动分配模板", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK)
                 return;
             int groups;

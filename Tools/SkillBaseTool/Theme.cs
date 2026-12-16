@@ -50,6 +50,54 @@ namespace SkillBaseTool
             return Text;
         }
 
+        /// <summary>技能类型色：伤害橙红 / 治疗绿 / 增益浅蓝 / 控制淡紫 / 其他金。</summary>
+        public static Color TypeColor(string type)
+        {
+            switch (type)
+            {
+                case "单伤":
+                case "群伤": return ColorTranslator.FromHtml("#FF8A65");
+                case "单疗":
+                case "群疗": return Ok;
+                case "单增":
+                case "群增":
+                case "自增":
+                case "光环":
+                case "连接":
+                case "职业": return ColorTranslator.FromHtml("#6EC6FF");
+                case "单控":
+                case "群控": return ColorTranslator.FromHtml("#C8A0FF");
+                case "召唤":
+                case "防御":
+                case "道具": return Warn;
+                default: return Muted;
+            }
+        }
+
+        /// <summary>脚本调色板（深色底可读，按脚本名稳定取色，同名同色、不同脚本区分）。</summary>
+        private static readonly Color[] ScriptPalette =
+        {
+            ColorTranslator.FromHtml("#FF8A65"),
+            ColorTranslator.FromHtml("#7ED6A5"),
+            ColorTranslator.FromHtml("#6EC6FF"),
+            ColorTranslator.FromHtml("#C8A0FF"),
+            ColorTranslator.FromHtml("#E0B15A"),
+            ColorTranslator.FromHtml("#F28CB1"),
+            ColorTranslator.FromHtml("#8FD3C7"),
+            ColorTranslator.FromHtml("#B8C77A"),
+        };
+
+        /// <summary>脚本列颜色：按脚本名稳定哈希取色（通用脚本 SkillCom* 等各脚本间可区分）。</summary>
+        public static Color ScriptColor(string script)
+        {
+            if (string.IsNullOrEmpty(script))
+                return Muted;
+            int hash = 0;
+            foreach (char ch in script)
+                hash = (hash * 31 + ch) & 0x7FFFFFFF;
+            return ScriptPalette[hash % ScriptPalette.Length];
+        }
+
         public static readonly Font Base = new Font("Microsoft YaHei UI", 9f);
         public static readonly Font Small = new Font("Microsoft YaHei UI", 8.25f);
         public static readonly Font Bold = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);

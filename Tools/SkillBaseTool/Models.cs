@@ -145,7 +145,7 @@ namespace SkillBaseTool
     {
         public int Id;
         public string[] Args;
-        /// <summary>英雄品质（Sname 对应 HeroConfig，非英雄技能为 0）。</summary>
+        /// <summary>英雄品质（按当前剧本解析：全剧本取各剧本最高品质，不出场/非英雄技能为 0）。</summary>
         public int Quality;
         /// <summary>英雄职业（Sname 对应 HeroConfig.Job，非英雄技能为空）。</summary>
         public string Job;
@@ -247,6 +247,9 @@ namespace SkillBaseTool
     /// <summary>一次加载得到的全部数据。</summary>
     public sealed class DataStore
     {
+        /// <summary>剧本过滤：全剧本。</summary>
+        public const int ScenarioAll = 0;
+
         public string RootDir;
         public string SkillPath;
         public string BasePath;
@@ -257,11 +260,19 @@ namespace SkillBaseTool
 
         public List<SkillRow> Skills = new List<SkillRow>();
         public Dictionary<int, SkillRow> SkillById = new Dictionary<int, SkillRow>();
-        /// <summary>英雄名 → 剧本中最低品质。</summary>
+        /// <summary>剧本过滤：0=全剧本，1~4=对应剧本。</summary>
+        public int Scenario;
+        /// <summary>剧本名（索引 0~3 对应剧本 1~4）。</summary>
+        public List<string> ScenarioNames = new List<string>();
+        /// <summary>英雄名 → 各剧本品质（索引 0~3 对应剧本 1~4，0=该剧本不出场）。</summary>
+        public Dictionary<string, int[]> HeroScenarioQuality = new Dictionary<string, int[]>();
+        /// <summary>技能名（HeroConfig 指向的技能）→ 各剧本品质（持有它的英雄在该剧本的最低品质，0=无）。</summary>
+        public Dictionary<string, int[]> SkillScenarioQuality = new Dictionary<string, int[]>();
+        /// <summary>英雄名 → 当前剧本品质（全剧本取各剧本最高品质；不出场不收录）。</summary>
         public Dictionary<string, int> HeroQuality = new Dictionary<string, int>();
         /// <summary>英雄名 → 职业（HeroConfig.Job）。</summary>
         public Dictionary<string, string> HeroJob = new Dictionary<string, string>();
-        /// <summary>技能名（HeroConfig 指向的技能）→ 持有它的英雄最低品质；用于 Sname 不是英雄名的技能（如「才干」）。</summary>
+        /// <summary>技能名（HeroConfig 指向的技能）→ 当前剧本品质；用于 Sname 不是英雄名的技能（如「才干」）。</summary>
         public Dictionary<string, int> SkillQuality = new Dictionary<string, int>();
         /// <summary>技能名 → 持有它的英雄职业。</summary>
         public Dictionary<string, string> SkillJob = new Dictionary<string, string>();
@@ -309,6 +320,67 @@ namespace SkillBaseTool
         {
             string job;
             return !string.IsNullOrEmpty(name) && SkillJob.TryGetValue(name, out job) ? job : "";
+        }
+
+        /// <summary>当前剧本过滤的显示名（如「全剧本」「剧本2·群雄割据」）。</summary>
+        public string ScenarioLabel
+        {
+            get { return ScenarioOptionText(Scenario, Scenario <= 0 || Scenario > ScenarioNames.Count ? "" : ScenarioNames[Scenario - 1]); }
+        }
+
+        /// <summary>剧本下拉选项文本：0=全剧本，1~4=剧本N·剧本名。</summary>
+        public static string ScenarioOptionText(int scenario, string name)
+        {
+            if (scenario <= 0)
+                return "全剧本";
+            return string.IsNullOrEmpty(name) ? "剧本" + scenario : "剧本" + scenario + "·" + name;
+        }
+
+        /// <summary>取某剧本的品质：0=全剧本取各剧本最高品质，1~4=对应剧本（不出场为 0）。</summary>
+        public static int ResolveScenarioQuality(int[] qualities, int scenario)
+        {
+            if (qualities == null)
+                return 0;
+            if (scenario >= 1 && scenario <= qualities.Length)
+                return qualities[scenario - 1];
+            int best = 0;
+            foreach (int q in qualities)
+            {
+                if (q > best)
+                    best = q;
+            }
+            return best;
+        }
+
+        /// <summary>切换剧本过滤（0=全剧本），重算各英雄/技能品质并刷新所有技能行的品质与职业。</summary>
+        public void SetScenario(int scenario)
+        {
+            Scenario = scenario;
+            HeroQuality.Clear();
+            foreach (var kv in HeroScenarioQuality)
+            {
+                int q = ResolveScenarioQuality(kv.Value, scenario);
+                if (q > 0)
+                    HeroQuality[kv.Key] = q;
+            }
+            SkillQuality.Clear();
+            foreach (var kv in SkillScenarioQuality)
+            {
+                int q = ResolveScenarioQuality(kv.Value, scenario);
+                if (q > 0)
+                    SkillQuality[kv.Key] = q;
+            }
+            foreach (var s in Skills)
+            {
+                int quality = GetQuality(s.Sname);
+                if (quality == 0)
+                    quality = GetSkillQuality(s.Sname);
+                string job = GetJob(s.Sname);
+                if (job.Length == 0)
+                    job = GetSkillJob(s.Sname);
+                s.Quality = quality;
+                s.Job = job;
+            }
         }
 
         public IEnumerable<SkillRow> LevelOneSkills
