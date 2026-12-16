@@ -90,7 +90,7 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 | `SkillComBuffArea`（群增） | `selfAlways` | 施法者必定获得（其余成员按 `TargetCount` 选） |
 | | `noDedupe` | 不按首段 Buff 去重 |
 | | `targetCenter` | 以选中的首个友军目标为中心，再在 `Area` 内扩散；缺省为自身中心 |
-| `SkillComDamageArea`（群伤） | `self` / `missile` / `highHp` / `mpBurn` / `selfDash`·`selfJump` / `selfBuff` | 自身中心（不做射程校验）/ 走导弹 / 目标高血增伤 / 燃烧 `Strength2[mpBurn]` 蓝量 / 位移到落点再结算 / Buff 挂自身 |
+| `SkillComDamageArea`（群伤） | `self` / `missile` / `highHp` / `mpBurn` / `selfDash`·`selfJump` / `selfBuff` | 自身中心（不做射程校验）/ 走导弹 / 目标高血增伤 / 燃烧 `Strength2[mpBurn]` 蓝量 / 位移到落点再结算 / 正面 Buff 挂自身（负面/控制 Buff 仍挂敌人） |
 | `SkillComHealArea`（群疗） | `overflowToArmor` | 溢出治疗转护甲 |
 | `SkillComBuffSingle`（单增） | `permanent` / `noStack` | 永久 / 不叠加 |
 | `SkillBondBacklineStrike` | `smart` | 智能选后排 |
@@ -139,6 +139,7 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 | --- | --- | --- |
 | `BuffId` | string | 填 `BuffConfig.NameS` **短名**（不是 Id）；空 = 无 Buff；多个用 `,`/`，`/`;`/`；` 分隔 |
 | `BuffTime` | float | Buff 持续秒数；常规 1~10 秒。**永久类效果不要靠超大 BuffTime 模拟**，用脚本直接改属性（`SkillBondKillGain` / `SkillComBuffSingle.permanent`） |
+| `Strength2[debuffTime]` | float | 负面 Buff（`BuffConfig.IsPositive=false`，如乱/停/惑/嘲/缓/破等）的持续时间覆盖：同一技能混配正面+负面 Buff 且时长不同时，正面取 `BuffTime`、负面取 `debuffTime`（如典韦「天降恶来」护甲 5s、眩晕 1.5s） |
 
 - 一槽只能装一种语义：既要主动命中给目标上效果、又要开局给友军挂被动 Buff 时，冲突需拆（被动 Buff 配 `BuffId`，命中效果在脚本里用常量短名另引）。
 - **BuffId 号段**：`300xxx` 正面通用、`3001xx` 正面特化、`301xxx` 负面通用、`3011xx` 负面特化。新增 Buff 先判正负面与是否特化，再在对应段顺延。
@@ -242,7 +243,7 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 - 支持的 `Column`：`DamageStrength` / `HealStrength` / `CD` / `MpCost` / `Range` / `Area` / `TargetCount` / `Rate` / `BuffTime` / `SummonCount` / `SummonTime` / `SummonHitInterval` / `SummonSpeed` / `SummonTag:标签`（仅当技能行为空时写入，标签本身仍按技能手配）/ `SelectOnly:规则` / `SelectFirst:规则` / `TargetType:标记` / `TriggerCondition:属性<`（数值即阈值，如 `TriggerCondition:hprate<=70,50,30,20,15`）/ `Strength2:键`（`shield`、`healDown`、`splashRate`、`pierceRate`、`critRateBonus`、`explodeRate`、`reflect`、`moveDist`、`selfHurt`、`mpBurn`、`doubleChance`、`shieldBonusRate`、`vsJob`、`jumpDecay` 等）/ `Buff:短名[:槽键]`（短名取 `BuffConfig.NameS`；只写 `Buff:短名` 表示只加 buff 不给值）/ `BuffTimeRate=倍率` / `BuffEffectRate=倍率`。
 - 值可以是数字（逐级）也可以是字面串，如 `Strength2:vsJob=盾|士`；字面串绑定不做数值校验，按手配优先写入。
 - 槽位归属看脚本实际读哪一列：绝大多数 Buff 读 `StrengthBuff1`（如 `缓`/`破`/`慑`/`攻`/`快`），**`疫`（减疗）与 `盾`（护盾）读 `Strength2`**（`healDown`/`shield`，比例值或护盾点数），所以「减疗」写成 `Buff:疫;Strength2:healDown=0.24`、「护盾」写成 `Buff:盾;Strength2:shield=90`，避免同一机制既加 buff 又加数值造成重复生效。
-- `BuffTime` 绑定：组件提供 Buff 时同一条 `Effect` 里写 `BuffTime=秒数`；**所有状态效果组件的 BuffTime 统一填单值（取现 Lv3 值），控制类同样固定**（如 `BuffTime=1`、`BuffTime=0.7`），不再写逐级数组。同一技能多个来源时长不同时取**最大值**并告警，再乘 `BuffTimeRate`（延长组件，多个取最大值）；没有 `BuffTime` 绑定时沿用技能行手配值。
+- `BuffTime` 绑定：组件提供 Buff 时同一条 `Effect` 里写 `BuffTime=秒数`；**所有状态效果组件的 BuffTime 统一填单值（取现 Lv3 值），控制类同样固定**（如 `BuffTime=1`、`BuffTime=0.7`），不再写逐级数组。同一技能多个来源时长不同时：负面 Buff（`BuffConfig.IsPositive=false`，如乱/停/惑/嘲/缓/破）与正面/通用来源分别取各自最大值并告警，正面/通用写 `BuffTime`、负面写 `Strength2[debuffTime]`（运行时 `Skill.GetBuffTime` 分别取值，如典韦护甲 5s + 眩晕 1.5s）；只有单侧来源时仍取最大值，再乘 `BuffTimeRate`（延长组件，多个取最大值）；没有 `BuffTime` 绑定时沿用技能行手配值。
 - Buff 效果字段不再由组件声明：`BuffEffectRate=1.3/1.5`（效果提升 30%/50%）直接从 `BuffConfig.BuffAttrDynamic` 读取该技能引用的 Buff 所需动态槽键并乘算（如 `攻`→`atk`、`缓`→`slow,atkSpeed`、`守`→`armor`，`perStack/maxStack` 属 `BuffAttrConst` 不参与），多个提升组件取最大值；只作用于组件写入值（手配同名键不参与乘算）。`BuffTimeRate`/`BuffEffectRate` 只影响模板展开，不写入 SkillConfig 列。
 - Buff 数值品质加成：`BuffConfig.IsQualityBonus=true` 的 Buff 在运行时按**施加者英雄品质**乘 `CombatConst.QualityBuffFactors`（Q1~Q4 = ×1/×1.25/×1.5/×2），读取入口统一在 `Buff.GetStrBuff`/`GetStr2`，模板展开表不用改；**仅英雄专属技能（施法技能的 Sname 属于某个 `HeroConfig.Skill1`）施加的 Buff 才吃该系数**，职业/连接/道具技能（如 `国` 护盾、`冲` 增伤、`玄盾` 减伤盾）不参与。`BuffConfig.IsApBonus=true` 的 Buff 额外按施法者法强乘 `(100+ap)/100`（同样仅英雄专属技能、仅 `BuffAttrDynamic` 键；`ap`/`evade`/`critRate` 黑名单除外），与品质系数叠乘；`术`/`闪`/`暴`（ap/evade/critRate）在表中直接勾 false，新增 Buff 时按“是否受品质加成”同步勾选 `IsApBonus`。比率/层数类机制（焰/链/锁/箭/震/守）保持 false，只给直接数值属性类（攻/甲/抗/术/速/快/暴/血/蓝/闪/吸/反/盾/愈/伤/慑/败/疫/缓/破/毒/望/兼/重/硬）勾 true。
 

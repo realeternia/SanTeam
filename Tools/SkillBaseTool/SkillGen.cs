@@ -801,9 +801,36 @@ namespace SkillBaseTool
             private readonly List<string> buffAttrNames = new List<string>();
             private readonly List<float> buffTimeRates = new List<float>();
             private readonly List<float> buffEffectRates = new List<float>();
+            /// <summary>按来源（模板/组件）分组的 Buff 时长：组内 Tokens 为该来源声明的 Buff 短名，Time 为其 BuffTime（用于拆分负面 Buff 的 debuffTime）。</summary>
+            private readonly List<BuffTimeGroup> buffTimeGroups = new List<BuffTimeGroup>();
+
+            private sealed class BuffTimeGroup
+            {
+                public readonly List<string> Tokens;
+                public readonly float Time;
+                public BuffTimeGroup(List<string> tokens, float time)
+                {
+                    Tokens = tokens;
+                    Time = time;
+                }
+            }
+
+            private bool IsPositiveBuff(string token)
+            {
+                bool positive;
+                return store != null && store.BuffPositives.TryGetValue(token, out positive) && positive;
+            }
+
+            private bool IsNegativeBuff(string token)
+            {
+                bool positive;
+                return store != null && store.BuffPositives.TryGetValue(token, out positive) && !positive;
+            }
 
             public void Apply(List<EffectBinding> bindings, int lv, string source)
             {
+                var compTokens = new List<string>();
+                var compTimes = new List<float>();
                 foreach (var b in bindings)
                 {
                     float v = b.ValueAt(lv);
@@ -820,7 +847,7 @@ namespace SkillBaseTool
                         case "Area": B[Col.Area] = CfgUtil.NumF(Num(b, Col.Area, v)); break;
                         case "TargetCount": B[Col.TargetCount] = CfgUtil.NumI((int)Math.Round(Num(b, Col.TargetCount, v))); break;
                         case "Rate": B[Col.Rate] = CfgUtil.NumF(Num(b, Col.Rate, v)); break;
-                        case "BuffTime": BuffTimes.Add(v); break;
+                        case "BuffTime": BuffTimes.Add(v); compTimes.Add(v); break;
                         case "BuffTimeRate": buffTimeRates.Add(v); break;
                         case "BuffEffectRate": buffEffectRates.Add(v); break;
                         case "SummonCount": B[Col.SummonCount] = CfgUtil.NumI((int)Math.Round(v)); break;
@@ -856,12 +883,17 @@ namespace SkillBaseTool
                         case "Buff":
                             ApplyBuff(b.Sub, v);
                             AddSelfBuffForPositiveBuff(b.Sub);
+                            string token = b.Sub.Split(':')[0].Trim();
+                            if (token.Length > 0)
+                                compTokens.Add(token);
                             break;
                         default:
                             Warnings.Add(source + "：未知 Effect 列名「" + b.Column + "」，已忽略");
                             break;
                     }
                 }
+                if (compTimes.Count > 0)
+                    buffTimeGroups.Add(new BuffTimeGroup(compTokens, compTimes.Max()));
             }
 
             /// <summary>绝对值直接写入；差值（+= / -=）在当前列值上叠加，MpCost 按表内单位×10。</summary>
@@ -943,6 +975,7 @@ namespace SkillBaseTool
             public void Flush()
             {
                 ApplyBuffEffectRate();
+                ApplyBuffTimes();
                 B[Col.BuffId] = CfgUtil.Quote(string.Join(",", buffIds));
                 B[Col.StrengthBuff1] = CfgUtil.Quote(string.Join(",", buffSegs));
                 if (tagsChanged)
@@ -955,20 +988,63 @@ namespace SkillBaseTool
                     B[Col.TriggerCondition] = CfgUtil.Quote(string.Join(";", triggers));
                 if (s2Changed)
                     B[Col.Strength2] = CfgUtil.Quote(string.Join(",", s2));
-                if (BuffTimes.Count > 0)
+            }
+
+            /// <summary>
+            /// Buff 时长落列：同一技能混配正面 Buff（自身/友军）与负面 Buff（命中敌人）且时长不同时拆分——
+            /// 正面 Buff 与无 Buff 令牌来源（如士兵士气 999，用于群增的近似永久）取最大值写 BuffTime，
+            /// 负面 Buff（BuffConfig.IsPositive=false，如乱/停/惑/嘲/缓/破）取最大值写 Strength2[debuffTime]，
+            /// 运行时 Skill.GetBuffTime 分别取值（避免"护甲5秒+眩晕1.5秒"被取最大成5秒、"混乱1.5秒+士兵士气999秒"被取成999秒）；
+            /// 只有单侧来源时沿用原逻辑（取最大值，多个不同值告警）。BuffTimeRate 对两类同时乘算。
+            /// </summary>
+            private void ApplyBuffTimes()
+            {
+                if (BuffTimes.Count == 0)
+                    return;
+
+                float rate = 1f;
+                if (buffTimeRates.Count > 0)
+                {
+                    rate = buffTimeRates.Max();
+                    if (buffTimeRates.Distinct().Count() > 1)
+                        Warnings.Add("多个时长延长组件同时存在（" + string.Join("/", buffTimeRates.Select(x => x.ToString("0.##"))) + "），取最大值 " + rate.ToString("0.##"));
+                }
+
+                var positiveTimes = new List<float>();
+                var debuffTimes = new List<float>();
+                var neutralTimes = new List<float>();
+                foreach (var g in buffTimeGroups)
+                {
+                    if (g.Tokens.Count == 0)
+                        neutralTimes.Add(g.Time);
+                    else if (g.Tokens.All(IsPositiveBuff))
+                        positiveTimes.Add(g.Time);
+                    else if (g.Tokens.All(IsNegativeBuff))
+                        debuffTimes.Add(g.Time);
+                    else
+                        neutralTimes.Add(g.Time); // 混合正负或无极性信息：并入主时长
+                }
+
+                // 主时长来源 = 正面 Buff + 无令牌来源（如士兵士气 999）
+                var mainTimes = new List<float>(positiveTimes);
+                mainTimes.AddRange(neutralTimes);
+
+                if (debuffTimes.Count == 0 || mainTimes.Count == 0)
                 {
                     float max = BuffTimes.Max();
                     if (BuffTimes.Distinct().Count() > 1)
                         Warnings.Add("多个来源提供了不同的 Buff 时长（" + string.Join("/", BuffTimes.Select(x => x.ToString("0.##"))) + "），取最大值 " + max.ToString("0.##"));
-                    if (buffTimeRates.Count > 0)
-                    {
-                        float rate = buffTimeRates.Max();
-                        if (buffTimeRates.Distinct().Count() > 1)
-                            Warnings.Add("多个时长延长组件同时存在（" + string.Join("/", buffTimeRates.Select(x => x.ToString("0.##"))) + "），取最大值 " + rate.ToString("0.##"));
-                        max *= rate;
-                    }
-                    B[Col.BuffTime] = CfgUtil.NumF(max);
+                    B[Col.BuffTime] = CfgUtil.NumF(max * rate);
+                    return;
                 }
+
+                if (mainTimes.Distinct().Count() > 1)
+                    Warnings.Add("多个正面/通用来源提供了不同的 Buff 时长（" + string.Join("/", mainTimes.Select(x => x.ToString("0.##"))) + "），取最大值 " + mainTimes.Max().ToString("0.##"));
+                if (debuffTimes.Distinct().Count() > 1)
+                    Warnings.Add("多个负面来源提供了不同的 Buff 时长（" + string.Join("/", debuffTimes.Select(x => x.ToString("0.##"))) + "），取最大值 " + debuffTimes.Max().ToString("0.##"));
+                B[Col.BuffTime] = CfgUtil.NumF(mainTimes.Max() * rate);
+                if (Math.Abs(mainTimes.Max() - debuffTimes.Max()) > 0.0001f && !handS2Keys.Contains("debuffTime"))
+                    ApplyStrength2("debuffTime", debuffTimes.Max() * rate);
             }
 
             /// <summary>

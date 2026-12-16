@@ -14,7 +14,8 @@ using UnityEngine;
 /// · 命中效果 ApplyMpBurn / ApplyMpTransfer / ApplyDispel：mpBurn、mpTransfer、dispel
 /// · 击退 PushTargetBack：pushMin/pushMax
 /// · 苦肉反噬 HurtSelfByDamage：selfHurt
-/// · Buff 归属 ApplySkillBuffs / ApplyBuffToUnit：selfBuff，护盾类自动写护盾值（特化技能可覆写归属）
+/// · Buff 归属 ApplySkillBuffs / ApplyBuffToUnit：selfBuff 仅正面 Buff 挂自身（负面/控制仍挂目标），
+///   护盾类自动写护盾值；负面 Buff 可用 Strength2[debuffTime] 覆盖持续时间（特化技能可覆写归属）
 /// 各效果均为「标记或键配了才生效」，未配置时是 no-op。
 /// </summary>
 
@@ -544,7 +545,10 @@ public class Skill
         owner.OnHpChanged();
     }
 
-    /// <summary>Buff 归属：selfBuff=全部挂自身；缺省全部挂目标。特化技能可覆写自定义归属（如白衣袭首段挂目标、其余挂自身）。</summary>
+    /// <summary>
+    /// Buff 归属：selfBuff 只把正面 Buff 挂自身，负面/控制 Buff（如"乱"/"缓"）仍挂目标；缺省全部挂目标。
+    /// 特化技能可覆写自定义归属（如白衣袭首段挂目标、其余挂自身）。
+    /// </summary>
     protected virtual void ApplySkillBuffs(Chess target)
     {
         var buffIds = GetSkillBuffIds();
@@ -553,20 +557,43 @@ public class Skill
         if (HasSkillFlag("selfBuff"))
         {
             foreach (var buffId in buffIds)
-                ApplyBuffToUnit(owner, buffId);
+                ApplyBuffToUnit(IsPositiveBuff(buffId) ? owner : target, buffId);
             return;
         }
         foreach (var buffId in buffIds)
             ApplyBuffToUnit(target, buffId);
     }
 
+    /// <summary>Buff 是否正面（BuffConfig.IsPositive）；selfBuff/allyShield 下仅正面 Buff 改挂自身/友军。</summary>
+    protected static bool IsPositiveBuff(int buffId)
+    {
+        var buffCfg = BuffConfig.GetConfig(buffId);
+        return buffCfg != null && buffCfg.IsPositive;
+    }
+
     /// <summary>给单位施加一段 Buff；护盾类 Buff 按统一护盾公式写入护盾值。</summary>
     protected void ApplyBuffToUnit(Chess unit, int buffId)
     {
-        BuffManager.AddBuff(unit, owner, id, buffId, skillCfg.BuffTime);
+        BuffManager.AddBuff(unit, owner, id, buffId, GetBuffTime(buffId));
         var shield = unit.GetBuff(buffId) as BuffShield;
         if (shield != null)
             shield.AddHp(GetSkillShield());
+    }
+
+    /// <summary>
+    /// Buff 持续时间：负面 Buff（BuffConfig.IsPositive=false，如乱/停/惑/嘲/缓/破等）可用 Strength2 的 debuffTime 覆盖，
+    /// 供同一技能混配增益+负面时各自独立（如典韦：护甲取 BuffTime=5，眩晕取 debuffTime=1.5）；缺省取 BuffTime。
+    /// </summary>
+    protected float GetBuffTime(int buffId)
+    {
+        var buffCfg = BuffConfig.GetConfig(buffId);
+        if (buffCfg != null && !buffCfg.IsPositive)
+        {
+            var debuffTime = GetStr2("debuffTime");
+            if (debuffTime > 0f)
+                return debuffTime;
+        }
+        return skillCfg.BuffTime;
     }
 
     /// <summary>

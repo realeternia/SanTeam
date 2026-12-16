@@ -283,7 +283,8 @@ namespace SkillBaseTool
         public Dictionary<string, ComponentRow> ComponentByName = new Dictionary<string, ComponentRow>();
         /// <summary>BuffConfig 里已存在的 Buff 短名（校验 Effect 用）。</summary>
         public HashSet<string> BuffTokens = new HashSet<string>();
-        /// <summary>Buff 短名 → 是否正面（BuffConfig.IsPositive）；伤害模板上正面 Buff 自动改为挂自身（selfBuff）。</summary>
+        /// <summary>Buff 短名 → 是否正面（BuffConfig.IsPositive）；伤害模板上正面 Buff 自动改为挂自身（selfBuff），
+        /// 正负 Buff 时长不同时负面 Buff 单独写 Strength2[debuffTime]。</summary>
         public Dictionary<string, bool> BuffPositives = new Dictionary<string, bool>();
         /// <summary>Buff 短名 → BuffConfig.BuffAttrDynamic 列表（受品质/等级影响，参与 BuffEffectRate 乘算）。</summary>
         public Dictionary<string, string[]> BuffAttrDynamics = new Dictionary<string, string[]>();

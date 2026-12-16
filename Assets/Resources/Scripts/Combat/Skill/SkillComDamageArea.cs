@@ -7,8 +7,8 @@ using UnityEngine;
 /// 造成技能伤害；每个目标再按 SkillConfig.BuffId 挂 Buff（英文/中文逗号或分号分隔可配多个，未配置则纯伤害），时长 BuffTime。
 /// 范围特效播在中心点、命中特效播在每个受击目标身上。
 /// · centerDouble = 锁定目标（首个目标）承受 centerRate 倍伤害（袁绍·名门），其余目标正常伤害。
-/// · selfDash/selfJump = 先冲/跳到中心点再播特效结算（典韦·天降恶来）；selfBuff = BuffId 改挂给自身。
-/// · allyShield = 非嘲讽 Buff 同时挂给自身与 Area 内其他友军（李严·护军）。
+/// · selfDash/selfJump = 先冲/跳到中心点再播特效结算（典韦·天降恶来）；selfBuff = 正面 Buff 改挂给自身（负面/控制 Buff 仍挂敌人）。
+/// · allyShield = 非嘲讽正面 Buff 同时挂给自身与 Area 内其他友军（李严·护军）。
 /// · BuffId 含"嘲" = 被命中的敌人必定挂嘲讽 Buff（CombatConst.TauntBuffId）并立即重算索敌，
 ///   实现"强制攻击指定目标（施法者）"；嘲讽与 selfBuff/allyShield 的增益分流互不影响。
 ///
@@ -68,7 +68,8 @@ public class SkillComDamageArea : SkillComDamageSingle
 
     /// <summary>
     /// 范围伤害 + Buff：嘲讽（BuffId 含"嘲"）始终挂给被命中的敌人并立即重算索敌；
-    /// 其余 Buff 默认逐个挂给命中目标，selfBuff 时挂自身，allyShield 时挂自身与 Area 内友军。
+    /// 其余 Buff 默认逐个挂给命中目标，selfBuff 时正面 Buff 挂自身，allyShield 时正面 Buff 挂自身与 Area 内友军；
+    /// 负面/控制 Buff（如"乱"/"缓"）始终挂给被命中的敌人，不受 selfBuff/allyShield 影响。
     /// </summary>
     private void ApplyAreaDamage(Chess target, List<Chess> units)
     {
@@ -76,7 +77,7 @@ public class SkillComDamageArea : SkillComDamageSingle
         var buffIds = GetSkillBuffIds();
         var baseDamage = GetSkillDamage();
         var toSelf = BuffsToSelf;
-        // 非嘲讽 Buff 是否改挂自身/友军（selfBuff / allyShield），此时不再挂给敌方命中目标
+        // 正面 Buff 是否改挂自身/友军（selfBuff / allyShield），此时不再挂给敌方命中目标
         var support = toSelf || BuffsToAllies;
         // 同时有 selfBuff 与 allyShield 时按 allyShield 处理（自身 + 周围友军），不能只给自己
         var selfOnly = toSelf && !BuffsToAllies;
@@ -93,7 +94,19 @@ public class SkillComDamageArea : SkillComDamageSingle
             if (taunt && u != null && u.hp > 0)
                 ApplyBuffToUnit(u, CombatConst.TauntBuffId);
             if (support)
+            {
+                // 负面/控制 Buff：selfBuff/allyShield 只改正面 Buff 归属，负面仍挂给被命中的敌人
+                if (u != null && u.hp > 0)
+                {
+                    foreach (var buffId in buffIds)
+                    {
+                        if (buffId == CombatConst.TauntBuffId || IsPositiveBuff(buffId))
+                            continue;
+                        ApplyBuffToUnit(u, buffId);
+                    }
+                }
                 continue;
+            }
             foreach (var buffId in buffIds)
             {
                 if (buffId == CombatConst.TauntBuffId)
@@ -106,7 +119,7 @@ public class SkillComDamageArea : SkillComDamageSingle
             ApplySupportBuffs(buffIds, selfOnly);
     }
 
-    /// <summary>非嘲讽 Buff 的分流：selfOnly=true 只挂自身；否则挂自身与 Area 内其他友军（allyShield）。</summary>
+    /// <summary>非嘲讽正面 Buff 的分流：selfOnly=true 只挂自身；否则挂自身与 Area 内其他友军（allyShield）。</summary>
     private void ApplySupportBuffs(List<int> buffIds, bool selfOnly)
     {
         var allies = selfOnly
@@ -115,7 +128,7 @@ public class SkillComDamageArea : SkillComDamageSingle
 
         foreach (var buffId in buffIds)
         {
-            if (buffId == CombatConst.TauntBuffId)
+            if (buffId == CombatConst.TauntBuffId || !IsPositiveBuff(buffId))
                 continue;
             ApplyBuffToUnit(owner, buffId);
             if (allies == null)
