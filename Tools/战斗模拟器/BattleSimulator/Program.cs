@@ -4,9 +4,12 @@
 //   无参数            打开 GDI+ 主窗体（seed / 双方阵容在窗体中配置）
 //   --cli             交互式命令行（输入 help 查看命令）
 //   --headless       无界面跑一场战斗，供自动化验证
-//                    可选参数：--seed <n> --soldier <n> --a <ids> --b <ids> [--test-mp 1]
+//                    可选参数：--seed <n> --soldier <n> --a <ids> --b <ids> [--test-mp 1] [--scenario <id>]
 //                    --test-mp 1：测试模式速测，英雄初始技能MP拉满+生命×5（不改落盘配置）
+//                    --scenario <id>：按指定剧本（1黄巾/2群雄/3鼎立/4归晋）重算品质与技能强度
 //                    （如 --headless --seed 1 --soldier 10 --a 102025,103017 --b 102001）
+//   --skill-audit <剧本Id> [--lv 1,5] [--seed n]
+//                    逐武将跑模拟战斗，统计专属技能施放/伤害/治疗/护盾/异常日志
 // ============================================================
 using System;
 using System.Collections.Generic;
@@ -38,7 +41,22 @@ static class Program
         }
 
         bool headless = args.Any(a => a == "--headless");
-        if (headless)
+        bool audit = args.Any(a => a == "--skill-audit");
+        int auditScenario = 0, auditSeed = 20260101;
+        string auditLevels = "1";
+        if (audit)
+        {
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (i + 1 >= args.Length)
+                    break;
+                if (args[i] == "--skill-audit" && int.TryParse(args[i + 1], out int sc)) auditScenario = sc;
+                else if (args[i] == "--lv") auditLevels = args[i + 1];
+                else if (args[i] == "--seed" && int.TryParse(args[i + 1], out int sd)) auditSeed = sd;
+            }
+            UnityEngine.Application.SetPersistentDataPath(Path.Combine(Path.GetTempPath(), "bs_skill_audit_logs"));
+        }
+        else if (headless)
         {
             // headless 复现：日志重定向到临时目录，避免与运行中的 GUI 实例抢写同一 GameLog
             UnityEngine.Application.SetPersistentDataPath(Path.Combine(Path.GetTempPath(), "bs_headless_logs"));
@@ -47,10 +65,22 @@ static class Program
         // 初始化游戏配置（加载全部配置类）
         ConfigManager.Init();
 
+        if (audit)
+        {
+            if (auditScenario <= 0)
+            {
+                Utf8Console.WriteLine("用法: --skill-audit <剧本Id> [--lv 1,5] [--seed n]");
+                return;
+            }
+            HeroScenario.SetCurrent(auditScenario);
+            SkillAuditRunner.Run(auditScenario, auditLevels, auditSeed);
+            return;
+        }
+
         if (headless)
         {
-            // headless：解析可选参数 seed/soldier/a/b，未指定则随机阵容 + seed 1
-            int seed = 1, soldier = 0, testMp = 0;
+            // headless：解析可选参数 seed/soldier/a/b/scenario，未指定则随机阵容 + seed 1
+            int seed = 1, soldier = 0, testMp = 0, scenario = 0;
             List<int> teamA = null, teamB = null;
             var equips = new List<EquipSpec>();
             for (int i = 0; i < args.Length; i++)
@@ -60,6 +90,7 @@ static class Program
                 if (args[i] == "--seed" && int.TryParse(args[i + 1], out int s)) seed = s;
                 else if (args[i] == "--soldier" && int.TryParse(args[i + 1], out int sl)) soldier = Math.Max(0, sl);
                 else if (args[i] == "--test-mp" && int.TryParse(args[i + 1], out int tm)) testMp = Math.Max(0, tm);
+                else if (args[i] == "--scenario" && int.TryParse(args[i + 1], out int sc)) scenario = sc;
                 else if (args[i] == "--a") teamA = HeroLineup.ParseHeroList(args[i + 1]);
                 else if (args[i] == "--b") teamB = HeroLineup.ParseHeroList(args[i + 1]);
                 else if (args[i] == "--equip")
@@ -72,6 +103,8 @@ static class Program
                         GameLog.Warn("--equip 格式应为 pid:heroId:itemId，忽略: " + args[i + 1]);
                 }
             }
+            if (scenario > 0)
+                HeroScenario.SetCurrent(scenario);
             string eqDesc = string.Join(",", equips.Select(e => e.pid + ":" + e.heroId + ":" + e.itemId));
             if (equips.Count > 0)
                 Utf8Console.WriteLine("装备注入: " + eqDesc);

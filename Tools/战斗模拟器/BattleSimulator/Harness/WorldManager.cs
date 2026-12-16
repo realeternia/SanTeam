@@ -73,6 +73,31 @@ public class WorldManager : MonoBehaviour
         _center2 = go2.transform;
     }
 
+    // PVE 掉落随机（复刻游戏 WorldManager.RollDropItem；模拟器战斗流程不触发，仅保证编译/后台模拟可用）
+    public static int RollDropItem(int round)
+    {
+        var entries = new List<KeyValuePair<int, int>>();
+        int totalWeight = 0;
+        foreach (var itemCfg in ItemConfig.ConfigList)
+        {
+            if (itemCfg.DropWeight <= 0 || itemCfg.DropStartRound > round)
+                continue;
+            entries.Add(new KeyValuePair<int, int>(itemCfg.Id, itemCfg.DropWeight));
+            totalWeight += itemCfg.DropWeight;
+        }
+        if (entries.Count == 0)
+            return 0;
+        int roll = SysRandom.Range(0, totalWeight);
+        int acc = 0;
+        foreach (var entry in entries)
+        {
+            acc += entry.Value;
+            if (roll < acc)
+                return entry.Key;
+        }
+        return 0;
+    }
+
     // ================= 布阵与单位生成 =================
 
     // 按布阵面板生成两侧单位：士兵（battleCards 中 500001/500002）+ 英雄

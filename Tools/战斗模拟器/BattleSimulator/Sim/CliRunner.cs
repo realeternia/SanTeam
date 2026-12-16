@@ -4,6 +4,7 @@
 // 命令：
 //   help            显示帮助
 //   seed <n>        设置随机种子
+//   scenario <n>    设置剧本（1黄巾/2群雄/3鼎立/4归晋；0=老存档口径）
 //   soldier <n>     设置每侧小兵数量（默认 0）
 //   a <ids>         设置甲阵容（如 a 101001,102001,103001）
 //   b <ids>         设置乙阵容
@@ -86,6 +87,16 @@ public static class CliRunner
                         }
                         else
                             Utf8Console.WriteLine("用法: soldier <0-10>");
+                        break;
+
+                    case "scenario":
+                        if (parts.Length > 1 && int.TryParse(parts[1], out int sc))
+                        {
+                            HeroScenario.SetCurrent(sc);
+                            Utf8Console.WriteLine("当前剧本=" + HeroScenario.GetScenarioName(sc) + "（Id=" + sc + "）");
+                        }
+                        else
+                            Utf8Console.WriteLine("用法: scenario <0-4>（1黄巾/2群雄/3鼎立/4归晋；0老存档）");
                         break;
 
                     case "testmp":
@@ -295,6 +306,7 @@ public static class CliRunner
     {
         Utf8Console.WriteLine("命令列表:");
         Utf8Console.WriteLine("  seed <n>        设置随机种子");
+        Utf8Console.WriteLine("  scenario <n>    设置剧本（1黄巾/2群雄/3鼎立/4归晋；0老存档）");
         Utf8Console.WriteLine("  soldier <n>     设置每侧小兵数量（默认 0）");
         Utf8Console.WriteLine("  testmp <0|1>    测试模式速测：英雄初始技能MP拉满+生命×5（0关/1开）");
         Utf8Console.WriteLine("  a <ids>         设置甲阵容，如 a 101001,102001,103001");

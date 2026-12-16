@@ -32,6 +32,7 @@ public class PlayerInfo
     public int mark = 0;
     public int gold = 0;
     public bool lastBattleLose;
+    public int lastFightMark;
     public CastleHUD castleHUD;
 
     public string imgPath
@@ -105,6 +106,26 @@ public class PlayerInfo
         return attrVal;
     }
 
+    // 已装备道具的士兵生命加成（soldierHp）：只统计穿在英雄身上的 attr 装备
+    public int GetEquippedSoldierHpAdd()
+    {
+        int attrVal = 0;
+        foreach (var slot in items)
+        {
+            if (slot.HeroId == 0)
+                continue;
+            var itemCfg = ItemConfig.GetConfig(slot.ItemId);
+            if (itemCfg == null || itemCfg.Effect != "attr")
+                continue;
+            foreach (var bonus in JobLinkManager.ParseBonuses(itemCfg.Attrs))
+            {
+                if (bonus.Attr == "soldierHp")
+                    attrVal += (int)bonus.Value;
+            }
+        }
+        return attrVal;
+    }
+
     // 士兵攻防加成（与游戏内 PlayerInfo 一致：士兵等级 × 兵种每级成长 SoldierConfig.AtkP/HpP）
     public int GetSoldierAtkAdd(SoldierConfig cfg)
     {
@@ -117,7 +138,7 @@ public class PlayerInfo
     }
 
     // 战斗结算：记录胜负即可
-    public void onBattleResult(bool isWin, int add)
+    public void onBattleResult(bool isWin, int add, int damageOverride = -1, bool isPvp = true)
     {
         lastBattleLose = !isWin;
         if (isWin) winCount++;
