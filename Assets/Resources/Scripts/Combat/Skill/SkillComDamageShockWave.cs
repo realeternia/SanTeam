@@ -9,7 +9,7 @@ using UnityEngine;
 /// 未配置 BuffId 的技能不挂 buff。
 /// 配置了 Strength2 的 pushMin/pushMax 时，命中后沿"自身→目标"方向把目标随机推开 pushMin~pushMax 距离（如许褚·虎啸）。
 /// 多段冲击波：Strength2 配 hitCount（>1）与 hitInterval 时，首波立即发射，之后每 hitInterval 秒追加一波（默认 1 波，行为不变）。
-/// 多箭随机散射（太史慈·连珠）见 SkillAidDamageLineVolley。
+/// 多箭随机散射（太史慈·连珠）见 SkillAidDamageLineVolley；环形 8 向冲击波（董卓·暴虐）见 SkillAidDamageShockWaveRing。
 /// </summary>
 public class SkillComDamageShockWave : SkillComDamageSingle
 {
@@ -91,19 +91,25 @@ public class SkillComDamageShockWave : SkillComDamageSingle
     }
 
     /// <summary>逐目标伤害倍率：把统一伤害修正（CalcDamage）折算到导弹伤害上（基础伤害<=0 时不修正）。</summary>
-    private float ShockWaveDamageMulti(Chess target)
+    protected float ShockWaveDamageMulti(Chess target)
     {
         var baseDamage = GetSkillDamage();
         return baseDamage <= 0 ? 1f : CalcDamage(target, baseDamage) / (float)baseDamage;
     }
 
     /// <summary>导弹命中后处理：补统一伤害路径的命中后效果（双击差额/破盾/燃蓝/驱散），再走原有的挂 Buff + 击退。</summary>
-    private void OnShockWaveHit(Chess target)
+    protected void OnShockWaveHit(Chess target)
+    {
+        ApplyShockWaveHitEffects(target);
+        OnMissileHit(target);
+    }
+
+    /// <summary>命中后的统一效果（双击差额/破盾/燃蓝/驱散）；供子类复用（如董卓·暴虐 Buff 挂自身，命中不走 OnMissileHit）。</summary>
+    protected void ApplyShockWaveHitEffects(Chess target)
     {
         ApplyDoubleDamageBonus(target, CalcDamage(target));
         ApplyAntiShieldBonus(target, GetSkillDamage());
         ApplyMpBurn(target);
         ApplyDispel(target);
-        OnMissileHit(target);
     }
 }

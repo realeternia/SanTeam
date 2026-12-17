@@ -175,6 +175,7 @@ namespace CommonConfig
             config[10141] = new EffectConfig(10141, "Par_BlueShoot_Bullet", "火焰射击蓝色", "伤害", "目标", true, "Effect/Par_BlueShoot_Hit", "Missile/Par_BlueShoot_Bullet", 2f, 1f, 5f, 1f, "");
             config[10142] = new EffectConfig(10142, "Par_PurpleShoot_Bullet", "Par_PurpleShoot_Bullet", "伤害", "目标", true, "Effect/Par_PurpleShoot_Hit", "Missile/Par_PurpleShoot_Bullet", 2.5f, 1f, 4f, 1f, "");
             config[10143] = new EffectConfig(10143, "Par_LightShoot_Bullet", "Par_LightShoot_Bullet", "伤害", "目标", true, "Effect/Par_LightShoot_Hit", "Missile/Par_LightShoot_Bullet", 2f, 1f, 4f, 1f, "");
+            config[10144] = new EffectConfig(10144, "Par_LightShoot_BulletBig", "Par_LightShoot_Bullet", "伤害", "目标", true, "Effect/Par_LightShoot_Hit", "Missile/Par_LightShoot_Bullet", 3f, 1f, 7f, 1f, "");
             config[10150] = new EffectConfig(10150, "Par_RedSwordBeam", "剑光波", "伤害", "目标", true, "Effect/Par_LightShoot_Hit", "Missile/Par_RedSwordBeam", 1.8f, 1f, 1.8f, 1f, "");
             config[10160] = new EffectConfig(10160, "Par_BlueShoot_Bullet2", "旋风蓝色", "伤害", "目标", true, "Effect/Par_BlueShoot_Hit", "Missile/Par_BlueShoot_Bullet2", 2f, 1f, 5f, 1f, "");
             config[10170] = new EffectConfig(10170, "Par_FrostShoot_Bullet", "冰冻碎片", "伤害", "目标", true, "Effect/Par_FrostShoot_Hit", "Missile/Par_FrostShoot_Bullet", 2f, 1f, 5f, 1f, "");

@@ -25,6 +25,8 @@ namespace DesignCoder
     /// 负面特效红框、正面特效绿框，伤害类黄框，选中项紫色呼吸边框；缩略图左上显示资源路径，右下显示 EffectConfig 的 Area，
     /// 右上显示引用计数（导弹取 SkillConfig.HitEffect，Buff 取 BuffConfig.BuffEffect，其余取技能特效字段），
     /// 左下黄色标签显示 JobConfig/SoldierConfig.HitEffect 的额外命中数；导弹与目标型页签中带黄标的条目排在最前。
+    /// 顶部提供字符串筛选框，按特效名/配置值/资源路径实时过滤各页签条目并刷新页签计数。
+    /// 缩略图下方特效名按可用宽度自适应缩小字号，尽量完整显示。
     /// 双击缩略图或点“确定”返回选中的特效名（EffectConfig.Name，即技能配置里存的值）。
     /// </summary>
     public class EffectPickerForm : Form
@@ -71,6 +73,7 @@ namespace DesignCoder
         private readonly TabControl tabControl;
         private readonly TabPage[] tabPages = new TabPage[TabTitles.Length];
         private readonly FlowLayoutPanel[] tabPanels = new FlowLayoutPanel[TabTitles.Length];
+        private readonly TextBox filterBox;
         private readonly Label tipLabel;
         private readonly List<EffectItemControl> itemControls = new List<EffectItemControl>();
         // 帧动画定时器：统一驱动所有缩略图切帧，循环播放
@@ -108,6 +111,31 @@ namespace DesignCoder
             Size = new Size(Math.Min(1456, wa.Width - 40), Math.Min(1040, wa.Height - 40));
             BackColor = PanelBg;
             Font = new Font("微软雅黑", 9F);
+
+            // 先加筛选栏再加提示条，Dock 顺序保证提示条在最上、筛选栏紧随其下
+            var filterPanel = new Panel();
+            filterPanel.Dock = DockStyle.Top;
+            filterPanel.Height = 34;
+            filterPanel.BackColor = Color.FromArgb(45, 45, 48);
+
+            var filterLabel = new Label();
+            filterLabel.Text = "筛选：";
+            filterLabel.AutoSize = false;
+            filterLabel.Size = new Size(52, 24);
+            filterLabel.Location = new Point(8, 5);
+            filterLabel.TextAlign = ContentAlignment.MiddleLeft;
+            filterLabel.ForeColor = Color.FromArgb(220, 220, 220);
+            filterPanel.Controls.Add(filterLabel);
+
+            filterBox = new TextBox();
+            filterBox.Location = new Point(62, 4);
+            filterBox.Size = new Size(320, 24);
+            filterBox.BackColor = Color.FromArgb(30, 30, 32);
+            filterBox.ForeColor = Color.FromArgb(230, 230, 230);
+            filterBox.BorderStyle = BorderStyle.FixedSingle;
+            filterBox.TextChanged += FilterBox_TextChanged;
+            filterPanel.Controls.Add(filterBox);
+            Controls.Add(filterPanel);
 
             tipLabel = new Label();
             tipLabel.Dock = DockStyle.Top;
@@ -367,9 +395,8 @@ namespace DesignCoder
                 });
                 foreach (EffectItemControl ctl in list)
                     tabPanels[i].Controls.Add(ctl);
-                tabPages[i].Text = string.Format("{0} ({1})", TabTitles[i], tabPanels[i].Controls.Count);
             }
-            tabControl.Invalidate();
+            UpdateTabCounts();
 
             if (itemControls.Count == 0)
             {
@@ -381,6 +408,63 @@ namespace DesignCoder
                 itemControls.Count, string.IsNullOrEmpty(currentValue) ? "（空）" : currentValue);
 
             SelectDefault();
+        }
+
+        // 筛选框文本变化：按关键字实时过滤各页签条目并刷新页签计数
+        private void FilterBox_TextChanged(object sender, EventArgs e)
+        {
+            ApplyFilter();
+        }
+
+        private void ApplyFilter()
+        {
+            string keyword = filterBox.Text.Trim();
+            bool filtering = keyword.Length > 0;
+            foreach (EffectItemControl ctl in itemControls)
+            {
+                bool match = !filtering || MatchesKeyword(ctl.Item, keyword);
+                if (ctl.FilterMatch == match) continue;
+                ctl.FilterMatch = match;
+                ctl.Visible = match;
+            }
+
+            // 选中项被筛掉时清空选中，避免“确定”返回一个当前看不见的条目
+            if (selected != null && !selected.FilterMatch)
+            {
+                selected.IsSelected = false;
+                selected.Pulse = 0f;
+                selected.Invalidate();
+                selected = null;
+            }
+            UpdateTabCounts();
+        }
+
+        private static bool MatchesKeyword(EffectItem item, string keyword)
+        {
+            return ContainsIgnoreCase(item.DisplayName, keyword)
+                || ContainsIgnoreCase(item.Value, keyword)
+                || ContainsIgnoreCase(item.PathName, keyword);
+        }
+
+        private static bool ContainsIgnoreCase(string text, string keyword)
+        {
+            return !string.IsNullOrEmpty(text)
+                && text.IndexOf(keyword, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        // 页签标题显示当前筛选后可见的条目数
+        private void UpdateTabCounts()
+        {
+            for (int i = 0; i < tabPages.Length; i++)
+            {
+                int visible = 0;
+                foreach (EffectItemControl ctl in tabPanels[i].Controls)
+                {
+                    if (ctl.FilterMatch) visible++;
+                }
+                tabPages[i].Text = string.Format("{0} ({1})", TabTitles[i], visible);
+            }
+            tabControl.Invalidate();
         }
 
         // 拆帧动画文件名：特效名_00.png → (特效名, 0)；不是帧文件时返回原文件名、序号 -1
@@ -769,11 +853,15 @@ namespace DesignCoder
             public float Pulse;
 
             private readonly Font nameFont = new Font("微软雅黑", 8F);
+            private readonly Font fittedNameFont;
             private readonly Font overlayFont = new Font("微软雅黑", 7F);
+            // 是否命中当前筛选关键字（Visible 在窗体未显示前不可靠，计数用该标记）
+            public bool FilterMatch = true;
 
             public EffectItemControl(EffectItem item)
             {
                 Item = item;
+                fittedNameFont = CreateFittedNameFont(Item.DisplayName, ItemWidth - 4);
                 Size = new Size(ItemWidth, ItemHeight);
                 BackColor = ItemBg;
                 Margin = new Padding(4);
@@ -781,11 +869,28 @@ namespace DesignCoder
                 SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
             }
 
+            // 按名称宽度自适应缩小字号：从 8F 逐档减到 4F，直到能完整放入名称区域
+            private Font CreateFittedNameFont(string text, int maxWidth)
+            {
+                const float minSize = 4F;
+                for (float size = nameFont.Size; size >= minSize; size -= 0.5f)
+                {
+                    var font = new Font(nameFont.FontFamily, size, nameFont.Style, GraphicsUnit.Point);
+                    Size measured = TextRenderer.MeasureText(text ?? "", font, new Size(10000, NameHeight),
+                        TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                    if (measured.Width <= maxWidth)
+                        return font;
+                    font.Dispose();
+                }
+                return new Font(nameFont.FontFamily, minSize, nameFont.Style, GraphicsUnit.Point);
+            }
+
             protected override void Dispose(bool disposing)
             {
                 if (disposing)
                 {
                     nameFont.Dispose();
+                    fittedNameFont.Dispose();
                     overlayFont.Dispose();
                 }
                 base.Dispose(disposing);
@@ -874,9 +979,9 @@ namespace DesignCoder
                 if (!string.IsNullOrEmpty(Item.Area))
                     DrawOverlayText(g, Item.Area, bottomRect, ContentAlignment.MiddleRight, false);
 
-                // 底部：截图文件名
+                // 底部：截图文件名（使用按宽度自适应缩小后的字体）
                 var nameRect = new Rectangle(2, imgRect.Bottom + 2, Width - 4, NameHeight - 2);
-                TextRenderer.DrawText(g, Item.DisplayName, nameFont, nameRect,
+                TextRenderer.DrawText(g, Item.DisplayName, fittedNameFont, nameRect,
                     Color.FromArgb(215, 215, 215),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             }
