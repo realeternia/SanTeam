@@ -214,6 +214,7 @@ namespace CommonConfig
             config[3130] = new SkillTemplateComponentConfig(3130, "不按首段去重", "目标筛选", null, "TargetType:noDedupe", 1, 0f, "多次结算时不按首段效果去重", "结构性开关，本身不增值", false);
             config[3140] = new SkillTemplateComponentConfig(3140, "受击·伤害源为英雄", "目标筛选", new string[]{"Defend"}, "Strength2:DamageSource=hero", 2, -1f, "仅当本次伤害来源为英雄时触发防御（小兵/召唤物造成的伤害不触发）", "限制触发来源，按覆盖率折价", false);
             config[3150] = new SkillTemplateComponentConfig(3150, "受击·伤害>自身生命3%", "施放节奏", new string[]{"Defend"}, "Strength2:minHpRate=0.03", 2, -1f, "仅当本次伤害超过自身最大生命的 3% 时触发防御，过滤小额伤害", "限制触发频率，按覆盖率折价", false);
+            config[3160] = new SkillTemplateComponentConfig(3160, "护后筛选", "目标筛选", null, "SelectFirst:nearestToOwnCastle", 1, .3f, "优先锁定离我方城堡最近的敌人（用于保护后排）", "选择性越强未必更贵；看是否提高击杀或救援效率", false);
             config[4000] = new SkillTemplateComponentConfig(4000, "斩杀", "增伤", null, "TargetType:execute;Strength2:execRate=3;Strength2:execHp=0.3", 3, 3f, "按血量阈值直接击杀或额外倍率", "按目标低于阈值时的覆盖比例折算额外倍率", false);
             config[4010] = new SkillTemplateComponentConfig(4010, "残血增伤", "增伤", null, "TargetType:missingHp;Strength2:missingHpRate=0.7", 2, 2f, "按施法者已损失生命追加伤害（missingHpRate）", "按施法者残血阶段的平均损失生命折算增伤", false);
             config[4020] = new SkillTemplateComponentConfig(4020, "高血增伤", "增伤", null, "TargetType:highHp;Strength2:highHpThreshold=0.5;Strength2:highHpRate=0.5", 3, 3f, "目标生命比例高于阈值（highHpThreshold，默认 50%）时，本次伤害 ×(1+highHpRate)（默认 +50%）", "按目标处于高血量阶段的时间占比与增伤比例估值", false);

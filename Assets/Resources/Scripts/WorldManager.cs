@@ -3133,6 +3133,17 @@ public class WorldManager : MonoBehaviour
         return mapInfo.Castles[index];
     }
 
+    /// <summary>取指定阵营城堡的世界坐标（无地图/未配该阵营城堡时返回 false）</summary>
+    public bool TryGetCastlePosition(int side, out Vector3 position)
+    {
+        position = Vector3.zero;
+        var castle = GetCastle(side);
+        if (castle == null)
+            return false;
+        position = castle.transform.position;
+        return true;
+    }
+
     // 按阵营号取玩家（battleSide 与阵营编号一致）
     private PlayerInfo FindPlayerBySide(int side)
     {

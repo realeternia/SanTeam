@@ -47,7 +47,7 @@ namespace CommonConfig
             {"Descript", new FieldMetaInfo("说明(内联/字段名动态引用,如 /damagestrength、/strength2-<key>、/linkself-atk)", "string", 348)},
             {"Type", new FieldMetaInfo("分类", "string", 0, "单伤:#8F3A34,群伤:#B84A40,单疗:#2F7D4E,群疗:#3F9B62,单增:#355F8F,群增:#4678A8,自增:#2F7F78,光环:#4C9C95,单控:#6B4A8F,群控:#8B65A8,召唤:#A06428,兵增:#C08A3E,职业:#555B60,连接:#707C82,道具:#8C7A2F")},
             {"SelectOnly", new FieldMetaInfo("目标硬过滤(;分隔,全部满足才可选: ally/enemy/hero/soldier/notSelf/inFight/notFullHp/hpBelow:N/job:盾|士/hasBuff:短名)", "string", 0)},
-            {"SelectFirst", new FieldMetaInfo("目标优先级(;分隔,按序比较、平手看下一条: lowestHp/highestHp/highestArmor/lowestArmor/highestAp/highestAtk/highestMagicRes/lowestMagicRes/highestMp/biggestHpGap/nearest/farthest/rangedFirst/meleeFirst/heroFirst/nearestToEnemy/random)", "string", 0)},
+            {"SelectFirst", new FieldMetaInfo("目标优先级(;分隔,按序比较、平手看下一条: lowestHp/highestHp/highestArmor/lowestArmor/highestAp/highestAtk/highestMagicRes/lowestMagicRes/highestMp/biggestHpGap/nearest/farthest/rangedFirst/meleeFirst/heroFirst/nearestToEnemy/nearestToOwnCastle/random)", "string", 0)},
             {"Template", new FieldMetaInfo("技能模板名(对应技能模板表Name;空=不使用模板走原有各列)", "string", 78)},
             {"Modules", new FieldMetaInfo("组件名列表(对应技能模板组件表Name;空=用模板默认组件)", "string[]", 0)},
             {"Lv", new FieldMetaInfo("等级", "int", 60)},

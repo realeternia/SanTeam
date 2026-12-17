@@ -72,7 +72,7 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 | `Range` | float | 射程/施法距离：单目标 `CheckInRange`、直线技能长度、走廊宽度的判定用；目标中心类范围技能 `<=0` 视为不限射程 |
 | `Area` | float | AoE 半径 + **所有列表选人**（`GetEnemyInRange` 等）的搜索半径；`0` = 全图 |
 | `SelectOnly` | string | **目标硬过滤**（`;` 分隔，全部满足才可选，空=不过滤）。词表：`ally`/`enemy` 候选阵营（一般必配其一，都未配时用脚本默认阵营）、`hero`/`soldier` 仅英雄/仅士兵、`notSelf` 排除施法者、`inFight` 仅交战中、`notFullHp` 排除满血、`hpBelow:50` 生命百分比低于 N、`job:盾|士` 指定职业、`hasBuff:短名` 携带指定 Buff |
-| `SelectFirst` | string | **目标优先级链**（`;` 分隔，按顺序逐条比较，前一条分出胜负即返回，平手看下一条；空=随机）。词表：`lowestHp`/`highestHp`/`highestArmor`/`lowestArmor`/`highestAp`/`highestAtk`/`highestMagicRes`/`lowestMagicRes`/`highestMp`（蓝耗技能法力和最高）/`biggestHpGap`（生命缺口最大）/`nearest`/`farthest`/`rangedFirst`/`meleeFirst`/`heroFirst`/`nearestToEnemy`（站位最靠前）/`random` |
+| `SelectFirst` | string | **目标优先级链**（`;` 分隔，按顺序逐条比较，前一条分出胜负即返回，平手看下一条；空=随机）。词表：`lowestHp`/`highestHp`/`highestArmor`/`lowestArmor`/`highestAp`/`highestAtk`/`highestMagicRes`/`lowestMagicRes`/`highestMp`（蓝耗技能法力和最高）/`biggestHpGap`（生命缺口最大）/`nearest`/`farthest`/`rangedFirst`/`meleeFirst`/`heroFirst`/`nearestToEnemy`（站位最靠前）/`nearestToOwnCastle`（离我方城堡最近，用于保护后排）/`random` |
 | `TargetType` | string | **仅保留脚本私有行为标记**（`self`/`missile`/`noDedupe` 等），目标筛选已全部迁到 `SelectOnly`/`SelectFirst`；`HasSkillFlag(flag)` 逐个匹配，配之前先读脚本类头部的标记注释 |
 | `TargetCount` | int | 最大命中数：**有 `SelectFirst` 时按优先级降序取前 N，没有则随机取 N**；`<=0` 表示范围内全部（禁止再调用 `RandomSelect`，限数 0 会清空列表） |
 
@@ -105,6 +105,7 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 | 群体治疗 | `ally;hero;notFullHp` | `lowestHp` |
 | 范围伤害 / 群体减益 | `enemy` | 空（随机）或 `lowestHp` |
 | 后排打击 | `enemy` | `farthest` |
+| 保护后排（打离我方城堡最近的敌人） | `enemy` | `nearestToOwnCastle` |
 | 切入/连击（优先英雄） | `enemy` | `heroFirst;farthest` |
 | 抽蓝 / 打高蓝目标 | `enemy;inFight` | `highestMp` |
 | 群体治疗（按缺口） | `ally;notFullHp` | `biggestHpGap` |

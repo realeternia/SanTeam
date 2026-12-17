@@ -19,11 +19,13 @@ using UnityEngine;
 /// SelectFirst —— 优先级链，用 ";" 分隔，按顺序逐条比较，前一条分出胜负即返回，平手看下一条：
 ///   lowestHp / highestHp / highestArmor / lowestArmor / highestAp / highestAtk /
 ///   highestMagicRes / lowestMagicRes / highestMp / lowestMp / biggestHpGap /
-///   nearest / farthest / rangedFirst / meleeFirst / heroFirst / nearestToEnemy / random
+///   nearest / farthest / rangedFirst / meleeFirst / heroFirst / nearestToEnemy /
+///   nearestToOwnCastle / random
 ///   （nearest / farthest 以本次搜索的中心点为基准，而非施法者位置）
 ///   biggestHpGap = 生命缺口（maxHp-hp）最大优先；highestMp = 带蓝耗技能的法力总和最高优先；
 ///   lowestMp = 带蓝耗技能的法力总和最低优先（法力转移找"最缺蓝"的友军）；
-///   nearestToEnemy = 该单位到其最近敌人的距离最近优先（衡量"站位最靠前"）
+///   nearestToEnemy = 该单位到其最近敌人的距离最近优先（衡量"站位最靠前"）；
+///   nearestToOwnCastle = 该单位到施法者所属阵营城堡的距离最近优先（锁定威胁我方后排的敌人）
 ///
 /// 目标数：limit&lt;=0 表示全选；limit&gt;0 时有 SelectFirst 按优先级降序取前 limit，未配 SelectFirst 则随机取 limit。
 /// 未识别规则只记录一次警告并跳过。
@@ -100,7 +102,17 @@ public static class TargetSelector
             if (randomOnly)
                 Shuffle(result);
             else
-                result.Sort((a, b) => Compare(center, a, b, first));
+            {
+                var hasCastle = false;
+                var castlePos = Vector3.zero;
+                if (first.Contains("nearestToOwnCastle"))
+                {
+                    hasCastle = WorldManager.Instance.TryGetCastlePosition(owner.side, out castlePos);
+                    if (!hasCastle)
+                        WarnNoCastleOnce(owner.side);
+                }
+                result.Sort((a, b) => Compare(center, a, b, first, hasCastle, castlePos));
+            }
 
             if (result.Count > limit)
                 result.RemoveRange(limit, result.Count - limit);
@@ -198,18 +210,18 @@ public static class TargetSelector
 
     // ---------------- 排序 ----------------
 
-    private static int Compare(Vector3 center, Chess a, Chess b, List<string> rules)
+    private static int Compare(Vector3 center, Chess a, Chess b, List<string> rules, bool hasCastle, Vector3 castlePos)
     {
         foreach (var rule in rules)
         {
-            var r = CompareOne(center, a, b, rule);
+            var r = CompareOne(center, a, b, rule, hasCastle, castlePos);
             if (r != 0)
                 return r;
         }
         return 0;
     }
 
-    private static int CompareOne(Vector3 center, Chess a, Chess b, string rule)
+    private static int CompareOne(Vector3 center, Chess a, Chess b, string rule, bool hasCastle, Vector3 castlePos)
     {
         switch (rule)
         {
@@ -230,6 +242,8 @@ public static class TargetSelector
             case "meleeFirst": return RangeRank(b).CompareTo(RangeRank(a));
             case "heroFirst": return (a.isHero ? 0 : 1).CompareTo(b.isHero ? 0 : 1);
             case "nearestToEnemy": return DistanceToNearestEnemy(a).CompareTo(DistanceToNearestEnemy(b));
+            case "nearestToOwnCastle":
+                return DistanceToOwnCastle(hasCastle, castlePos, a).CompareTo(DistanceToOwnCastle(hasCastle, castlePos, b));
             case "random":
                 return 0;
             default:
@@ -281,6 +295,12 @@ public static class TargetSelector
         return best;
     }
 
+    /// <summary>单位到我方（施法者所属阵营）城堡的距离（无城堡时返回极大值，排序时排最后）</summary>
+    private static float DistanceToOwnCastle(bool hasCastle, Vector3 castlePos, Chess unit)
+    {
+        return hasCastle ? Vector3.Distance(castlePos, unit.transform.position) : float.MaxValue;
+    }
+
     // ---------------- 工具 ----------------
 
     private static List<string> ParseTokens(string raw, string separators)
@@ -326,5 +346,14 @@ public static class TargetSelector
             return;
         warnedRules.Add(key);
         GameLog.Warn($"TargetSelector: 未识别的{column}规则[{token}]，已跳过");
+    }
+
+    private static void WarnNoCastleOnce(int side)
+    {
+        var key = "Castle:" + side;
+        if (warnedRules.Contains(key))
+            return;
+        warnedRules.Add(key);
+        GameLog.Warn($"TargetSelector: 阵营{side}未找到城堡，nearestToOwnCastle 规则按无城堡处理（排最后）");
     }
 }

@@ -111,6 +111,7 @@ namespace SkillBaseTool
         {
             { "lowestHp", "低血筛选" }, { "highestHp", "最高血量" }, { "highestAp", "最高法强" },
             { "rangedFirst", "远程优先" }, { "meleeFirst", "近战优先" }, { "farthest", "后排筛选" },
+            { "nearestToOwnCastle", "护后筛选" },
         };
 
         /// <summary>TargetType 仅保留脚本私有行为标记（目标筛选已迁到 SelectOnly/SelectFirst）。</summary>
