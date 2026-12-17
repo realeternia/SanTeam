@@ -654,7 +654,13 @@ public class Skill
 
         var candidates = SelectTargets(owner.transform.position, range, false, 1);
         if (candidates.Count == 0)
-            return current != null && current.hp > 0 ? current : null;
+        {
+            if (current == null || current.hp <= 0)
+                return null;
+            if (range > 0f && !WorldManager.Instance.CheckInRange(owner.transform.position, current.transform.position, range))
+                return null;
+            return current;
+        }
         return candidates[0];
     }
 
