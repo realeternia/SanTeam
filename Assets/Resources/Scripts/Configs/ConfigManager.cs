@@ -174,7 +174,6 @@ public static class ConfigManager
                 skillCfg.StartMpRate = baseCfg.StartMpRate;
             if (baseCfg.MpLimit > 0)
                 skillCfg.MpLimit = baseCfg.MpLimit;
-            skillCfg.AuraMpRate = baseCfg.AuraMpRate;
             skillCfg.TriggerCondition = baseCfg.TriggerCondition;
             skillCfg.Range = baseCfg.Range;
             skillCfg.Area = baseCfg.Area;

@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace SkillBaseTool
 {
-    /// <summary>SkillConfig / SkillBaseConfig 的 44 列索引。</summary>
+    /// <summary>SkillConfig / SkillBaseConfig 的 43 列索引。</summary>
     public static class Col
     {
         public const int Id = 0;
@@ -52,8 +52,7 @@ namespace SkillBaseTool
         public const int Icon = 40;
         public const int LinkSelf = 41;
         public const int LinkTeam = 42;
-        public const int AuraMpRate = 43;
-        public const int Count = 44;
+        public const int Count = 43;
     }
 
     /// <summary>配置行字符串工具：解析/格式化 C# 源码里的构造参数。</summary>
@@ -140,7 +139,7 @@ namespace SkillBaseTool
         }
     }
 
-    /// <summary>SkillConfig_s.cs 的一行（保留 44 列原始参数以便写回）。</summary>
+    /// <summary>SkillConfig_s.cs 的一行（保留 43 列原始参数以便写回）。</summary>
     public sealed class SkillRow
     {
         public int Id;
