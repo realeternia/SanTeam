@@ -3155,15 +3155,23 @@ MonoBehaviour:
   pendingNewGameSave: 0
   studentRunRewardGranted: 0
   debugHeroesSide1:
-  - heroId: 107001
+  - heroId: 102008
+    level: 1
+    buffId: 0
+    buffTime: 10
+  - heroId: 108002
     level: 1
     buffId: 0
     buffTime: 10
   debugHeroesSide2: []
-  debugSoldiersSide1: []
+  debugSoldiersSide1:
+  - soldierId: 590099
+  - soldierId: 590099
   debugSoldiersSide2:
   - soldierId: 590099
   - soldierId: 590099
+  - soldierId: 500001
+  - soldierId: 500001
   debugFullMp: 1
   debugJobLink: 1
   debugFactionShield: 1

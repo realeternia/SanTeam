@@ -9,12 +9,15 @@ using UnityEngine;
 /// 首跳按 SelectOnly / SelectFirst 在 Area 内选（典型 ally;hero;notFullHp + lowestHp），
 /// 随后每跳寻找最近的、尚未治疗过的友方英雄，共 TargetCount 跳；
 /// 每跳按 GetSkillHeal() 治疗，治疗量按 Strength2[jumpDecay]（默认 0.85）逐跳递减（张宝·妖疗）。
+/// 每跳发射治疗飞弹（HitEffect 配 MissilePath），飞到目标才结算治疗/命中特效/范围特效，再进入下一跳。
 /// 伤害弹射见 SkillComDamageJumpChain。
 /// </summary>
 public class SkillComHealJumpChain : SkillComHealSingle
 {
     /// <summary>治疗跳间隔(秒)</summary>
     private const float HealInterval = 0.2f;
+    /// <summary>等待治疗飞弹命中的超时(秒)</summary>
+    private const float JumpMissileTimeout = 5f;
 
     public SkillComHealJumpChain(int id, Chess unit) : base(id, unit)
     {
@@ -49,19 +52,45 @@ public class SkillComHealJumpChain : SkillComHealSingle
         var current = first;
         var currentHeal = GetSkillHeal();
         var jumps = Mathf.Max(1, skillCfg.TargetCount);
+        var fromPos = owner != null ? owner.transform.position : Vector3.zero;
 
         for (var i = 0; i < jumps && current != null; i++)
         {
             if (owner == null || owner.hp <= 0)
                 yield break;
 
-            HealUnit(current, currentHeal, false);
-            PlayAreaEffect(current.transform.position);
-            GameLog.Debug($"妖疗 技能id={id} 等级={Level} 第{i + 1}跳 治疗={currentHeal} 目标={current.heroId}");
-            healedList.Add(current);
+            // 发射治疗飞弹：从施法者/上一个目标飞向当前目标，飞到才结算治疗与特效
+            var hit = false;
+            Chess hitTarget = null;
+            var jumpIndex = i;
+            var heal = currentHeal;
+            var target = current;
+            WorldManager.Instance.CreateHealMissile(owner, target, fromPos, id, heal, skillCfg.HitEffect, 0f, effectTint, t =>
+            {
+                HealUnit(t, heal, false);
+                PlayAreaEffect(t.transform.position);
+                GameLog.Debug($"妖疗 技能id={id} 等级={Level} 第{jumpIndex + 1}跳 治疗={heal} 目标={t.heroId}");
+                hit = true;
+                hitTarget = t;
+            });
+
+            // 等待飞弹命中（施法者/目标阵亡或超时则中止后续跳）
+            var waited = 0f;
+            while (!hit && waited < JumpMissileTimeout)
+            {
+                if (owner == null || owner.hp <= 0 || target == null || target.hp <= 0)
+                    yield break;
+                waited += Time.deltaTime;
+                yield return null;
+            }
+            if (!hit)
+                yield break;
+
+            healedList.Add(hitTarget);
+            fromPos = hitTarget.transform.position;
 
             // 下一跳：按 SelectOnly / SelectFirst 在 Area 内选（典型 ally;hero;notFullHp + lowestHp），跳过已治疗过的
-            current = FindNextTarget(current.transform.position, healedList);
+            current = FindNextTarget(hitTarget.transform.position, healedList);
             currentHeal = Mathf.RoundToInt(currentHeal * decay);
 
             yield return new WaitForSeconds(HealInterval);

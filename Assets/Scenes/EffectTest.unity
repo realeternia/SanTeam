@@ -489,6 +489,10 @@ PrefabInstance:
       propertyPath: m_Name
       value: Map1
       objectReference: {fileID: 0}
+    - target: {fileID: 5260112168133422885, guid: 8c7191eb81a34b82b17ec1643deb9f32, type: 3}
+      propertyPath: m_IsActive
+      value: 0
+      objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
@@ -709,10 +713,8 @@ MonoBehaviour:
   autoScreenshot: 1
   screenshotDir: EffectScreenshots
   captureStartDelay: 2
-  captureSampleWindow: 1.2
-  captureSampleInterval: 0.05
+  captureFrameCount: 10
   captureWarmupDistance: 8
-  captureWarmupSeconds: 0.4
   captureWidth: 256
   captureHeight: 256
   captureViewDirection: {x: 0, y: 0.35, z: -1}

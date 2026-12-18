@@ -92,6 +92,10 @@ public class WorldManager : MonoBehaviour
     public const int DebugBuffSkillId = 999999;
     /// <summary>调试阵容挂Buff的默认时长(秒)：条目未填时长时使用</summary>
     public const float DebugBuffDefaultTime = 10f;
+    /// <summary>调试木桩初始生命比例：刷新木桩时以最大生命的 90% 作为初始生命</summary>
+    private const float DummyInitialHpRate = 0.9f;
+    /// <summary>调试木桩散布间距(米)：同侧多个木桩以阵型中心为基准沿横向按此间距居中排开</summary>
+    private const float DummySpawnSpacing = 20f;
     private List<Tuple<Chess, GameManager.DebugHeroEntry>> debugBuffTargets = new List<Tuple<Chess, GameManager.DebugHeroEntry>>();
    
     public HeroInfoGroup heroInfoGroup;
@@ -1285,11 +1289,13 @@ public class WorldManager : MonoBehaviour
     }
 
     // 调试阵容：士兵按射程自动摆入前后排空格（近战前排 row0、远程后排 row4，行内从左到右；
-    // 该行排满后依次找非英雄格、任意空格），与英雄共用 occupied 避免叠格
+    // 该行排满后依次找非英雄格、任意空格），与英雄共用 occupied 避免叠格；
+    // 木桩不占布阵格，统一在阵型中心按 DummySpawnSpacing 间距横向散布
     private void SpawnDebugSoldiers(PlayerInfo p, Transform center, List<GameManager.DebugSoldierEntry> soldiers, int side, HashSet<int> occupied)
     {
         if (center == null || soldiers == null)
             return;
+        var dummies = new List<GameManager.DebugSoldierEntry>();
         foreach (var soldier in soldiers)
         {
             if (soldier == null)
@@ -1298,6 +1304,11 @@ public class WorldManager : MonoBehaviour
             if (cfg == null)
             {
                 GameLog.Error($"调试阵容非法士兵ID: {soldier.soldierId}(side{side})");
+                continue;
+            }
+            if (soldier.soldierId == CombatConst.DummySoldierId)
+            {
+                dummies.Add(soldier);
                 continue;
             }
             bool ranged = cfg.Range >= CombatConst.MeleeRange;
@@ -1309,18 +1320,36 @@ public class WorldManager : MonoBehaviour
                 continue;
             }
             occupied.Add(pos);
-            SpawnDebugSoldierUnit(p, center, pos, soldier, side);
+            SpawnDebugSoldierUnit(p, pos, GetFormationCellPos(center, pos), soldier, side);
+        }
+        SpawnDebugDummies(p, center, dummies, side);
+    }
+
+    // 调试木桩：以阵型中心为基准沿横向(right)按 DummySpawnSpacing 米居中散布
+    private void SpawnDebugDummies(PlayerInfo p, Transform center, List<GameManager.DebugSoldierEntry> dummies, int side)
+    {
+        if (dummies.Count == 0)
+            return;
+        Vector3 right = Vector3.ProjectOnPlane(center.right, Vector3.up).normalized;
+        float half = (dummies.Count - 1) * 0.5f;
+        for (int i = 0; i < dummies.Count; i++)
+        {
+            Vector3 spawnPos = center.position + right * ((i - half) * DummySpawnSpacing);
+            SpawnDebugSoldierUnit(p, -1, spawnPos, dummies[i], side);
         }
     }
 
-    // 生成一个调试士兵到指定布阵格；木桩标记为固定靶（血量/攻防全部取自 SoldierConfig）
-    private void SpawnDebugSoldierUnit(PlayerInfo p, Transform center, int pos, GameManager.DebugSoldierEntry soldier, int side)
+    // 生成一个调试士兵到指定位置；木桩标记为固定靶（血量/攻防全部取自 SoldierConfig），初始生命为最大生命的90%
+    private void SpawnDebugSoldierUnit(PlayerInfo p, int posId, Vector3 spawnPos, GameManager.DebugSoldierEntry soldier, int side)
     {
-        var chess = SpawnUnitsForRegion(p, soldier.soldierId, pos, GetFormationCellPos(center, pos), side, p != null ? p.imgPath : "");
+        var chess = SpawnUnitsForRegion(p, soldier.soldierId, posId, spawnPos, side, p != null ? p.imgPath : "");
         if (chess == null)
             return;
         if (soldier.soldierId == CombatConst.DummySoldierId)
+        {
             chess.isDummy = true;
+            chess.hp = Mathf.RoundToInt(chess.maxHp * DummyInitialHpRate);
+        }
     }
 
     // 为调试士兵挑布阵空格：优先指定行，其次非英雄格，最后任意空格；全满返回 -1
@@ -2094,13 +2123,14 @@ public class WorldManager : MonoBehaviour
     }
 
     /// <summary>治疗飞弹：从 startPos 飞向友方 targetChess，命中时为该友军回复 heal 点生命（不结算伤害）</summary>
-    public void CreateHealMissile(Chess sourceChess, Chess targetChess, Vector3 startPos, int skillId, int heal, string effectName, float speed = 0f, Color heroTint = default(Color))
+    public void CreateHealMissile(Chess sourceChess, Chess targetChess, Vector3 startPos, int skillId, int heal, string effectName, float speed = 0f, Color heroTint = default(Color), System.Action<Chess> onHealHit = null)
     {
         Missile missilePrefab = Resources.Load<Missile>("Prefabs/MissileCom");
         var missile = Instantiate<Missile>(missilePrefab, startPos, Quaternion.identity, Units.transform);
         missile.Init(sourceChess, 1, effectName, heroTint);
         missile.SetSkillInfo(skillId, 0);
         missile.healAmount = heal;
+        missile.onHealHit = onHealHit;
         RegisterMissile(missile, sourceChess.side);
         missile.MoveToTarget(targetChess, speed > 0f ? speed : Mathf.Max(sourceChess.missileSpeed, 14), sourceChess.missileHight);
     }

@@ -8,7 +8,7 @@ using UnityEngine;
 ///
 /// SelectOnly —— 硬过滤，用 ";" 分隔，全部满足才可被选中（未配置 = 不过滤）：
 ///   ally / enemy    候选阵营（两者都配 = 取并集；都未配时用调用方给的默认阵营）
-///   hero / soldier  仅英雄 / 仅士兵
+///   hero / soldier  仅英雄 / 仅士兵（调试木桩 isDummy 视为英雄，仅英雄的治疗/增益也能作用于木桩）
 ///   notSelf         排除施法者
 ///   inFight         仅处于交战中的单位
 ///   notFullHp       排除满血单位
@@ -133,10 +133,11 @@ public static class TargetSelector
                 case "enemy":
                     break;
                 case "hero":
-                    if (!unit.isHero) return false;
+                    // 调试木桩视为英雄，使"仅英雄"的治疗/增益技能也能选中木桩（调试战斗用）
+                    if (!unit.isHero && !unit.isDummy) return false;
                     break;
                 case "soldier":
-                    if (unit.isHero) return false;
+                    if (unit.isHero || unit.isDummy) return false;
                     break;
                 case "notSelf":
                     if (unit == owner) return false;

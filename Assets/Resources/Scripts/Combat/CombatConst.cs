@@ -146,7 +146,7 @@ public static class CombatConst
     public const int SoldierShadow = 501002;
 
     // ---- 调试用木桩 ----
-    /// <summary>木桩怪(590099)：调试阵容用的固定靶，血量/攻防走 SoldierConfig，不移动也不攻击（见 Chess.isDummy）</summary>
+    /// <summary>木桩怪(590099)：调试阵容用的固定靶，血量/攻防走 SoldierConfig，刷新时初始生命 90%、同侧按 20 米间距横向散布，不移动也不攻击（见 Chess.isDummy）</summary>
     public const int DummySoldierId = 590099;
 
     // ---- 卡牌属性成长 ----

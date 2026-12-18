@@ -185,6 +185,7 @@ namespace CommonConfig
             config[10210] = new EffectConfig(10210, "Par_YellowDisc_Bullet", "Par_YellowDisc_Bullet", "伤害", "目标", true, "Effect/Par_YellowDisc_Hit", "Missile/Par_YellowDisc_Bullet", 2f, 1f, 2f, 1f, "");
             config[10220] = new EffectConfig(10220, "Par_LightningShoot_Bullet", "Par_LightningShoot_Bullet", "伤害", "目标", true, "Par_LightningShoot_Hit", "Missile/Par_LightningShoot_Bullet", 2f, 1f, 4f, 1f, "");
             config[10230] = new EffectConfig(10230, "Par_WindBullet", "Par_WindBullet", "伤害", "目标", true, "Par_WindBullet_Hit", "Missile/Par_WindBullet", 2f, 1f, 3f, 1f, "");
+            config[10240] = new EffectConfig(10240, "HealChainMissilePink", "粉色治疗链闪电导弹（暖粉、柔化、强拖尾）", "正面", "目标", true, "Effect/MagicBuffGreen", "Missile/HealChainMissilePink", 8f, 1f, 5f, 1f, "");
             config[11000] = new EffectConfig(11000, "LightningExplosionRed", "红色闪电爆裂特效", "伤害", "目标", true, "Effect/LightningExplosionBlue", "", 3f, 1f, 5f, 1f, "#FF1C00");
             config[11010] = new EffectConfig(11010, "MagicBuffGreen", "绿色增益特效", "正面", "目标", true, "Effect/MagicBuffGreen", "", 8f, 1f, 8f, 1f, "");
             config[11011] = new EffectConfig(11011, "MagicBuffBlue", "蓝色增益特效", "正面", "目标", true, "Effect/MagicBuffGreen", "", 8f, 1f, 8f, 1f, "#3333FF");
@@ -228,6 +229,8 @@ namespace CommonConfig
             config[12170] = new EffectConfig(12170, "Par_PoisonSpring", "Par_PoisonSpring", "伤害", "范围", true, "Effect/Par_PoisonSpring", "", 2f, 1f, 5f, 1f, "");
             config[12180] = new EffectConfig(12180, "Par_WaterSpring", "Par_WaterSpring", "伤害", "范围", true, "Effect/Par_WaterSpring", "", 2f, 1f, 5f, 1f, "");
             config[12190] = new EffectConfig(12190, "Par_IceClusterSingle", "冰山技能", "伤害", "范围", true, "Effect/Par_IceClusterSingle", "", 4f, 1f, 5f, 1f, "");
+            config[12200] = new EffectConfig(12200, "EarthSpike", "地刺技能", "伤害", "范围", true, "Effect/EarthSpike", "", 4f, 1f, 5f, 1f, "");
+            config[12201] = new EffectConfig(12201, "EarthSpikeBig", "大地刺技能", "伤害", "范围", true, "Effect/EarthSpikeBig", "", 4f, 1f, 5f, 1f, "");
             config[13000] = new EffectConfig(13000, "BloodExplosion", "鲜血爆裂特效", "伤害", "Buff", true, "Effect/BloodExplosion", "", 3f, 1f, 8f, 1f, "");
             config[13010] = new EffectConfig(13010, "HeartStream", "爱心流光特效", "正面", "Buff", true, "Effect/HeartStream", "", 8f, 1f, 8f, 1f, "");
             config[13020] = new EffectConfig(13020, "ShieldSoftBlue", "蓝色护盾特效", "正面", "Buff", true, "Effect/ShieldSoftBlue", "", 3f, 1f, 8f, 1f, "");
