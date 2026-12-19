@@ -21,6 +21,9 @@ using UnityEngine;
 
 public class Skill
 {
+    /// <summary>施法音效资源目录（SkillConfig.Sound 为其下的文件名，不含扩展名）</summary>
+    private const string SkillSoundDir = "Sounds/Skill/";
+
     public int id;
     public Chess owner;
     public SkillConfig skillCfg;
@@ -880,8 +883,20 @@ public class Skill
             mpBeforeBurst = mp; // 记录发动前累积量，供"转移全部法力"类技能读取
             mp = Mathf.Max(0f, mp - skillCfg.MpCost); // 每次发动扣除 1×MpCost，剩余MP可留到下一次（MpLimit>0 时）
             RestoreMpBySoldier(); // 士兵回蓝组件：发动后按存活小兵数直接回复MP
+            PlayCastSound();
         }
         return isBurst;
+    }
+
+    /// <summary>
+    /// 播放施法音效：取 SkillConfig.Sound（Resources/Sounds/Skill 下的文件名，不含扩展名），
+    /// 在 CheckBurst 确认发动时统一调用一次；Sound 为空表示该技能不播放音效。
+    /// </summary>
+    private void PlayCastSound()
+    {
+        if (string.IsNullOrEmpty(skillCfg.Sound))
+            return;
+        GameManager.Instance.PlaySound(SkillSoundDir + skillCfg.Sound);
     }
 
     // 技能触发条件是否满足（TriggerCondition为空表示无条件触发）

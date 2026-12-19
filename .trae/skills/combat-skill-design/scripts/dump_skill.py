@@ -17,12 +17,13 @@ SKILL_FILE = os.path.join(CFG_DIR, 'SkillConfig_s.cs')
 BUFF_FILE = os.path.join(CFG_DIR, 'BuffConfig_s.cs')
 EFFECT_FILE = os.path.join(CFG_DIR, 'EffectConfig_s.cs')
 SKILL_DIR = os.path.join(ROOT, 'Assets', 'Resources', 'Scripts', 'Combat', 'Skill')
+SOUND_DIR = os.path.join(ROOT, 'Assets', 'Resources', 'Sounds', 'Skill')
 
 SHOW_FIELDS = ['Id', 'Name', 'Sname', 'Type', 'Lv', 'Rate', 'CD', 'MpCost', 'StartMpRate',
                'TriggerCondition', 'DamageType', 'HurtTag', 'Range', 'Area', 'TargetType',
                'TargetCount', 'DamageStrength', 'HealStrength', 'Strength2', 'StrengthBuff1',
                'BuffId', 'BuffTime', 'SummonTag', 'SummonCount', 'SummonTime', 'ItemId',
-               'ScriptName', 'SelfEffect', 'HitEffect', 'AreaEffect', 'LinkSelf', 'LinkTeam']
+               'ScriptName', 'SelfEffect', 'HitEffect', 'AreaEffect', 'Sound', 'LinkSelf', 'LinkTeam']
 
 
 def read_text(path):
@@ -219,6 +220,22 @@ def main():
                 v = r.get(f, '')
                 if v and v not in names:
                     errors.append('%s 特效名不存在：%s（技能 %s Lv%s）' % (f, v, r['Sname'], r['Lv']))
+
+    # 6.1) 施法音效：主动技能(CD>0)必须有 Sound，且文件存在于 Assets/Resources/Sounds/Skill/
+    sound_names = set(r.get('Sound', '') for r in rows if r.get('Sound', ''))
+    if len(sound_names) > 1:
+        warnings.append('同 Sname 各等级行 Sound 不一致：%s' % sorted(sound_names))
+    for r in rows:
+        snd = r.get('Sound', '')
+        cd = to_float(r.get('CD'))
+        if cd and cd > 0 and not snd:
+            warnings.append('主动技能 CD>0 但 Sound 为空（技能 %s Lv%s）' % (r['Sname'], r['Lv']))
+        if snd:
+            hit = any(os.path.exists(os.path.join(SOUND_DIR, snd + ext))
+                      for ext in ('.wav', '.mp3', '.ogg'))
+            if not hit:
+                errors.append('Sound 音效文件不存在：%s（技能 %s Lv%s，目录 Assets/Resources/Sounds/Skill/）'
+                              % (snd, r['Sname'], r['Lv']))
 
     # 7) Descript：Lv1 有、Lv2~5 空
     for r in rows:

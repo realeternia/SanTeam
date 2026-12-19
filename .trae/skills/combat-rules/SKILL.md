@@ -1,6 +1,6 @@
 ---
 name: combat-rules
-description: 《三国卡牌》战斗层开发规范：Skill/Buff/Chess 与各战斗 Manager 的架构、技能与 Buff 实现约定、BuffId 段位、连锁羁绊、伤害/MP 公式、战斗常量归属（CombatConst / 实现类 private const / XxxConst）。当编写或修改 Assets/Resources/Scripts/Combat/ 下代码（新增 SkillXxx、BuffXxx、战斗 Manager、调整伤害或机制数值）时必须加载。配表细节（SkillConfig 43 列、模板/组件）另见 combat-skill-design。
+description: 《三国卡牌》战斗层开发规范：Skill/Buff/Chess 与各战斗 Manager 的架构、技能与 Buff 实现约定、BuffId 段位、连锁羁绊、伤害/MP 公式、战斗常量归属（CombatConst / 实现类 private const / XxxConst）。当编写或修改 Assets/Resources/Scripts/Combat/ 下代码（新增 SkillXxx、BuffXxx、战斗 Manager、调整伤害或机制数值）时必须加载。配表细节（SkillConfig 44 列、模板/组件、施法音效）另见 combat-skill-design。
 ---
 
 # 战斗层开发规范
@@ -23,6 +23,7 @@ description: 《三国卡牌》战斗层开发规范：Skill/Buff/Chess 与各�
 - 等级：同一技能在 SkillConfig 按 `Sname` 展开 Lv1~5，`SetLevel(lv)` 切配置行；连锁（兵种/好友特殊）通过修改 `Level` 生效
 - 技能伤害统一公式：`Strength + 关联属性 × SkillDamageAttrRate`（Attr：`ap`=法强 / `might`=无双 / `atk`=武力）；法术伤害再按 `(100+ap)/100` 与目标魔抗结算
 - 主动技能在 `CheckAidSkill()` 里用 `CheckBurst(target)` 做 MP/CD/概率闸门；被动钩子用 `Tick` / `BattleBegin` / `OnCastSuccess` / `OnDeath`
+- 施法音效：主动技能（`CD>0`）在 `SkillConfig.Sound` 填 `Assets/Resources/Sounds/Skill/` 下的文件名（不含扩展名），由基类 `CheckBurst` 确认发动时统一播放 `GameManager.Instance.PlaySound("Sounds/Skill/" + skillCfg.Sound)`；**脚本内不要自行播施法音效**，`Sound` 为空 = 不播放；音效从 `F:\ArtResource\音效\war3\spell` 选取复制（详见 combat-skill-design 2.8）
 - 新增 `.cs` 必须加入 `Assembly-CSharp.csproj` 的 `<Compile Include>`
 
 ## 三、Buff 系统

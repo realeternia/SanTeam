@@ -1,6 +1,6 @@
 ﻿﻿﻿﻿﻿﻿---
 name: combat-skill-design
-description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与战斗技能设计规范。当需要新增/修改一条技能配置（SkillConfig_s.cs 的 43 列）、分配技能 Id 段、按 Lv1~5 展开、写 Descript 动态引用、配伤害/治疗/护盾/MP/Buff/特效/召唤/连线字段、维护技能模板表与模板组件表（SkillTemplateConfig / SkillTemplateComponentConfig，Template + Modules 组合），或排查配置不生效时使用。纯 Buff/BuffConfig、羁绊、物品掉落配置请另用对应技能。
+description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与战斗技能设计规范。当需要新增/修改一条技能配置（SkillConfig_s.cs 的 44 列）、分配技能 Id 段、按 Lv1~5 展开、写 Descript 动态引用、配伤害/治疗/护盾/MP/Buff/特效/音效/召唤/连线字段、维护技能模板表与模板组件表（SkillTemplateConfig / SkillTemplateComponentConfig，Template + Modules 组合），或排查配置不生效时使用。纯 Buff/BuffConfig、羁绊、物品掉落配置请另用对应技能。
 ---
 
 # SkillConfig 表配置方法
@@ -13,7 +13,7 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 2. **套模板**：形态由「模板 + 组件」可表达时（见 2.10），配 `Template` + `Modules` 即可，不要为一组变体新建模板。
 3. **选脚本**：先找现成通用脚本（见第八节），形态一致直接复用；确实没有才新建 `Combat/Skill/SkillXxx.cs`（英文类名，一技能一文件，继承 `Skill`）。
 4. **取 Id**：按第三节段位取下一个空号，同一技能的 5 个等级必须**连号**。
-5. **写 5 行数据**：`Sname` 相同、`Lv` 1~5，除数值字段外其余列**逐行保持一致**。
+5. **写 5 行数据**：`Sname` 相同、`Lv` 1~5，除数值字段外其余列**逐行保持一致**；主动技能（`CD>0`）按 2.8 音效规则填 `Sound`。
 6. **写 Descript**：只在 Lv1 写模板，其余 4 行留空。
 7. **注册**：新建 `.cs` 必须在 `Assembly-CSharp.csproj` 加 `<Compile Include>`（Editor 脚本加 `Assembly-CSharp-Editor.csproj`）。
 8. **自检**：跑 `scripts/dump_skill.py <Sname>`（见第十节），确认 5 行齐全、Id 连号、脚本/Buff/特效存在。
@@ -36,7 +36,7 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 
 > 构造函数**无默认参数**：新增列必须插到 `SkillConfig` 构造签名对应位置，并同步为**全部数据行**补值，否则编译即失败。
 
-## 二、43 列逐列配置方法
+## 二、44 列逐列配置方法
 
 ### 2.1 身份与分类
 
@@ -169,6 +169,14 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 | `HitEffect` | string | 命中主目标时播的特效；单体技能必须有它或导弹表现 |
 | `AreaEffect` | string | 范围特效，按 `Area / EffectManager.AreaEffectBaseRadius(15)` 缩放；空 = 不播 |
 | `Icon` | string | 技能图标资源名（`SkillPic/`） |
+| `Sound` | string | 施法音效名（`Assets/Resources/Sounds/Skill/` 下的文件名，**不含扩展名**，如 `FireBallMissileLaunch1`）；空 = 不播放。**主动技能（`CD > 0`）必填**，同 Sname 的 Lv1~5 行保持一致；`CD = 0` 的被动/职业/连接/道具行留空。施法时由基类 `Skill.CheckBurst` 在确认发动时统一播放 `GameManager.Instance.PlaySound("Sounds/Skill/" + skillCfg.Sound)`，**脚本内禁止自行播放施法音效**（不经过 `CheckBurst` 的被动钩子如 `OnAttack` 不配 `Sound`） |
+
+**音效管理规则**：
+
+- 资源目录：`Assets/Resources/Sounds/Skill/`；`Sound` 只写文件名（不含 `.wav` 扩展名），运行时走 `Resources.Load` 加载；新增音效文件后由 Unity 自动生成 `.meta`，禁止手工创建/修改 `.meta`。
+- 选音来源：从 `F:\ArtResource\音效\war3\spell\` 按技能类型与元素（火/冰/雷/毒/暗/治疗/增益/防御/召唤/物理/控制）挑选合适的音效，复制到 `Assets/Resources/Sounds/Skill/`；只复制实际被引用的文件，避免把整个目录塞进工程。
+- 填写要求：凡有 `CD` 的主动技能（含英雄技能、羁绊/职业触发技能、道具触发技能）都必须配 `Sound`；无 `CD` 的被动技能留空。同一 Sname 各等级行共用同一个音效名，不随等级变化。
+- 多个技能可复用同一音效名，减少资源数量；音效名必须与 `Assets/Resources/Sounds/Skill/` 下实际文件名完全一致（大小写敏感）。
 
 ### 2.9 连锁与光环列
 
@@ -255,10 +263,10 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 
 ### 2.11 SkillBaseConfig（模板展开表）
 
-`SkillBaseConfig_s.cs` 与 `SkillConfig` **列结构完全一致（43 列）**，存放「模板 + 组件」展开后的效果列；`ConfigManager.Init()` 依次 `SkillConfig.Load()` / `SkillBaseConfig.Load()`，并在 `PostModify()` 开头调用 `ApplySkillBase()`：
+`SkillBaseConfig_s.cs` 与 `SkillConfig` 列结构基本一致（43 列，不含表现列 `Sound`，`Sound` 以 `SkillConfig` 为准不参与覆盖），存放「模板 + 组件」展开后的效果列；`ConfigManager.Init()` 依次 `SkillConfig.Load()` / `SkillBaseConfig.Load()`，并在 `PostModify()` 开头调用 `ApplySkillBase()`：
 
 - **触发条件**：`SkillConfig.Template` 非空即为模板化技能；同 Id 缺失 `SkillBaseConfig` 行时记 `GameLog.Warn` 并沿用原值。
-- **覆盖列（22 列，仅模板/组件能改写的效果列）**：`Rate CD MpCost StartMpRate TriggerCondition Range Area SelectOnly SelectFirst TargetType TargetCount DamageStrength HealStrength Strength2 StrengthBuff1 BuffId BuffTime SummonTag SummonCount SummonTime SummonHitInterval SummonSpeed`。身份列与表现列（`ScriptName Action SelfEffect HitEffect AreaEffect Icon LinkSelf LinkTeam DamageType HurtTag ItemId`）**不覆盖**，一律以 SkillConfig 为准；`StartMpRate` 仅当 SkillBase 值 >0（组件显式配置，如 61/62 初始法力）时覆盖，否则保留 SkillConfig 手配值；需要让某项参与覆盖时，把对应 key 加进工具的 `EffectColumns` 白名单并同步此列表。
+- **覆盖列（22 列，仅模板/组件能改写的效果列）**：`Rate CD MpCost StartMpRate TriggerCondition Range Area SelectOnly SelectFirst TargetType TargetCount DamageStrength HealStrength Strength2 StrengthBuff1 BuffId BuffTime SummonTag SummonCount SummonTime SummonHitInterval SummonSpeed`。身份列与表现列（`ScriptName Action SelfEffect HitEffect AreaEffect Icon Sound LinkSelf LinkTeam DamageType HurtTag ItemId`）**不覆盖**，一律以 SkillConfig 为准；`StartMpRate` 仅当 SkillBase 值 >0（组件显式配置，如 61/62 初始法力）时覆盖，否则保留 SkillConfig 手配值；需要让某项参与覆盖时，把对应 key 加进工具的 `EffectColumns` 白名单并同步此列表。
 - **保留列（9 列身份列）**：`Id Name Sname Version Descript Type Template Modules Lv`。
 - **展开规则（k-v 映射）**：模板先按 `Effect` 的绑定把 `Lv` 对应数值写入目标列/槽（伤害模板=`DamageStrength`、治疗模板=`HealStrength`，两者互斥清零）；随后 `Range`/`Area`/`TargetCount` 仅在模板值 >0 时覆盖（Range 默认 40、Area 默认小范围 20、TargetCount 群体 3/单体 1），`CD` 取模板，`MpCost` = 模板 `MpCost × 10`；再按**技能自己 `Modules`** 顺序展开每个组件的 `Effect`（列写入 / `Buff:短名:槽键` 追加 `BuffId`+`StrengthBuff1` / `TargetType:标记` / `TriggerCondition` / `Strength2:键`）。`BuffId`/`StrengthBuff1`/`Strength2`/`TargetType` 已手配的键不覆盖，只补缺失项。`BuffTime` 取模板与各组件提供值的最大值，再乘 `BuffTimeRate`（多个取最大值）；`BuffEffectRate` 对 `BuffConfig.BuffAttrDynamic` 的槽键数值乘算（手配键不参与，`BuffAttrConst` 不参与）。模板默认 `Modules` 只参与估值与推荐校验，**不注入任何效果**（当前所有模板 `Modules` 均为空，需要组件请配到技能行，不要放模板）。
 - **可被组件写入的列**：`EffectColumns` = `DamageStrength HealStrength CD MpCost StartMpRate Range Area TargetCount Rate BuffTime BuffTimeRate BuffEffectRate SelectOnly SelectFirst TargetType TriggerCondition Strength2 Buff SummonCount SummonTime SummonHitInterval SummonSpeed SummonTag`。其中 `BuffTimeRate` 乘最终 `BuffTime`，`BuffEffectRate` 对 `BuffConfig.BuffAttrDynamic` 的键乘算（两者只参与展开，不落到技能表列）。目标筛选类组件（`3000~3999`）写 `SelectOnly:`/`SelectFirst:`，行为标记才写 `TargetType:`（如 `3090 施法者必含`→`TargetType:selfAlways`）。
@@ -364,6 +372,7 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 - [ ] `ScriptName` 类存在且已加入 `.csproj`
 - [ ] `BuffId` 短名在 `BuffConfig` 存在；`BuffTime` 合理（常规 1~10 秒；永久效果走脚本改属性，不用超大 BuffTime 模拟）
 - [ ] `HitEffect`/`AreaEffect`/`SelfEffect` 特效名在 `EffectConfig` 存在
+- [ ] 主动技能（`CD>0`）`Sound` 非空且 `Assets/Resources/Sounds/Skill/<Sound>.wav` 存在，同 Sname 各等级行一致；`CD=0` 留空
 - [ ] 列表选人半径用 `Area`，范围技能 `Area ≠ 0`（除非确为全图）
 - [ ] `TargetCount>0` 的随机截断与脚本 `RandomSelect` 匹配
 - [ ] Lv2~5 的 Descript 为空，Lv1 模板引用的 key 在本行都有值
