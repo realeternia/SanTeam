@@ -27,6 +27,7 @@ using UnityEngine;
 /// · execute / shieldBonus / missingHp / highHp / vsJob / soldierDamage / critRateBonus / distanceAmp（ApplyDamageModifiers）
 /// · antiShield / mpBurn / mpTransfer / 击退 pushMin~pushMax / 拖回出生点 pullToSpawn / selfHurt / selfBuff / dispel（AfterDamage）
 /// · hitCount / hitInterval = 多段攻击：第1段立即结算，第2段起每隔 hitInterval 秒追加命中（默认1段、间隔0.3秒）
+/// · extraHitChance / extraHitCount = 概率追加段数：每次施放按 extraHitChance 概率额外追加 extraHitCount 段（默认 1 段）
 /// · selfDash / selfJump / selfBackstep = 先冲到目标身前/跳到落点再结算，或命中后退（组件 9042~9044）；移动中禁止重复发动
 /// 伤害体系派生（各自覆写 CheckAidSkill，自动继承上述全部组件能力）：
 /// · SkillComDamageArea        范围伤害 + 可选 Buff（目标中心 / self 自身中心）
@@ -99,10 +100,19 @@ public class SkillComDamageSingle : Skill
             owner.StartCoroutine(Backstep(target));
 
         // 多段攻击：hitCount>1 时按 hitInterval 秒间隔追加命中（默认1段，保持原有单体技能行为）
-        var hitCount = Mathf.Max(1, (int)GetStr2("hitCount", 1f));
+        var hitCount = Mathf.Max(1, (int)GetStr2("hitCount", 1f)) + RollExtraHits();
         if (hitCount > 1)
             owner.StartCoroutine(ExtraHits(target, hitCount, Mathf.Max(0f, GetStr2("hitInterval", DefaultHitInterval))));
         return true;
+    }
+
+    /// <summary>概率追加段数：extraHitChance（0~1）命中时返回 extraHitCount（默认 1），未命中返回 0。</summary>
+    protected int RollExtraHits()
+    {
+        var chance = GetStr2("extraHitChance", 0f);
+        if (chance <= 0f || SysRandom.Value >= chance)
+            return 0;
+        return Mathf.Max(1, (int)GetStr2("extraHitCount", 1f));
     }
 
     /// <summary>位移到 dest 后回调 onArrive；未配位移组件返回 false（由调用方走原地结算）。</summary>

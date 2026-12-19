@@ -271,6 +271,7 @@ namespace CommonConfig
             config[9092] = new SkillTemplateComponentConfig(9092, "冲击波两段·0.5秒", "施放节奏", new string[]{"冲击波伤害大","冲击波伤害中","冲击波伤害小"}, "Strength2:hitCount=2;Strength2:hitInterval=0.5", 2, 2f, "冲击波连发 2 波，每 0.5 秒追加一波，每波按完整伤害结算（目标死亡则截断）", "按总波数与单波数值折算总输出，注意目标死亡会截断剩余波数", false);
             config[9093] = new SkillTemplateComponentConfig(9093, "冲击波两段·1秒", "施放节奏", new string[]{"冲击波伤害大","冲击波伤害中","冲击波伤害小"}, "Strength2:hitCount=2;Strength2:hitInterval=1", 2, 2f, "冲击波连发 2 波，每 1 秒追加一波，每波按完整伤害结算（目标死亡则截断）", "按总波数与单波数值折算总输出，注意目标死亡会截断剩余波数", false);
             config[9094] = new SkillTemplateComponentConfig(9094, "冲击波三段", "施放节奏", new string[]{"冲击波伤害大","冲击波伤害中","冲击波伤害小"}, "Strength2:hitCount=3;Strength2:hitInterval=0.5", 3, 3f, "冲击波连发 3 波，每 0.5 秒追加一波，每波按完整伤害结算（目标死亡则截断）", "按总波数与单波数值折算总输出，注意目标死亡会截断剩余波数", false);
+            config[9096] = new SkillTemplateComponentConfig(9096, "概率额外一击", "施放节奏", null, "Strength2:extraHitChance=0.5;Strength2:extraHitCount=1", 1, 1f, "多段技能在 hitCount 基础上，50% 概率额外追加 1 段/波（如基础 2 波 → 50% 概率共 3 波，每波仍按完整伤害结算）", "按期望追加段数（概率×追加段数）折算总输出，注意目标死亡会截断剩余波数", false);
             config[9095] = new SkillTemplateComponentConfig(9095, "伤害累计治疗", "特殊机制", new string[]{"持续伤害大","持续伤害中","持续伤害小"}, "Strength2:healAccum=1", 2, 2f, "持续伤害场每秒把该秒对敌人造成的实际伤害累计起来，治疗范围内生命最低的友军（治疗量=累计伤害，跨秒清零）", "特殊机制，人工评审", true);
             config[9190] = new SkillTemplateComponentConfig(9190, "持续场移动", "特殊机制", new string[]{"持续伤害大","持续伤害中","持续伤害小"}, "Strength2:moveDist=40", 2, 1.5f, "持续伤害场沿方向移动（moveDist）", "特殊机制，人工评审", true);
 

@@ -8,7 +8,8 @@ using UnityEngine;
 /// 配置了 BuffId 时额外给命中目标挂该 buff（如惊雷减速，比例取 Buff 短名对应键，如「缓」= slow），
 /// 未配置 BuffId 的技能不挂 buff。
 /// 配置了 Strength2 的 pushMin/pushMax 时，命中后沿"自身→目标"方向把目标随机推开 pushMin~pushMax 距离。
-/// 多段冲击波：Strength2 配 hitCount（>1）与 hitInterval 时，首波立即发射，之后每 hitInterval 秒追加一波（默认 1 波，行为不变）。
+/// 多段冲击波：Strength2 配 hitCount（>1）与 hitInterval 时，首波立即发射，之后每 hitInterval 秒追加一波（默认 1 波，行为不变）；
+/// 另可配 extraHitChance（0~1）与 extraHitCount，按概率追加额外波数（如夏侯渊·猎鹰 50% 概率多射 1 波）。
 /// 多箭随机散射（太史慈·连珠）见 SkillAidDamageLineVolley；环形 8 向冲击波（董卓·暴虐）见 SkillAidDamageShockWaveRing。
 /// </summary>
 public class SkillComDamageShockWave : SkillComDamageSingle
@@ -32,8 +33,8 @@ public class SkillComDamageShockWave : SkillComDamageSingle
 
         FireWave(target);
 
-        // 多段冲击波：hitCount>1 时按 hitInterval 秒间隔追加（默认 1 波，保持原有单体冲击波行为）
-        var hitCount = Mathf.Max(1, (int)GetStr2("hitCount", 1f));
+        // 多段冲击波：hitCount>1 时按 hitInterval 秒间隔追加（默认 1 波，保持原有单体冲击波行为）；extraHitChance 概率追加额外波数
+        var hitCount = Mathf.Max(1, (int)GetStr2("hitCount", 1f)) + RollExtraHits();
         if (hitCount > 1)
             owner.StartCoroutine(ExtraWaves(target, hitCount, Mathf.Max(0.05f, GetStr2("hitInterval", 0.3f))));
 
