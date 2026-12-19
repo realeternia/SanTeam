@@ -658,7 +658,7 @@ namespace SkillBaseTool
             Col.SummonTag, Col.SummonCount, Col.SummonTime, Col.SummonHitInterval, Col.SummonSpeed,
         };
 
-        /// <summary>展开写入器：把模板/组件的 k-v 绑定落到 43 列与各字符串槽位。</summary>
+        /// <summary>展开写入器：把模板/组件的 k-v 绑定落到 44 列与各字符串槽位。</summary>
         private sealed class BaseWriter
         {
             public readonly string[] B;
@@ -1240,6 +1240,7 @@ namespace SkillBaseTool
                 case Col.HitEffect: return "命中特效";
                 case Col.AreaEffect: return "范围特效";
                 case Col.Icon: return "图标";
+                case Col.Sound: return "音效";
                 case Col.LinkSelf: return "连接加成";
                 case Col.LinkTeam: return "队伍加成";
                 default: return "列" + col;

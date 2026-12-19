@@ -224,6 +224,12 @@ public static class SysColor
         public static readonly Color DefaultLine = new Color(0.4f, 0.4f, 0.4f, 1f); // 默认连线-暗灰(#666666)
     }
 
+    // 技能专属配色
+    public static class Skill
+    {
+        public static readonly Color DrainLaserGreen = new Color(0.3f, 1f, 0.62f, 1f); // 诸葛·吸血连接激光-绿(#4DFF9E)
+    }
+
     public static class Chess
     {
         public static readonly Color GoldMain = new Color(1f, 0.843f, 0f, 1f);

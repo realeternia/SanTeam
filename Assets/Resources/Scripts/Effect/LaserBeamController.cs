@@ -42,6 +42,7 @@ public class LaserBeamController : MonoBehaviour
     public float pulseSpeed = 7f;       // 能量脉动速度（核心粗细与强度呼吸）
     public float pulseAmp = 0.3f;       // 能量脉动幅度（0~1，越大"缩放"感越明显）
     public float tipBoost = 1.5f;       // 末端能量堆积（命中端更亮）
+    public bool connectTarget = false;  // 点到点连接模式：激光长度实时取发射源到目标的水平距离并直接指向目标（用于吸血/连线类激光）
 
     [Header("Impact Settings")]
     public string impactEffect = "LaserImpactSpark"; // 命中目标时播放的粒子特效（EffectConfig 特效名，留空则不播）
@@ -119,12 +120,23 @@ public class LaserBeamController : MonoBehaviour
             return;
         }
 
-        // 缓慢转向当前目标
+        // 连接模式下目标死亡/销毁即销毁激光（除非一方死亡）
+        if (connectTarget && (target == null || target.hp <= 0))
+        {
+            Dispose();
+            return;
+        }
+
+        // 缓慢转向当前目标（连接模式直接对准目标，长度在 UpdateBeamTransform 中实时取目标距离）
         if (target != null)
         {
             var dir = DesiredDir();
             if (dir.sqrMagnitude > 0.0001f)
-                curDir = Vector3.RotateTowards(curDir, dir, turnSpeed * Mathf.Deg2Rad * Time.deltaTime, 0f);
+            {
+                curDir = connectTarget
+                    ? dir
+                    : Vector3.RotateTowards(curDir, dir, turnSpeed * Mathf.Deg2Rad * Time.deltaTime, 0f);
+            }
         }
 
         UpdateBeamTransform();
@@ -166,13 +178,21 @@ public class LaserBeamController : MonoBehaviour
         if (source == null || parentTransform == null)
             return;
 
-        // 激光以发射源为起点沿 curDir 延伸 length，根节点放在激光中点。
-        // 单位根节点多为非等比缩放，按发射源 X 轴（足迹）做标量补偿，保证激光长度恒为配置的世界长度
+        // 激光以发射源为起点沿 curDir 延伸 effLength，根节点放在激光中点：
+        // 普通模式长度=配置的固定 length；连接模式长度=发射源到目标的实时水平距离。
+        var effLength = length;
+        if (connectTarget && target != null)
+        {
+            var delta = target.transform.position - source.transform.position;
+            delta.y = 0f;
+            effLength = Mathf.Max(0.01f, delta.magnitude);
+        }
+        // 单位根节点多为非等比缩放，按发射源 X 轴（足迹）做标量补偿，保证激光长度恒为世界长度
         var emitter = parentTransform.parent;
         var parentScaleX = emitter != null ? emitter.lossyScale.x : 1f;
-        var lengthFactor = parentScaleX != 0f ? length / parentScaleX : length;
+        var lengthFactor = parentScaleX != 0f ? effLength / parentScaleX : effLength;
 
-        parentTransform.position = source.transform.position + curDir * (length * 0.5f);
+        parentTransform.position = source.transform.position + curDir * (effLength * 0.5f);
         parentTransform.rotation = Quaternion.LookRotation(curDir) * Quaternion.Euler(0f, 90f, 0f);
         parentTransform.localScale = new Vector3(lengthFactor, crossScale, crossScale);
     }
@@ -249,6 +269,20 @@ public class LaserBeamController : MonoBehaviour
     /// </summary>
     public static LaserBeamController Spawn(Chess source, Chess target, float length, float hitWidth)
     {
+        return Create(source, target, length, hitWidth, false, default(Color), 1f);
+    }
+
+    /// <summary>
+    /// 创建一道点到点连接激光（自施法者连到目标，长度随目标移动实时变化），可指定配色与粗细倍率；
+    /// thicknessScale 相对预制体默认截面缩放，1=默认，&gt;1 更粗
+    /// </summary>
+    public static LaserBeamController SpawnConnect(Chess source, Chess target, float hitWidth, Color color, float thicknessScale = 1f)
+    {
+        return Create(source, target, 0f, hitWidth, true, color, thicknessScale);
+    }
+
+    private static LaserBeamController Create(Chess source, Chess target, float length, float hitWidth, bool connect, Color color, float thicknessScale)
+    {
         if (source == null)
             return null;
 
@@ -277,6 +311,14 @@ public class LaserBeamController : MonoBehaviour
             beam = beamRenderer.gameObject.AddComponent<LaserBeamController>();
 
         beam.parentTransform = beamRenderer.transform.parent != null ? beamRenderer.transform.parent : beamRenderer.transform;
+        if (connect)
+        {
+            beam.connectTarget = true;
+            beam.beamColor = color;
+            beam.glowColor = color;
+            if (thicknessScale > 0f)
+                beam.crossScale *= thicknessScale;
+        }
         beam.Init(source, target, length, hitWidth);
         return beam;
     }

@@ -1,6 +1,6 @@
 ﻿﻿﻿﻿﻿﻿---
 name: combat-skill-design
-description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与战斗技能设计规范。当需要新增/修改一条技能配置（SkillConfig_s.cs 的 44 列）、分配技能 Id 段、按 Lv1~5 展开、写 Descript 动态引用、配伤害/治疗/护盾/MP/Buff/特效/音效/召唤/连线字段、维护技能模板表与模板组件表（SkillTemplateConfig / SkillTemplateComponentConfig，Template + Modules 组合），或排查配置不生效时使用。纯 Buff/BuffConfig、羁绊、物品掉落配置请另用对应技能。
+description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与战斗技能设计规范。当需要新增/修改一条技能配置（SkillConfig_s.cs 的 44 列）、分配技能 Id 段、按 Lv1~5 展开、写 Descript 动态引用、配伤害/治疗/护盾/MP/Buff/图标/特效/音效/召唤/连线字段、查找图标与音效素材（外部素材库 F:\ArtResource）、维护技能模板表与模板组件表（SkillTemplateConfig / SkillTemplateComponentConfig，Template + Modules 组合），或排查配置不生效时使用。纯 Buff/BuffConfig、羁绊、物品掉落配置请另用对应技能。
 ---
 
 # SkillConfig 表配置方法
@@ -13,7 +13,7 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 2. **套模板**：形态由「模板 + 组件」可表达时（见 2.10），配 `Template` + `Modules` 即可，不要为一组变体新建模板。
 3. **选脚本**：先找现成通用脚本（见第八节），形态一致直接复用；确实没有才新建 `Combat/Skill/SkillXxx.cs`（英文类名，一技能一文件，继承 `Skill`）。
 4. **取 Id**：按第三节段位取下一个空号，同一技能的 5 个等级必须**连号**。
-5. **写 5 行数据**：`Sname` 相同、`Lv` 1~5，除数值字段外其余列**逐行保持一致**；主动技能（`CD>0`）按 2.8 音效规则填 `Sound`。
+5. **写 5 行数据 + 准备图标/音效**：`Sname` 相同、`Lv` 1~5，除数值字段外其余列**逐行保持一致**；`Icon` 按 2.8 图标规则**新找**图标落盘（不复用已有技能图标）；主动技能（`CD>0`）按 2.8 音效规则填 `Sound`（可复用现有音效，也可从外部素材库新找）。
 6. **写 Descript**：只在 Lv1 写模板，其余 4 行留空。
 7. **注册**：新建 `.cs` 必须在 `Assembly-CSharp.csproj` 加 `<Compile Include>`（Editor 脚本加 `Assembly-CSharp-Editor.csproj`）。
 8. **自检**：跑 `scripts/dump_skill.py <Sname>`（见第十节），确认 5 行齐全、Id 连号、脚本/Buff/特效存在。
@@ -168,13 +168,20 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 | `SelfEffect` | string | 施法/触发瞬间在**施法者身上**播的特效名（`EffectConfig.Name`），走 `PlaySelfEffect()` |
 | `HitEffect` | string | 命中主目标时播的特效；单体技能必须有它或导弹表现 |
 | `AreaEffect` | string | 范围特效，按 `Area / EffectManager.AreaEffectBaseRadius(15)` 缩放；空 = 不播 |
-| `Icon` | string | 技能图标资源名（`SkillPic/`） |
+| `Icon` | string | 技能图标资源名（只填文件名，不含目录与扩展名）。英雄个人技能 → `Textures/SkillHero/<Icon>.jpg`（按英雄拼音命名）；职业/羁绊/道具技能 → `Textures/SkillPic/<Icon>.png`。新生成技能必须**新找**图标，见下方「图标管理规则」 |
 | `Sound` | string | 施法音效名（`Assets/Resources/Sounds/Skill/` 下的文件名，**不含扩展名**，如 `FireBallMissileLaunch1`）；空 = 不播放。**主动技能（`CD > 0`）必填**，同 Sname 的 Lv1~5 行保持一致；`CD = 0` 的被动/职业/连接/道具行留空。施法时由基类 `Skill.CheckBurst` 在确认发动时统一播放 `GameManager.Instance.PlaySound("Sounds/Skill/" + skillCfg.Sound)`，**脚本内禁止自行播放施法音效**（不经过 `CheckBurst` 的被动钩子如 `OnAttack` 不配 `Sound`） |
+
+**图标管理规则**：
+
+- 英雄个人技能图标：目录 `Assets/Resources/Textures/SkillHero/`，jpg 64×64，按英雄拼音命名（如 `liubei.jpg`），`Icon` 只填文件名（不含扩展名）；代码走 `TooltipHeroSkill.LoadSkillHeroIcon` 以 `Texture2D` 加载转 Sprite。
+- 职业技能/羁绊技能/道具技能图标：目录 `Assets/Resources/Textures/SkillPic/`，png 64×64，短拼音命名（如 `gu`/`jian`/`shuai`），分类图标 `st0001~st0012` 也在该目录；`Chess` 直接作为材质 `_SecondTex` 贴图，UI 侧按 Sprite 加载。
+- **新生成技能必须新找图标，不直接复用现有技能图标**：英雄个人技能从 `F:\ArtResource\图片\Icon\魔兽图标\WOW\`（3189 张）挑选；其他技能图标从 `F:\ArtResource\图片\Icon\` 下对应图标库挑选。按上表规格（64×64）复制到目标目录，并改成符合命名规则的文件名。
+- 新图标文件由 Unity 自动生成 `.meta`，禁止手工创建/修改 `.meta`；`Icon` 必须与目标目录下实际文件名完全一致（大小写敏感）。
 
 **音效管理规则**：
 
 - 资源目录：`Assets/Resources/Sounds/Skill/`；`Sound` 只写文件名（不含 `.wav` 扩展名），运行时走 `Resources.Load` 加载；新增音效文件后由 Unity 自动生成 `.meta`，禁止手工创建/修改 `.meta`。
-- 选音来源：从 `F:\ArtResource\音效\war3\spell\` 按技能类型与元素（火/冰/雷/毒/暗/治疗/增益/防御/召唤/物理/控制）挑选合适的音效，复制到 `Assets/Resources/Sounds/Skill/`；只复制实际被引用的文件，避免把整个目录塞进工程。
+- 选音来源：**优先复用** `Assets/Resources/Sounds/Skill/` 中已有的音效名（按技能类型与元素，如火/冰/雷/毒/暗/治疗/增益/防御/召唤/物理/控制）；现有音效不合适时，再从 `F:\ArtResource\音效\war3\spell\`（364 个 wav）挑选新音效，复制到 `Assets/Resources/Sounds/Skill/`。只复制实际被引用的文件，避免把整个目录塞进工程。
 - 填写要求：凡有 `CD` 的主动技能（含英雄技能、羁绊/职业触发技能、道具触发技能）都必须配 `Sound`；无 `CD` 的被动技能留空。同一 Sname 各等级行共用同一个音效名，不随等级变化。
 - 多个技能可复用同一音效名，减少资源数量；音效名必须与 `Assets/Resources/Sounds/Skill/` 下实际文件名完全一致（大小写敏感）。
 - 播放范围：仅镜头可视区域内的战斗播放（`Chess.presentationVisible`）；8人同场战场（`MapRule` 1=两队混战 / 2=全场混战）只播人类玩家自己单位的技能音效，避免 AI 技能音效刷屏；PVE 各号位独立打怪不受此限制。判定统一走 `WorldManager.ShouldPlaySkillSound(unit)`。
@@ -373,7 +380,8 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 - [ ] `ScriptName` 类存在且已加入 `.csproj`
 - [ ] `BuffId` 短名在 `BuffConfig` 存在；`BuffTime` 合理（常规 1~10 秒；永久效果走脚本改属性，不用超大 BuffTime 模拟）
 - [ ] `HitEffect`/`AreaEffect`/`SelfEffect` 特效名在 `EffectConfig` 存在
-- [ ] 主动技能（`CD>0`）`Sound` 非空且 `Assets/Resources/Sounds/Skill/<Sound>.wav` 存在，同 Sname 各等级行一致；`CD=0` 留空
+- [ ] `Icon` 非空且对应文件存在（英雄个人技能 `Textures/SkillHero/<Icon>.jpg`，其他 `Textures/SkillPic/<Icon>.png`），且为新找的图标而非复用旧技能图标
+- [ ] 主动技能（`CD>0`）`Sound` 非空且 `Assets/Resources/Sounds/Skill/<Sound>.wav` 存在（复用现有音效或从 `F:\ArtResource\音效\war3\spell\` 新复制），同 Sname 各等级行一致；`CD=0` 留空
 - [ ] 列表选人半径用 `Area`，范围技能 `Area ≠ 0`（除非确为全图）
 - [ ] `TargetCount>0` 的随机截断与脚本 `RandomSelect` 匹配
 - [ ] Lv2~5 的 Descript 为空，Lv1 模板引用的 key 在本行都有值

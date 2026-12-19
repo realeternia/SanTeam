@@ -168,6 +168,7 @@
     <Compile Include="Assets\Resources\Scripts\Tools\HeroScenario.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageLineLaser.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageShockWaveRing.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageAxeBoomerang.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffEvasion.cs" />
     <Compile Include="Assets\Resources\Scripts\Tools\ItemIconLoader.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffSlowDown.cs" />
@@ -200,6 +201,7 @@
     <Compile Include="Assets\Resources\Scripts\Combat\FriendLineManager.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffTimeHeal.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageCastingDrain.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageCastingDrainLaser.cs" />
     <Compile Include="Assets\Resources\Scripts\Configs\ItemConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\FatigueManager.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillEquipInitShieldValue.cs" />

@@ -23,7 +23,8 @@ description: 《三国卡牌》战斗层开发规范：Skill/Buff/Chess 与各�
 - 等级：同一技能在 SkillConfig 按 `Sname` 展开 Lv1~5，`SetLevel(lv)` 切配置行；连锁（兵种/好友特殊）通过修改 `Level` 生效
 - 技能伤害统一公式：`Strength + 关联属性 × SkillDamageAttrRate`（Attr：`ap`=法强 / `might`=无双 / `atk`=武力）；法术伤害再按 `(100+ap)/100` 与目标魔抗结算
 - 主动技能在 `CheckAidSkill()` 里用 `CheckBurst(target)` 做 MP/CD/概率闸门；被动钩子用 `Tick` / `BattleBegin` / `OnCastSuccess` / `OnDeath`
-- 施法音效：主动技能（`CD>0`）在 `SkillConfig.Sound` 填 `Assets/Resources/Sounds/Skill/` 下的文件名（不含扩展名），由基类 `CheckBurst` 确认发动时统一播放 `GameManager.Instance.PlaySound("Sounds/Skill/" + skillCfg.Sound)`；**脚本内不要自行播施法音效**，`Sound` 为空 = 不播放；音效从 `F:\ArtResource\音效\war3\spell` 选取复制（详见 combat-skill-design 2.8）。播放前经 `WorldManager.ShouldPlaySkillSound(owner)` 过滤：仅可视区域内战斗播放，8人同场战场（`MapRule` 1/2）仅人类玩家单位播放，PVE 独立打怪不受限
+- 技能图标：`SkillConfig.Icon` 只填不含扩展名的文件名；英雄个人技能落 `Textures/SkillHero/`（jpg 64×64，英雄拼音名），职业/羁绊/道具技能落 `Textures/SkillPic/`（png 64×64）；新技能图标必须从 `F:\ArtResource\图片\Icon\魔兽图标\WOW`（或 `F:\ArtResource\图片\Icon\` 下对应图标库）新找，不直接复用旧图标（详见 combat-skill-design 2.8）
+- 施法音效：主动技能（`CD>0`）在 `SkillConfig.Sound` 填 `Assets/Resources/Sounds/Skill/` 下的文件名（不含扩展名），由基类 `CheckBurst` 确认发动时统一播放 `GameManager.Instance.PlaySound("Sounds/Skill/" + skillCfg.Sound)`；**脚本内不要自行播施法音效**，`Sound` 为空 = 不播放；音效可复用已有 `Sounds/Skill/` 内的文件，不合适时再从 `F:\ArtResource\音效\war3\spell` 选取复制（详见 combat-skill-design 2.8）。播放前经 `WorldManager.ShouldPlaySkillSound(owner)` 过滤：仅可视区域内战斗播放，8人同场战场（`MapRule` 1/2）仅人类玩家单位播放，PVE 独立打怪不受限
 - 新增 `.cs` 必须加入 `Assembly-CSharp.csproj` 的 `<Compile Include>`
 
 ## 三、Buff 系统

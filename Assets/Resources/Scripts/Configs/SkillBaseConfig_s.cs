@@ -81,6 +81,7 @@ namespace CommonConfig
             {"HitEffect", new FieldMetaInfo("hit", "string", 159, "effect")},
             {"AreaEffect", new FieldMetaInfo("范围特效(仅范围技能用,按Area缩放)", "string", 204, "effect")},
             {"Icon", new FieldMetaInfo("图标", "string", 173)},
+            {"Sound", new FieldMetaInfo("音效名（Resources/Sounds/Skill 下的文件名，不含扩展名；空=不播放）", "string", 150)},
             {"LinkSelf", new FieldMetaInfo("连接英雄加成", "string", 231)},
             {"LinkTeam", new FieldMetaInfo("我方其他英雄加成", "string", 155)},
         };
@@ -256,6 +257,10 @@ namespace CommonConfig
         /// </summary>
         public string Icon;
         /// <summary>
+        ///音效名（Resources/Sounds/Skill 下的文件名，不含扩展名；空=不播放）
+        /// </summary>
+        public string Sound;
+        /// <summary>
         ///职业羁绊-连接英雄加成（该职业每个英雄自身获得，格式"atk+12,armor+6"，职业技能行专用，Lv1~Lv5对应上阵1/2/3/4/5人；soldierAtk/soldierHp例外，施加给本侧全部士兵）
         /// </summary>
         public string LinkSelf;
@@ -265,7 +270,7 @@ namespace CommonConfig
         public string LinkTeam;
 
 
-        public SkillBaseConfig(int Id, string Name, string Sname, float Version, string Descript, string Type, string SelectOnly, string SelectFirst, string Template, string[] Modules, int Lv, float Rate, float CD, int MpCost, float StartMpRate, int MpLimit, string TriggerCondition, int DamageType, string HurtTag, float Range, float Area, string TargetType, int TargetCount, float DamageStrength, float HealStrength, string Strength2, string StrengthBuff1, string BuffId, float BuffTime, string SummonTag, int SummonCount, float SummonTime, float SummonHitInterval, float SummonSpeed, int ItemId, string ScriptName, string Action, string SelfEffect, string HitEffect, string AreaEffect, string Icon, string LinkSelf, string LinkTeam)
+        public SkillBaseConfig(int Id, string Name, string Sname, float Version, string Descript, string Type, string SelectOnly, string SelectFirst, string Template, string[] Modules, int Lv, float Rate, float CD, int MpCost, float StartMpRate, int MpLimit, string TriggerCondition, int DamageType, string HurtTag, float Range, float Area, string TargetType, int TargetCount, float DamageStrength, float HealStrength, string Strength2, string StrengthBuff1, string BuffId, float BuffTime, string SummonTag, int SummonCount, float SummonTime, float SummonHitInterval, float SummonSpeed, int ItemId, string ScriptName, string Action, string SelfEffect, string HitEffect, string AreaEffect, string Icon, string Sound, string LinkSelf, string LinkTeam)
         {
             this.Id = Id;
             this.Name = Name;
@@ -308,6 +313,7 @@ namespace CommonConfig
             this.HitEffect = HitEffect;
             this.AreaEffect = AreaEffect;
             this.Icon = Icon;
+            this.Sound = Sound;
             this.LinkSelf = LinkSelf;
             this.LinkTeam = LinkTeam;
         }

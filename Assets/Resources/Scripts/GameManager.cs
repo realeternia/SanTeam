@@ -158,9 +158,12 @@ public class GameManager : MonoBehaviour
     [HideInInspector] public bool debugFactionShield = true; // 调试阵容：开战时是否结算国家护盾（同阵营羁绊）
     [HideInInspector] public bool debugFriendLine = true; // 调试阵容：开战时是否结算好友连锁（好友羁绊）
 
-    /// <summary>是否配置了调试阵容（任一方填入武将或士兵即视为调试开局）</summary>
+    /// <summary>是否配置了调试阵容（任一方填入武将或士兵即视为调试开局）；正式发布包（非开发版）恒为 false，不会进入调试开战</summary>
     public bool HasDebugLineup()
     {
+        // 正式 Release 包忽略场景中残留的调试阵容配置，强制走正常选牌/商店/战斗流程
+        if (!Debug.isDebugBuild)
+            return false;
         return (debugHeroesSide1 != null && debugHeroesSide1.Count > 0)
             || (debugHeroesSide2 != null && debugHeroesSide2.Count > 0)
             || (debugSoldiersSide1 != null && debugSoldiersSide1.Count > 0)

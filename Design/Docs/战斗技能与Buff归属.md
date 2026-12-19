@@ -3,6 +3,7 @@
 > 整理日期：2026-11-22（脚本命名规范整理后按当前 `SkillConfig` / `HeroConfig` / `BuffConfig` 重新统计）
 > 2026-11-22 变更：袁绍→`SkillComDamageArea`（中心双倍）、黄月英/裴秀→`SkillComBuffArea`、于吉/张春华→`SkillComHealSingle`（治疗诅咒）、貂蝉→`SkillComHealSingle`（链接双方）、荀攸→`SkillComDamageSingle`（多段）；删除 `SkillAidExplode` / `SkillAidMultiHit` / `SkillAidCraftBuff` / `SkillAidCurseHeal` / `SkillAidLifeLink`；徐盛/潘璋/诸葛绪/马谡 归入共享 `SkillComInitAttr`（才干）。
 > 2026-11-28 变更：刘备·仁德→`SkillComBuffArea`（3人加攻+立刻回蓝）、曹叡·压制→`SkillComDamageSingle`（单体伤害+法力转移）、司马炎·一统→`SkillComBuffArea`（近远分档组件）、陆抗·远略→`SkillComDamageSingle`（飞弹+距离增伤）、吕蒙·白衣袭/孙尚香·纵舞/典韦·天降恶来→`SkillComDamageSingle`/`SkillComDamageArea`（冲锋/后退/跳跃组件）；删除 `SkillAidManaTeamShare` / `SkillAidManaSingleBurn` / `SkillAidBuffAreaRangeSplit` / `SkillAidDamageSingleDashBuff` / `SkillAidDamageShotBackstep` / `SkillAidDamageAreaFall`。
+> 2026-12-19 变更：许褚·虎啸→`SkillAidDamageAxeBoomerang`（双飞斧飞出+回旋收回，往返路径命中结算）。
 > 范围：技能脚本命名规范、技能分类与脚本归属、英雄个人技能 → 脚本映射、Buff 归属规则与引用统计
 > 数据源：[SkillConfig_s.cs](../../Assets/Resources/Scripts/Configs/SkillConfig_s.cs)、[HeroConfig_s.cs](../../Assets/Resources/Scripts/Configs/HeroConfig_s.cs)、[BuffConfig_s.cs](../../Assets/Resources/Scripts/Configs/BuffConfig_s.cs)
 
@@ -68,7 +69,8 @@
 | SkillAidDamageSingleDashStealth | 5 | 单伤 | 劫营 |
 | SkillComBuffSingle | 90 | 自增 | 破阵 |
 | SkillAidDamageSingleSummon | 5 | 召唤 | 分兵 |
-| SkillComDamageShockWave | 25 | 群伤 | 贯穿箭 |
+| SkillAidDamageAxeBoomerang | 5 | 群伤 | 虎啸 |
+| SkillComDamageShockWave | 20 | 群伤 | 贯穿箭 |
 | SkillAidDamageLineVolley | 5 | 群伤 | 连珠 |
 | SkillComDamageSingle | 195 | 单伤、单控、兵增 | 蛇毒 |
 | SkillAidSoldierFortify | 5 | 兵增 | 筑垒 |
@@ -150,7 +152,8 @@
 | SkillAidDamageSingleDashStealth | 1 | 甘宁(劫营) |
 | SkillComBuffSingle | 17 | 孙坚(破阵)、马岱(连射)、严颜(固守)、张辽(威震)、徐晃(长驱)、曹仁(天人守城)、郭淮(壁垒)、王凌(举义)、文钦(奋锤)、周泰(不屈)、丁奉(奋威)、凌统(迅射)、张悌(死守)、朱然(坚壁)、华雄(狂暴)、王濬(疾击)、陈群(律令) |
 | SkillAidDamageSingleSummon | 1 | 关羽(分兵) |
-| SkillComDamageShockWave | 5 | 钟会(惊雷)、关兴(复仇)、张苞(蛇矛)、许褚(虎啸)、鞠义(贯穿箭) |
+| SkillComDamageShockWave | 4 | 钟会(惊雷)、关兴(复仇)、张苞(蛇矛)、鞠义(贯穿箭) |
+| SkillAidDamageAxeBoomerang | 1 | 许褚(虎啸) |
 | SkillAidDamageLineVolley | 1 | 太史慈(连珠) |
 | SkillAidDamageShockWaveRing | 1 | 董卓(暴虐) |
 | SkillComDamageSingle | 46 | 刘表(乱政)、马腾(腾驾)、张松(舌辩)、孟获(蛮勇)、夏侯霸(归汉)、廖化(先锋斩)、谯周(劝学)、夏侯惇(歼灭)、夏侯渊(猎鹰)、曹洪(裂盾)、乐进(御斩)、司马懿(隐忍)、程昱(断粮)、文鸯(单骑)、曹真(虎豹)、黄盖(苦肉)、蒋钦(断流)、朱桓(标记)、程普(横扫)、高顺(破甲)、李儒(鸩酒)、陈泰(扬鞭)、杜预(发火)、王双(崩山)、贾充(构陷)、司马攸(清谈)、辛宪英(明鉴)、颜良(斩杀)、许攸(傲言)、高览(御守)、沮授(强弓)、张任(毒箭)、曹彰(突阵)、荀攸(奇策)、曹叡(压制)、陆抗(远略)、吕蒙(白衣袭)、孙尚香(纵舞) |
