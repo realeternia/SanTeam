@@ -316,8 +316,8 @@ public class SkillComDamageSingle : Skill
         return HasSkillFlag("missile") && dmg > 0;
     }
 
-    /// <summary>命中后效果：破盾追加 / 燃烧法力 / 击退 / 驱散（直伤落地即执行，导弹型在命中回调执行）。</summary>
-    private void ApplyHitFollowUps(Chess target, int baseDamage)
+    /// <summary>命中后效果：破盾追加 / 燃烧法力 / 击退 / 驱散（直伤落地即执行，导弹型在命中回调执行；跳跃弹射飞弹命中回调复用）。</summary>
+    protected void ApplyHitFollowUps(Chess target, int baseDamage)
     {
         ApplyAntiShieldBonus(target, baseDamage);
         // 法力转移（mpTransfer）自带燃蓝并转给友军，避免再走 ApplyMpBurn 重复燃烧

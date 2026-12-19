@@ -4,6 +4,7 @@
 > 2026-11-22 变更：袁绍→`SkillComDamageArea`（中心双倍）、黄月英/裴秀→`SkillComBuffArea`、于吉/张春华→`SkillComHealSingle`（治疗诅咒）、貂蝉→`SkillComHealSingle`（链接双方）、荀攸→`SkillComDamageSingle`（多段）；删除 `SkillAidExplode` / `SkillAidMultiHit` / `SkillAidCraftBuff` / `SkillAidCurseHeal` / `SkillAidLifeLink`；徐盛/潘璋/诸葛绪/马谡 归入共享 `SkillComInitAttr`（才干）。
 > 2026-11-28 变更：刘备·仁德→`SkillComBuffArea`（3人加攻+立刻回蓝）、曹叡·压制→`SkillComDamageSingle`（单体伤害+法力转移）、司马炎·一统→`SkillComBuffArea`（近远分档组件）、陆抗·远略→`SkillComDamageSingle`（飞弹+距离增伤）、吕蒙·白衣袭/孙尚香·纵舞/典韦·天降恶来→`SkillComDamageSingle`/`SkillComDamageArea`（冲锋/后退/跳跃组件）；删除 `SkillAidManaTeamShare` / `SkillAidManaSingleBurn` / `SkillAidBuffAreaRangeSplit` / `SkillAidDamageSingleDashBuff` / `SkillAidDamageShotBackstep` / `SkillAidDamageAreaFall`。
 > 2026-12-19 变更：许褚·虎啸→`SkillAidDamageAxeBoomerang`（双飞斧飞出+回旋收回，往返路径命中结算）。
+> 2026-12-20 变更：裴秀·旋斧（原「制图」）→`SkillAidDamageSpiralAxe`（单飞斧螺旋外飞，最多命中5目标、每目标结算一次；施法音效改为 AxeMissile1）。
 > 范围：技能脚本命名规范、技能分类与脚本归属、英雄个人技能 → 脚本映射、Buff 归属规则与引用统计
 > 数据源：[SkillConfig_s.cs](../../Assets/Resources/Scripts/Configs/SkillConfig_s.cs)、[HeroConfig_s.cs](../../Assets/Resources/Scripts/Configs/HeroConfig_s.cs)、[BuffConfig_s.cs](../../Assets/Resources/Scripts/Configs/BuffConfig_s.cs)
 
@@ -45,7 +46,7 @@
 
 | ScriptName | 行数 | 类型 | 技能示例 |
 | --- | --- | --- | --- |
-| SkillComBuffArea | 105 | 群增、单增 | 一统 |
+| SkillComBuffArea | 100 | 群增、单增 | 一统 |
 | SkillComDamageArea | 115 | 群伤、群控 | 暴敛 |
 | SkillComHealArea | 25 | 群疗 | 抚军 |
 | SkillComHealSingle | 30 | 单疗 | 放权 |
@@ -70,6 +71,7 @@
 | SkillComBuffSingle | 90 | 自增 | 破阵 |
 | SkillAidDamageSingleSummon | 5 | 召唤 | 分兵 |
 | SkillAidDamageAxeBoomerang | 5 | 群伤 | 虎啸 |
+| SkillAidDamageSpiralAxe | 5 | 群伤 | 旋斧 |
 | SkillComDamageShockWave | 20 | 群伤 | 贯穿箭 |
 | SkillAidDamageLineVolley | 5 | 群伤 | 连珠 |
 | SkillComDamageSingle | 195 | 单伤、单控、兵增 | 蛇毒 |
@@ -129,7 +131,8 @@
 
 | ScriptName | 英雄数 | 英雄(技能名) |
 | --- | --- | --- |
-| SkillComBuffArea | 21 | 周仓(忠勇)、李严(护军)、杨仪(调度)、李典(御阵)、甄宓(惊鸿)、郭太后(垂帘)、嵇康(绝响)、娄圭(筑城)、大乔(国色)、小乔(鼓舞)、步骘(镇抚)、司马孚(纯臣)、阮籍(长啸)、郭图(强阵)、张梁(黄天)、马良(励军)、荀彧(兵精)、黄月英(巧工)、裴秀(制图)、刘备(仁德)、司马炎(一统) |
+| SkillAidDamageSpiralAxe | 1 | 裴秀(旋斧) |
+| SkillComBuffArea | 20 | 周仓(忠勇)、李严(护军)、杨仪(调度)、李典(御阵)、甄宓(惊鸿)、郭太后(垂帘)、嵇康(绝响)、娄圭(筑城)、大乔(国色)、小乔(鼓舞)、步骘(镇抚)、司马孚(纯臣)、阮籍(长啸)、郭图(强阵)、张梁(黄天)、马良(励军)、荀彧(兵精)、黄月英(巧工)、刘备(仁德)、司马炎(一统) |
 | SkillComDamageArea | 23 | 孙皓(暴敛)、徐庶(困敌)、魏延(奇袭)、黄忠(乱射)、庞统(连锁)、祝融(飞刀)、关平(承志)、刘晔(卸甲)、蒋济(伪书)、毌丘俭(征东)、诸葛诞(举兵)、孙策(破阵冲阵)、韩当(双射)、诸葛恪(刚愎)、贾诩(乱阵)、张绣(枪出如龙)、司马昭(篡逆)、张华(博物)、司马伦(乱政)、文丑(陷阵怒吼)、袁绍(名门)、典韦(天降恶来) |
 | SkillComHealArea | 5 | 蒋琬(抚军)、羊祜(遗爱)、王元姬(淑德)、华佗(青囊)、左慈(天书) |
 | SkillComHealSingle | 6 | 刘璋(守护)、刘禅(放权)、王浑(楼船)、于吉(妖咒)、张春华(狠决)、貂蝉(离间) |
