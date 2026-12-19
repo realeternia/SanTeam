@@ -209,8 +209,8 @@ namespace CommonConfig
             config[12020] = new EffectConfig(12020, "SoftFireBigRed", "红色大火特效", "伤害", "范围", true, "Effect/SoftFireBigRed", "", 10f, 1f, 8f, 1f, "");
             config[12030] = new EffectConfig(12030, "SparkleAreaWhite", "白色闪耀区域特效", "正面", "范围", true, "Effect/SparkleAreaWhite", "", 10f, 1f, 8f, 1f, "");
             config[12040] = new EffectConfig(12040, "SummonStorm", "召唤风暴特效", "伤害", "范围", true, "Effect/SummonStorm", "", 1.2f, 1f, 8f, 1f, "");
-            config[12050] = new EffectConfig(12050, "MagicNovaBlue", "蓝色新星特效", "伤害", "范围", true, "Effect/MagicNovaBlue", "", 4f, 1f, 8f, 1f, "");
-            config[12051] = new EffectConfig(12051, "MagicNovaYellow", "黄色新星特效", "伤害", "范围", true, "Effect/MagicNovaBlue", "", 4f, 1f, 8f, 1f, "#FFBB00");
+            config[12050] = new EffectConfig(12050, "MagicNovaBlue", "蓝色新星特效", "伤害", "范围", true, "Effect/MagicNovaBlue", "", 6f, 1f, 8f, 1f, "");
+            config[12051] = new EffectConfig(12051, "MagicNovaYellow", "黄色新星特效", "伤害", "范围", true, "Effect/MagicNovaBlue", "", 6f, 1f, 8f, 1f, "#FFBB00");
             config[12060] = new EffectConfig(12060, "SwordWhirlwindWhite", "白色剑旋特效", "伤害", "范围", false, "Effect/SwordWhirlwindWhite", "", 4f, 1f, 8f, 1f, "");
             config[12070] = new EffectConfig(12070, "MysticExplosionDark", "紫色神秘爆裂特效AOE", "伤害", "范围", true, "Effect/MysticExplosionDark", "", 3.5f, 1f, 5f, 1f, "");
             config[12071] = new EffectConfig(12071, "MysticExplosionRed", "红色神秘爆裂特效AOE", "伤害", "范围", true, "Effect/MysticExplosionDark", "", 3.5f, 1f, 5f, 1f, "#FF0000");

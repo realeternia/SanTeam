@@ -169,6 +169,7 @@
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageLineLaser.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageShockWaveRing.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageAxeBoomerang.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageMissileExplode.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffEvasion.cs" />
     <Compile Include="Assets\Resources\Scripts\Tools\ItemIconLoader.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffSlowDown.cs" />
