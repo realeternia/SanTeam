@@ -891,11 +891,22 @@ public class Skill
     /// <summary>
     /// 播放施法音效：取 SkillConfig.Sound（Resources/Sounds/Skill 下的文件名，不含扩展名），
     /// 在 CheckBurst 确认发动时统一调用一次；Sound 为空表示该技能不播放音效。
+    /// 仅在镜头可视区域内的战斗播放；8人同场战场（两队混战/全场混战）只播人类玩家自己单位的技能音效。
     /// </summary>
     private void PlayCastSound()
     {
-        if (string.IsNullOrEmpty(skillCfg.Sound))
+        if (string.IsNullOrEmpty(skillCfg.Sound) || owner == null)
             return;
+        var world = WorldManager.Instance;
+        if (world != null)
+        {
+            if (!world.ShouldPlaySkillSound(owner))
+                return;
+        }
+        else if (!owner.presentationVisible)
+        {
+            return;
+        }
         GameManager.Instance.PlaySound(SkillSoundDir + skillCfg.Sound);
     }
 

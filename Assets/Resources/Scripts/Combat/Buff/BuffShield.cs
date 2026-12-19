@@ -6,7 +6,7 @@ public class BuffShield : Buff
 
     // 护盾事件（供战斗模拟器统计，加盾/护盾承伤均归施法者）：
     // OnShieldAdd(caster, target, added)：护盾生效值增量（刷新时只计增量）
-    // OnShieldAbsorb(caster, defender, absorbed)：本盾本次实际抵挡的伤害
+    // OnShieldAbsorb(caster, defender, absorbed)：本盾本次实际抵挡的伤害（defender 为护盾携带者 owner）
     public static event Action<Chess, Chess, int> OnShieldAdd;
     public static event Action<Chess, Chess, int> OnShieldAbsorb;
 
@@ -42,7 +42,7 @@ public class BuffShield : Buff
         return hp;
     }
 
-    public override void DuringCalDamage(Chess defender, ref int damage, string hurtTag)
+    public override void DuringCalDamage(Chess attacker, ref int damage, string hurtTag)
     {
         // 伤害标签为AntiShield(破盾)时绕过护盾直接打血：护盾不吸收该伤害
         if (hurtTag == CombatConst.AntiShieldHurtTag)
@@ -70,13 +70,14 @@ public class BuffShield : Buff
             }
         }
 
-        // 累计本次护盾吸收量到受击者，供战斗模拟器在日志中区分"盾降低"与"实际受伤"
-        if (absorbed > 0 && defender != null)
+        // 累计本次护盾吸收量到受击者（护盾携带者 owner），供战斗模拟器在日志中区分"盾降低"与"实际受伤"
+        // 注意：DuringCalDamage 第一个参数是攻击者，受击者是本 Buff 的携带者 owner
+        if (absorbed > 0 && owner != null)
         {
-            defender.lastShieldAbsorb += absorbed;
+            owner.lastShieldAbsorb += absorbed;
             // 护盾抵挡的伤害归施法者（供战斗模拟器统计承伤榜）
             var evt = OnShieldAbsorb;
-            if (evt != null) evt(caster, defender, absorbed);
+            if (evt != null) evt(caster, owner, absorbed);
         }
 
         if (hp <= 0)

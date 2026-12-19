@@ -93,6 +93,10 @@ public static class GameConst
     /// <summary>购买一次获得的经验</summary>
     public const int ExpBuyAmount = 4;
 
+    // ---- 道具使用限制 ----
+    /// <summary>经验消耗品(tpexp)可对英雄使用的最高品质（1~3：白/绿/蓝；4紫及以上不可使用）</summary>
+    public const int ExpItemMaxHeroQuality = 3;
+
     // ---- 士兵等级体系 ----
     /// <summary>士兵最高等级(30级，每级成长读 SoldierLevelConfig 表；数量由玩家等级决定)</summary>
     public const int SoldierMaxLevel = 30;

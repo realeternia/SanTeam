@@ -116,7 +116,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
                 return;
             }
 
-            // 已绑定存档玩家的席位：交还 AI，保留 playerId/playerConfig/头像，不弹面板
+            // 已绑定存档玩家的席位：交还 AI，保留 playerId/playerConfig/头像，AI 按原角色算法参数托管，不弹面板
             if (!bindPlayer.isAI)
             {
                 bindPlayer.isAI = true;
@@ -353,13 +353,17 @@ public class BagControl : MonoBehaviour, IPanelEvent
             return;
         }
 
+        // 记录原 AI 角色配置Id：切回 AI 托管时按该角色的算法参数继续，头像/名字仍沿用绑定的存档玩家
+        if (seat.aiPlayerId <= 0 && seat.playerId > 0)
+            seat.aiPlayerId = seat.playerId;
+
         seat.playerId = savePlayerId;
         seat.SetPlayerData();
         seat.isAI = false;
         seat.UpdateView();
 
         Bind(seat);
-        GameLog.Info($"玩家{seat.pid} 已绑定存档玩家{savePlayerId}");
+        GameLog.Info($"玩家{seat.pid} 已绑定存档玩家{savePlayerId}（原AI角色{seat.aiPlayerId}）");
     }
 
     // 初始化许愿按钮：注册点击
@@ -971,7 +975,13 @@ public class BagControl : MonoBehaviour, IPanelEvent
         if (!p1.CanUseItemToHero(heroCardId, itemCardId))
         {
             if (itemCfg.Effect == "tpexp")
-                SystemTip.Show($"英雄已满级，无法使用道具{itemCfg.Name}");
+            {
+                bool maxLevel = p1.cards.TryGetValue(heroCardId, out int exp) && HeroSelectionTool.IsHeroCardMaxLevel(exp);
+                if (maxLevel)
+                    SystemTip.Show($"英雄已满级，无法使用道具{itemCfg.Name}");
+                else
+                    SystemTip.Show($"道具{itemCfg.Name}仅可对品质1~{GameConst.ExpItemMaxHeroQuality}的英雄使用");
+            }
             else
                 SystemTip.Show($"只能对拥有{itemCfg.LimitSkillSname}羁绊的英雄使用");
             return;

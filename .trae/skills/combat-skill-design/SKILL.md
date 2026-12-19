@@ -177,6 +177,7 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 - 选音来源：从 `F:\ArtResource\音效\war3\spell\` 按技能类型与元素（火/冰/雷/毒/暗/治疗/增益/防御/召唤/物理/控制）挑选合适的音效，复制到 `Assets/Resources/Sounds/Skill/`；只复制实际被引用的文件，避免把整个目录塞进工程。
 - 填写要求：凡有 `CD` 的主动技能（含英雄技能、羁绊/职业触发技能、道具触发技能）都必须配 `Sound`；无 `CD` 的被动技能留空。同一 Sname 各等级行共用同一个音效名，不随等级变化。
 - 多个技能可复用同一音效名，减少资源数量；音效名必须与 `Assets/Resources/Sounds/Skill/` 下实际文件名完全一致（大小写敏感）。
+- 播放范围：仅镜头可视区域内的战斗播放（`Chess.presentationVisible`）；8人同场战场（`MapRule` 1=两队混战 / 2=全场混战）只播人类玩家自己单位的技能音效，避免 AI 技能音效刷屏；PVE 各号位独立打怪不受此限制。判定统一走 `WorldManager.ShouldPlaySkillSound(unit)`。
 
 ### 2.9 连锁与光环列
 

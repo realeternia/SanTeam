@@ -84,8 +84,21 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     [CustomSerializeField]
     public int playerId;  //配置表id
+    // 原 AI 角色配置Id：AI 席位被玩家接管时记录，切回 AI 托管后仍按该角色的算法参数运行（0=未记录，沿用 playerId）
+    [CustomSerializeField]
+    public int aiPlayerId;
     // 在 PlayerInfo 类中添加 AICardConfig 实例
     public PlayerConfig playerConfig;
+    // AI 托管使用的配置：被玩家接管过的席位用原 AI 角色配置，避免读到存档玩家配置里全 0 的算法参数
+    public PlayerConfig AiConfig
+    {
+        get
+        {
+            if (aiPlayerId > 0 && PlayerConfig.HasConfig(aiPlayerId))
+                return PlayerConfig.GetConfig(aiPlayerId);
+            return playerConfig;
+        }
+    }
 
     public string imgPath{ get { return "Textures/" + playerConfig.Imgpath; } }
     public Color lineColor;
@@ -128,6 +141,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         pid = id;
         playerId = pid1;
+        aiPlayerId = 0;
         isAI = id > 0;
 
         gold = 0;
@@ -146,6 +160,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         pid = id;
         playerId = pid1;
+        aiPlayerId = 0;
         isAI = id > 0;
 
         gold = 0;
@@ -402,7 +417,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     // 道具是否可对指定英雄卡使用：
     // 1) ItemConfig.LimitSkillSname 非空时，目标英雄需属于该技能的好友羁绊组（如万民书限定「仁」）
-    // 2) 经验消耗品（tpexp）：英雄卡满级(Lv5)或未持有时不可使用
+    // 2) 经验消耗品（tpexp）：英雄卡满级(Lv5)、未持有或品质超过上限(1~3)时不可使用
     public bool CanUseItemToHero(int heroId, int itemId)
     {
         var itemCfg = ItemConfig.GetConfig(itemId);
@@ -416,6 +431,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         {
             int exp;
             if (!cards.TryGetValue(heroId, out exp) || HeroSelectionTool.IsHeroCardMaxLevel(exp))
+                return false;
+            int quality = HeroScenario.GetQuality(heroId);
+            if (quality < 1 || quality > GameConst.ExpItemMaxHeroQuality)
                 return false;
         }
         return true;
@@ -431,7 +449,13 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             if (failCfg == null)
                 GameLog.Error($"道具使用失败：道具配置不存在 itemId={itemId}");
             else if (failCfg.Effect == "tpexp")
-                GameLog.Warn($"道具{itemId}使用失败：英雄{heroId}未持有或已满级，无法增加经验，已取消");
+            {
+                int quality = HeroScenario.GetQuality(heroId);
+                if (quality < 1 || quality > GameConst.ExpItemMaxHeroQuality)
+                    GameLog.Warn($"道具{itemId}使用失败：英雄{heroId}品质{quality}超出允许范围1~{GameConst.ExpItemMaxHeroQuality}，已取消");
+                else
+                    GameLog.Warn($"道具{itemId}使用失败：英雄{heroId}未持有或已满级，无法增加经验，已取消");
+            }
             else
                 GameLog.Warn($"道具{itemId}限定了使用对象：仅可对拥有技能「{failCfg.LimitSkillSname}」的英雄使用，heroId={heroId} 不满足，已取消");
             return false;
@@ -2012,6 +2036,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             SerializableData serializableData = JsonUtility.FromJson<SerializableData>(json);
 
             // 未随存档持久化的运行时状态先清空，避免切换存档时残留上一局数据
+            aiPlayerId = 0;
             likeCount = 2;
             wishHeroes = new int[GameConst.WishSlotCount];
             nextSkip = false;

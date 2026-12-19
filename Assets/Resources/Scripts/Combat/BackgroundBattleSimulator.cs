@@ -13,7 +13,7 @@ public static class BackgroundBattleSimulator
 {
     /// <summary>战力下限，避免双方战力为 0 时权重为 0</summary>
     private const float MinCombatPower = 1f;
-    /// <summary>后台落单玩家（rule0 无对手/rule1 不成队）按野怪模拟时的野怪战力 = 自身战力 × 该系数</summary>
+    /// <summary>后台落单玩家（rule0/rule1 单数玩家单独打野怪 1v1）按野怪模拟时的野怪战力 = 自身战力 × 该系数</summary>
     private const float OddMonsterPowerRatio = 0.7f;
     /// <summary>PVE 回合后台玩家击败怪物的基础胜率（后台不做真实战斗，取近似值）</summary>
     private const float PveWinChance = 0.85f;
@@ -110,14 +110,15 @@ public static class BackgroundBattleSimulator
         }
     }
 
-    // rule1：按战力分成两队比较总战力，图内判胜负；落单者（后台组不含玩家控制座位）直接判胜
+    // rule1：其余玩家按战力均分两队比较总战力，图内判胜负；
+    // 奇数时随机挑一名落单者单独打野怪 1v1（与前台一致，按近似胜率判定，不再直接判胜）
     private static void SimulateTeams(List<PlayerInfo> players)
     {
         var pool = Shuffle(players);
-        PlayerInfo freeWinner = null;
+        PlayerInfo solo = null;
         if (pool.Count % 2 == 1)
         {
-            freeWinner = pool[pool.Count - 1];
+            solo = pool[pool.Count - 1];
             pool.RemoveAt(pool.Count - 1);
         }
 
@@ -135,8 +136,12 @@ public static class BackgroundBattleSimulator
         for (int i = half; i < pool.Count; i++)
             ApplyResult(pool[i], !team1Win, team1Win ? 2 : 10, -1, true);
 
-        if (freeWinner != null)
-            ApplyResult(freeWinner, true, 10, -1, true);
+        if (solo != null)
+        {
+            float soloPower = GetCombatPower(solo);
+            bool win = RollWin(soloPower, soloPower * OddMonsterPowerRatio);
+            ApplyResult(solo, win, win ? 10 : 2, -1, true);
+        }
     }
 
     // rule2：全员按「战力 × 随机浮动」排名，只有第 1 名获胜；

@@ -161,7 +161,7 @@ public static class PlayerAI
     {
         if (playerInfo != null && playerInfo.fixCards != null && playerInfo.fixCards.Count > 0)
             return playerInfo.fixCards;
-        return GetFixCards(playerInfo != null && playerInfo.playerConfig != null ? playerInfo.playerConfig.Id : -1);
+        return GetFixCards(playerInfo != null && playerInfo.AiConfig != null ? playerInfo.AiConfig.Id : -1);
     }
 
 
@@ -183,7 +183,7 @@ public static class PlayerAI
 
         // 士兵强化：每局商店开始随机 0-1，小于 UpgradeSoldierRate 时花金币强化 1 级士兵
         // （士兵向卡组（相的运筹、鼓手光环等）收益更高，故巴爸/巴妈配置为 0.3，其余 0.1）
-        float upgradeSoldierRate = playerInfo.playerConfig.UpgradeSoldierRate;
+        float upgradeSoldierRate = playerInfo.AiConfig.UpgradeSoldierRate;
         if (upgradeSoldierRate > 0f && SysRandom.Value < upgradeSoldierRate)
         {
             if (playerInfo.SodLvup())
@@ -201,7 +201,7 @@ public static class PlayerAI
             return;
 
         var round = GameManager.Instance.year;
-        float expected = round * ((GameConst.BattleWinExp + GameConst.BattleLoseExp) / 2f +playerInfo.playerConfig.ExpCheckOff);
+        float expected = round * ((GameConst.BattleWinExp + GameConst.BattleLoseExp) / 2f +playerInfo.AiConfig.ExpCheckOff);
         int actual = playerInfo.GetTotalExp();
         if (actual >= expected)
             return;
@@ -225,7 +225,7 @@ public static class PlayerAI
                 break;
             bought++;
         }
-        GameLog.Debug($"AI玩家{playerInfo.pid} 经验检查 实际{actual}<期望{expected:F1}(系数{playerInfo.playerConfig.ExpCheckOff:F2}) 概率{prob:F2} 买经验{bought}次(花{bought * GameConst.ExpBuyGoldCost}金)");
+        GameLog.Debug($"AI玩家{playerInfo.pid} 经验检查 实际{actual}<期望{expected:F1}(系数{playerInfo.AiConfig.ExpCheckOff:F2}) 概率{prob:F2} 买经验{bought}次(花{bought * GameConst.ExpBuyGoldCost}金)");
     }
 
     // 淘汰清仓：到达该玩家的淘汰回合后，把"非主力上阵"且品质在淘汰线及以下的英雄卡逐回合卖出。
@@ -292,7 +292,7 @@ public static class PlayerAI
     // 当前淘汰线：0=未到回合不淘汰；1=淘汰品质1卡；2=淘汰品质2及以下卡（取两者中较大的已生效档位）
     public static int GetEliminateMaxQuality(PlayerInfo playerInfo)
     {
-        var cfg = playerInfo == null ? null : playerInfo.playerConfig;
+        var cfg = playerInfo == null ? null : playerInfo.AiConfig;
         if (cfg == null)
             return 0;
 
@@ -309,7 +309,7 @@ public static class PlayerAI
     // smart(=聪明度/99) 越高偏移越小（±1 以内），越低越大（最多 ±5）；偏移方向按 pid 固定，一局内稳定不抖动
     private static int GetEliminateRound(PlayerInfo playerInfo, int baseRound)
     {
-        float smart = Mathf.Clamp(playerInfo.playerConfig.Intelligence, 1, 99) / 99f;
+        float smart = Mathf.Clamp(playerInfo.AiConfig.Intelligence, 1, 99) / 99f;
         int offset = Mathf.RoundToInt((1f - smart) * AIConst.EliminateRoundMaxOffset);
         if (playerInfo.pid % 2 != 0)
             offset = -offset;
@@ -397,7 +397,7 @@ public static class PlayerAI
 
         var year = GameManager.Instance.year;
         
-        var playerConfig = playerInfo.playerConfig;
+        var playerConfig = playerInfo.AiConfig;
         var cards = playerInfo.cards;
 
         // 过滤出真正可考虑的候选：买得起 + 英雄卡 + 非满级同卡 + 通过淘汰过滤（与 AI 刷新判定共用同一口径）
@@ -598,7 +598,7 @@ public static class PlayerAI
     // 上阵卡仅当战力在上阵阵容中排后三（人数<=3 时都算后三）才允许卖
     private static bool TrySellCardsToAfford(PlayerInfo playerInfo, ShopOffer offer)
     {
-        if (playerInfo == null || offer == null || playerInfo.playerConfig == null)
+        if (playerInfo == null || offer == null || playerInfo.AiConfig == null)
             return false;
 
         int need = offer.price - playerInfo.gold;
@@ -814,7 +814,7 @@ public static class PlayerAI
             float stackMultiplier = AIConst.SellValueMultiplierMin
                 + (AIConst.SellValueMultiplierMax - AIConst.SellValueMultiplierMin) * Mathf.Clamp01(stackRatio);
             value *= stackMultiplier;
-            float sellBias = GetSellCostBias(price, GameManager.Instance.year, playerInfo.playerConfig);
+            float sellBias = GetSellCostBias(price, GameManager.Instance.year, playerInfo.AiConfig);
             value *= 1f + sellBias;
             sortDataList.Add(new Tuple<int, float, int>(cardId, value, price));
         }
@@ -832,7 +832,7 @@ public static class PlayerAI
             int lvl = HeroSelectionTool.GetCardLevel(cards[id], true);
             int cnt = cards[id];
             float price = t.Item3;
-            float sellBias = GetSellCostBias((int)price, GameManager.Instance.year, playerInfo.playerConfig);
+            float sellBias = GetSellCostBias((int)price, GameManager.Instance.year, playerInfo.AiConfig);
             sb.AppendLine($"  卡ID:{id}, 名称:{cfg.Name}, 等级:{lvl}, 数量:{cnt}, 价格:{price}, 价值:{t.Item2:F2}, sellBias:{sellBias:F2}");
         }
         GameLog.Debug(sb.ToString());
@@ -959,7 +959,7 @@ public static class PlayerAI
             return false;
 
         int year = GameManager.Instance.year;
-        var playerConfig = playerInfo.playerConfig;
+        var playerConfig = playerInfo.AiConfig;
         var cards = playerInfo.cards;
 
         // 锁卡评估必须包含"当前买不起"的卡，且只看预设名单内的卡
@@ -1020,7 +1020,7 @@ public static class PlayerAI
     // 读档后 fixCards 为空时，会在进入商店买牌时按当前配置重新生成，之后走正常流程
     private static void EnsureFixCards(PlayerInfo playerInfo)
     {
-        var playerConfig = playerInfo.playerConfig;
+        var playerConfig = playerInfo.AiConfig;
         if (playerConfig == null || playerConfig.FixCardQuota <= 0)
             return;
         if (playerInfo.fixCards.Count > 0)
@@ -1049,7 +1049,7 @@ public static class PlayerAI
     // 只按总价（品质×张数）从低到高优先，高品质/多张卡加惩罚尽量后卖；每回合最多腾 3 个。
     private static void MakeRoomForFixCards(PlayerInfo playerInfo)
     {
-        var playerConfig = playerInfo.playerConfig;
+        var playerConfig = playerInfo.AiConfig;
         var presetCards = GetPresetCards(playerInfo);
         if (playerConfig == null || presetCards == null || presetCards.Count == 0)
             return;
@@ -1115,12 +1115,12 @@ public static class PlayerAI
 
     public static int GetHeroCardSoftCap(PlayerInfo playerInfo)
     {
-        if (playerInfo == null || playerInfo.playerConfig == null)
+        if (playerInfo == null || playerInfo.AiConfig == null)
         {
             GameLog.Warn("GetHeroCardSoftCap 参数为空，上限按0处理");
             return 0;
         }
-        return playerInfo.GetSlotCount() + playerInfo.playerConfig.Cardherolimit;
+        return playerInfo.GetSlotCount() + playerInfo.AiConfig.Cardherolimit;
     }
 
     public static int GetHeroCardHardCap(PlayerInfo playerInfo)
@@ -1193,7 +1193,7 @@ public static class PlayerAI
     private static AiContext BuildContext(PlayerInfo playerInfo, List<int> strongList)
     {
         var ctx = new AiContext();
-        ctx.cfg = playerInfo.playerConfig;
+        ctx.cfg = playerInfo.AiConfig;
         ctx.lineup = strongList;
         foreach (var heroId in strongList)
         {

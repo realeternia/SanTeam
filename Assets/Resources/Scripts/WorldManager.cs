@@ -56,7 +56,7 @@ public class WorldManager : MonoBehaviour
     private bool isPveRound = false; // 本场是否为PVE（打怪物拿掉落）
     private List<System.Tuple<int, int>> pveMonsterSpawns = null; // PVE怪物布阵（怪物id, 布阵格0~24：0=左上，24=右下）
     private int oddPlayerSide = 0; // 单数存活玩家时随机选中的玩家号位（0=本场没有）
-    private int oddMonsterSide = 0; // 与该玩家对应的野怪号位（rule0为敌方，rule1为友方助战）
+    private int oddMonsterSide = 0; // 与该玩家对应的野怪号位（rule0为对手；rule1为独立1v1对手，不与两队交战）
     /// <summary>PVE怪物每回合的攻防成长系数：属性 = 配置值 × (1 + 系数 × (回合-1))，怪物配置本身不带等级成长</summary>
     private const float MonsterRoundGrowthPerRound = 0.06f;
     /// <summary>PVE怪物号位相对玩家号位的偏移：玩家号位1~8对应的怪物使用9~16号位，IsEnemy按差值8配对</summary>
@@ -836,21 +836,29 @@ public class WorldManager : MonoBehaviour
             return currentMatch;
         }
 
+        int rule = mapInfo != null ? MapConfig.GetConfig(mapInfo.Mapid).Rule : 0;
+
         // 单数存活玩家（3人及以上）：随机挑一名排名第3及以后的玩家（生命值排名，生命高者为前列），
-        // rule0让其对面刷野怪、rule1为其本方刷野怪助战
+        // rule0让其对面刷野怪 1v1；rule1让一名 AI 玩家单独去打野怪 1v1，其余玩家凑对等队
         int oddPid = -1;
         if (!isPveRound && n >= 3 && n % 2 == 1)
         {
             var byLife = alive.OrderByDescending(pid => GameManager.Instance.GetPlayer(pid).mark).ToList();
+            if (rule == 1)
+            {
+                // 4v4落单者只选AI（人类/被控座位不单独去打野怪），其余玩家才能凑成对等两队
+                byLife = byLife.Where(pid => GameManager.Instance.GetPlayer(pid).isAI).ToList();
+                if (byLife.Count == 0)
+                    GameLog.Warn($"[匹配] rule1单数玩家({n}人)没有可单独打野怪的AI玩家，回退顺序占位");
+            }
             var candidates = byLife.Skip(2).ToList();
             oddPid = candidates.Count > 0
                 ? candidates[SysRandom.Range(0, candidates.Count)]
-                : byLife[byLife.Count - 1];
+                : (byLife.Count > 0 ? byLife[byLife.Count - 1] : -1);
         }
 
-        int rule = mapInfo != null ? MapConfig.GetConfig(mapInfo.Mapid).Rule : 0;
         if (oddPid >= 0 && rule == 1)
-            AssignTeamSlotsWithMonster(alive, oddPid);
+            AssignTeamSlotsWithDuelMonster(alive, oddPid);
         else if (oddPid >= 0)
             AssignPairSlotsWithMonster(alive, oddPid);
         else
@@ -939,18 +947,16 @@ public class WorldManager : MonoBehaviour
         }
     }
 
-    // rule1团队 + 单数玩家：玩家+助战野怪总数(numSides)从1号位起连续占位（先用前面的初始点），
-    // 按号位奇偶分两队（1/3/5/7 与 2/4/6/8），被选中玩家与其助战野怪同队且占用最后两个同队号位
-    private void AssignTeamSlotsWithMonster(List<int> alive, int oddPid)
+    // rule1团队 + 单数玩家：选中的 AI 在最后两个号位(7/8)与野怪单独 1v1（该对局与两队互不交战），
+    // 其余玩家从1号位起连续占位并按号位奇偶均分两队（如 7 人 → 3v3 + 1 名 AI 打野怪）
+    private void AssignTeamSlotsWithDuelMonster(List<int> alive, int oddPid)
     {
-        int numSides = alive.Count + 1;          // 玩家 + 野怪总数（单数玩家+1后必为偶数）
-        int monsterSlot = numSides - 1;          // 0-based 最后一个号位
-        int specialSlot = numSides - 3;          // 与野怪奇偶相同、同队的前一个号位（被选中玩家）
-
-        currentMatch[specialSlot] = oddPid;
-        currentMatch[monsterSlot] = -1;          // 野怪不占玩家槽位，生成时按 oddMonsterSide 单独刷
-        oddPlayerSide = specialSlot + 1;
-        oddMonsterSide = monsterSlot + 1;
+        const int duelPlayerSlot = 6;   // 0-based：7号位（与8号位同属一组配对，UnitTargeting 优先锁定配对对手）
+        const int duelMonsterSlot = 7;  // 0-based：8号位
+        currentMatch[duelPlayerSlot] = oddPid;
+        currentMatch[duelMonsterSlot] = -1; // 野怪不占玩家槽位，生成时按 oddMonsterSide 单独刷
+        oddPlayerSide = duelPlayerSlot + 1;
+        oddMonsterSide = duelMonsterSlot + 1;
 
         var others = alive.Where(pid => pid != oddPid).ToList();
         ShufflePids(others);
@@ -962,13 +968,13 @@ public class WorldManager : MonoBehaviour
             currentMatch[0] = 0;
         }
 
-        // 剩余玩家按1号位起顺序填未被占用的号位（号位连续，不留空洞）
+        // 剩余玩家按1号位起顺序填未被占用的号位（只填1~6号位，保证两队人数相等）
         int idx = 0;
         foreach (var pid in others)
         {
-            while (idx < numSides && currentMatch[idx] >= 0)
+            while (idx < duelPlayerSlot && currentMatch[idx] >= 0)
                 idx++;
-            if (idx >= numSides)
+            if (idx >= duelPlayerSlot)
             {
                 GameLog.Error($"团队匹配号位不足：玩家{pid}未能分配号位");
                 break;
@@ -1170,7 +1176,7 @@ public class WorldManager : MonoBehaviour
                     CreateCastleHUD(p, center, side);
                 }
 
-                // 单数存活玩家：在 oddMonsterSide 刷一组野怪（rule0为对手、rule1为助战，由号位奇偶决定敌我）
+                // 单数存活玩家：在 oddMonsterSide 刷一组野怪（rule0为对手、rule1为独立1v1对手，由号位奇偶决定敌我）
                 if (oddMonsterSide >= 1)
                 {
                     if (pveMonsterSpawns == null || pveMonsterSpawns.Count == 0)
@@ -2363,6 +2369,10 @@ public class WorldManager : MonoBehaviour
         }
         if (MapConfig.GetConfig(mapInfo.Mapid).Rule == 1)
         {
+            // 单数玩家的野怪 1v1 对局：7号位(AI)与8号位(野怪)只互为敌人，不参与两队阵营交战
+            if (oddMonsterSide > 0 && (a == oddPlayerSide || a == oddMonsterSide || b == oddPlayerSide || b == oddMonsterSide))
+                return (a == oddPlayerSide && b == oddMonsterSide) || (a == oddMonsterSide && b == oddPlayerSide);
+
             // 阵营1、3、4为一个阵营，阵营2、5、6为另一个阵营
             bool isTeam1 = a == 1 || a == 3 || a == 5 || a == 7;
             bool isTeam2 = a == 2 || a == 4 || a == 6 || a == 8;
@@ -2580,13 +2590,28 @@ public class WorldManager : MonoBehaviour
         }
         else if (MapConfig.GetConfig(mapInfo.Mapid).Rule == 1)
         {
-            // 团队模式逻辑：检查两个阵营是否还有存活单位（直接读存活计数）
-            bool team1HasUnits = aliveUnitCount[1] > 0 || aliveUnitCount[3] > 0 || aliveUnitCount[5] > 0 || aliveUnitCount[7] > 0;
-            bool team2HasUnits = aliveUnitCount[2] > 0 || aliveUnitCount[4] > 0 || aliveUnitCount[6] > 0 || aliveUnitCount[8] > 0;
+            // 单数玩家时 7号位(AI)与8号位(野怪)为独立 1v1 对局，主战场为 1~6 号位的两队
+            bool hasDuel = oddMonsterSide > 0;
+            bool team1HasUnits;
+            bool team2HasUnits;
+            if (hasDuel)
+            {
+                team1HasUnits = aliveUnitCount[1] > 0 || aliveUnitCount[3] > 0 || aliveUnitCount[5] > 0;
+                team2HasUnits = aliveUnitCount[2] > 0 || aliveUnitCount[4] > 0 || aliveUnitCount[6] > 0;
+            }
+            else
+            {
+                team1HasUnits = aliveUnitCount[1] > 0 || aliveUnitCount[3] > 0 || aliveUnitCount[5] > 0 || aliveUnitCount[7] > 0;
+                team2HasUnits = aliveUnitCount[2] > 0 || aliveUnitCount[4] > 0 || aliveUnitCount[6] > 0 || aliveUnitCount[8] > 0;
+            }
+            bool teamResolved = !team1HasUnits || !team2HasUnits;
+            bool duelResolved = !hasDuel
+                || aliveUnitCount[oddPlayerSide] <= 0
+                || aliveUnitCount[oddMonsterSide] <= 0;
 
-            GameLog.Debug($"id:{dieUnit.id} dieUnit.side:{dieUnit.side} 团队1存活:{team1HasUnits} 团队2存活:{team2HasUnits}");
-            // 如果一个阵营被全灭，另一个阵营获胜
-            if (!team1HasUnits || !team2HasUnits)
+            GameLog.Debug($"id:{dieUnit.id} dieUnit.side:{dieUnit.side} 团队1存活:{team1HasUnits} 团队2存活:{team2HasUnits} 1v1已结束:{duelResolved}");
+            // 主战场分出胜负且 1v1 对局结束才结算整场战斗
+            if (teamResolved && duelResolved)
             {
                 // 通知玩家战斗结果
                 int[] match = GetMatch();
@@ -2595,9 +2620,15 @@ public class WorldManager : MonoBehaviour
                     int pid = match[i];
                     if (pid < 0)
                         continue;
-                    int playerSide = i + 1; // 假设match索引对应阵营1-6
-                    bool isTeam1 = playerSide == 1 || playerSide == 3 || playerSide == 5 || playerSide == 7;
-                    bool isWinner = (isTeam1 && team1HasUnits) || (!isTeam1 && team2HasUnits);
+                    int playerSide = i + 1;
+                    bool isWinner;
+                    if (hasDuel && playerSide == oddPlayerSide)
+                        isWinner = aliveUnitCount[oddPlayerSide] > 0; // 打野怪 1v1：自身存活即胜（同刻同灭判负）
+                    else
+                    {
+                        bool isTeam1 = playerSide == 1 || playerSide == 3 || playerSide == 5 || playerSide == 7;
+                        isWinner = (isTeam1 && team1HasUnits) || (!isTeam1 && team2HasUnits);
+                    }
 
                     if (isWinner)
                         killMark[pid] = 10;
@@ -2607,10 +2638,15 @@ public class WorldManager : MonoBehaviour
                     GameManager.Instance.GetPlayer(pid).onBattleResult(isWinner, killMark[pid]);
                 }
                 gameFinish = true;
-                // 人类玩家胜负按其实际参战号位所在的队伍判定（淘汰玩家 battleSide=0 记为失败）
+                // 人类玩家胜负按其实际参战号位判定（1v1 对局看自身存活，两队看所在队存活；淘汰玩家 battleSide=0 记为失败）
                 int p0Side = GameManager.Instance.GetPlayer(0).battleSide;
-                bool p0Team1 = p0Side == 1 || p0Side == 3 || p0Side == 5 || p0Side == 7;
-                hasWin = p0Side >= 1 && (p0Team1 ? team1HasUnits : team2HasUnits);
+                if (hasDuel && p0Side == oddPlayerSide)
+                    hasWin = aliveUnitCount[oddPlayerSide] > 0;
+                else
+                {
+                    bool p0Team1 = p0Side == 1 || p0Side == 3 || p0Side == 5 || p0Side == 7;
+                    hasWin = p0Side >= 1 && (p0Team1 ? team1HasUnits : team2HasUnits);
+                }
             }
         }
        else if (MapConfig.GetConfig(mapInfo.Mapid).Rule == 2)
@@ -3282,6 +3318,26 @@ public class WorldManager : MonoBehaviour
         if (side >= sidePresentationVisible.Length)
             return true;
         return sidePresentationVisible[side];
+    }
+
+    /// <summary>本场是否为 PVE 回合（各号位独立打怪，不按同场混战限制音效）</summary>
+    public bool IsPveRound { get { return isPveRound; } }
+
+    /// <summary>
+    /// 技能施法音效是否播放：所属战斗需在镜头可视区域内（presentationVisible）；
+    /// 8人同场战场（MapRule 1=两队混战 / 2=全场混战）只播人类玩家自己单位的技能音效，避免 AI 技能音效同时刷屏；
+    /// PVE 为各号位独立打怪，仍按可见性正常播放。
+    /// </summary>
+    public bool ShouldPlaySkillSound(Chess unit)
+    {
+        if (unit == null || !unit.presentationVisible)
+            return false;
+        if (!isPveRound && MapRule > 0)
+        {
+            var player = unit.GetPlayerInfo();
+            return player != null && !player.isAI;
+        }
+        return true;
     }
 
     /// <summary>
