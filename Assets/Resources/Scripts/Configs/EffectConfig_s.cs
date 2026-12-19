@@ -231,6 +231,7 @@ namespace CommonConfig
             config[12190] = new EffectConfig(12190, "Par_IceClusterSingle", "冰山技能", "伤害", "范围", true, "Effect/Par_IceClusterSingle", "", 4f, 1f, 5f, 1f, "");
             config[12200] = new EffectConfig(12200, "EarthSpike", "地刺技能", "伤害", "范围", true, "Effect/EarthSpike", "", 4f, 1f, 5f, 1f, "");
             config[12201] = new EffectConfig(12201, "EarthSpikeBig", "大地刺技能", "伤害", "范围", true, "Effect/EarthSpikeBig", "", 4f, 1f, 5f, 1f, "");
+            config[12202] = new EffectConfig(12202, "EarthStomp", "战争践踏特效", "伤害", "范围", true, "Effect/EarthStomp", "", 1.5f, 2f, 5f, 1f, "");
             config[13000] = new EffectConfig(13000, "BloodExplosion", "鲜血爆裂特效", "伤害", "Buff", true, "Effect/BloodExplosion", "", 3f, 1f, 8f, 1f, "");
             config[13010] = new EffectConfig(13010, "HeartStream", "爱心流光特效", "正面", "Buff", true, "Effect/HeartStream", "", 8f, 1f, 8f, 1f, "");
             config[13020] = new EffectConfig(13020, "ShieldSoftBlue", "蓝色护盾特效", "正面", "Buff", true, "Effect/ShieldSoftBlue", "", 3f, 1f, 8f, 1f, "");

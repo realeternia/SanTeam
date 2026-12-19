@@ -206,6 +206,7 @@
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillComHealAreaCasting.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffLock.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageAreaWall.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageAreaChain.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidAreaWallBuff.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\RankPanelManager.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\StudentTalentPanelControl.cs" />

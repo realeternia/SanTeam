@@ -215,6 +215,7 @@ namespace CommonConfig
             config[3140] = new SkillTemplateComponentConfig(3140, "受击·伤害源为英雄", "目标筛选", new string[]{"Defend"}, "Strength2:DamageSource=hero", 2, -1f, "仅当本次伤害来源为英雄时触发防御（小兵/召唤物造成的伤害不触发）", "限制触发来源，按覆盖率折价", false);
             config[3150] = new SkillTemplateComponentConfig(3150, "受击·伤害>自身生命3%", "施放节奏", new string[]{"Defend"}, "Strength2:minHpRate=0.03", 2, -1f, "仅当本次伤害超过自身最大生命的 3% 时触发防御，过滤小额伤害", "限制触发频率，按覆盖率折价", false);
             config[3160] = new SkillTemplateComponentConfig(3160, "护后筛选", "目标筛选", null, "SelectFirst:nearestToOwnCastle", 1, .3f, "优先锁定离我方城堡最近的敌人（用于保护后排）", "选择性越强未必更贵；看是否提高击杀或救援效率", false);
+            config[3170] = new SkillTemplateComponentConfig(3170, "英雄优先", "目标筛选", null, "SelectFirst:heroFirst", 1, .3f, "优先选择英雄单位，范围内无英雄时回退其余单位（士兵/召唤物）", "选择性本身不增值，看是否契合阵容", false);
             config[4000] = new SkillTemplateComponentConfig(4000, "斩杀", "增伤", null, "TargetType:execute;Strength2:execRate=3;Strength2:execHp=0.3", 3, 3f, "按血量阈值直接击杀或额外倍率", "按目标低于阈值时的覆盖比例折算额外倍率", false);
             config[4010] = new SkillTemplateComponentConfig(4010, "残血增伤", "增伤", null, "TargetType:missingHp;Strength2:missingHpRate=0.7", 2, 2f, "按施法者已损失生命追加伤害（missingHpRate）", "按施法者残血阶段的平均损失生命折算增伤", false);
             config[4020] = new SkillTemplateComponentConfig(4020, "高血增伤", "增伤", null, "TargetType:highHp;Strength2:highHpThreshold=0.5;Strength2:highHpRate=0.5", 3, 3f, "目标生命比例高于阈值（highHpThreshold，默认 50%）时，本次伤害 ×(1+highHpRate)（默认 +50%）", "按目标处于高血量阶段的时间占比与增伤比例估值", false);
@@ -245,7 +246,7 @@ namespace CommonConfig
             config[6100] = new SkillTemplateComponentConfig(6100, "折射增幅·小", "伤害组", new string[]{"单体伤害大","单体伤害中","单体伤害小"}, "Strength2:refractAmp=0.15", 1, 1.5f, "折射比例 +15%（与折射比例加算，如 30% → 45%）", "正向项：按折射目标数与增量折算", true);
             config[6101] = new SkillTemplateComponentConfig(6101, "折射增幅·中", "伤害组", new string[]{"单体伤害大","单体伤害中","单体伤害小"}, "Strength2:refractAmp=0.3", 2, 3f, "折射比例 +30%（与折射比例加算，如 30% → 60%）", "正向项：按折射目标数与增量折算", true);
             config[6102] = new SkillTemplateComponentConfig(6102, "折射增幅·逐级", "伤害组", new string[]{"单体伤害大","单体伤害中","单体伤害小"}, "Strength2:refractAmp=0,0.05,0.1,0.15,0.2", 2, 2f, "折射比例随等级递增：Lv1~5 依次 +0%/+5%/+10%/+15%/+20%（加算）", "正向项：按各级增量与目标数折算", true);
-            config[8000] = new SkillTemplateComponentConfig(8000, "士兵士气", "士兵", null, "TargetType:morale;BuffTime=999", 2, 1.5f, "施放后为我方全体小兵各叠一层士兵士气（每层+5攻击、+5护甲，战斗内近似永久）", "按覆盖士兵数与每层攻击/护甲折算", false);
+            config[8000] = new SkillTemplateComponentConfig(8000, "士兵士气", "士兵", null, "TargetType:morale", 2, 1.5f, "施放后为我方全体小兵各叠一层士兵士气（每层+5攻击、+5护甲，战斗内近似永久）", "按覆盖士兵数与每层攻击/护甲折算", false);
             config[8010] = new SkillTemplateComponentConfig(8010, "士兵增伤", "士兵", null, "Strength2:soldierDamage=0.02,0.025,0.03,0.035,0.04", 2, 2f, "伤害随我方存活士兵数提升：伤害 × (1 + 士兵数 × soldierDamage)", "按平均存活士兵数与每兵增伤折算期望收益", false);
             config[8020] = new SkillTemplateComponentConfig(8020, "士兵回蓝", "士兵", null, "Strength2:soldierMpRestore=0.1,0.15,0.2,0.25,0.3", 2, 1.5f, "施放成功后按我方存活士兵数直接回复 MP：每名士兵 0.1~0.3 点，单次最多回复 3 点", "按平均存活士兵数与每兵回蓝折算 MP 收益", false);
             config[8030] = new SkillTemplateComponentConfig(8030, "周围友军加盾", "士兵", new string[]{"Damage"}, "Buff:盾;Strength2:shieldPerLv=100;BuffTime=4;TargetType:allyShield", 2, 2f, "施放时为自身与 Area 内其他友军套护盾（盾，含小兵），护盾量 =100×技能等级（Lv1 100 … Lv5 500），持续 BuffTime 秒", "按覆盖友军数与护盾量估值", false);

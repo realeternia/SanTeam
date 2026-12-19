@@ -909,8 +909,13 @@ namespace SkillBaseTool
             {
                 // 手配优先：同名 key 已手配在任一槽位（Strength2 / StrengthBuff1）时都不覆盖；
                 // 非手配时后写覆盖先写（模板默认值可被组件改写，如 jumpDecay）
-                if (string.IsNullOrEmpty(key) || handS2Keys.Contains(key) || handBuffKeys.Contains(key))
+                if (string.IsNullOrEmpty(key) || handS2Keys.Contains(key))
                     return;
+                if (handBuffKeys.Contains(key))
+                {
+                    Warnings.Add("StrengthBuff1 中存在应写在 Strength2 的键「" + key + "」，已跳过写入 Strength2，请改配到 Strength2");
+                    return;
+                }
                 int idx = s2.FindIndex(x => x.StartsWith(key + ":", StringComparison.Ordinal));
                 if (idx >= 0)
                     s2[idx] = key + ":" + NumText(v);
@@ -921,8 +926,13 @@ namespace SkillBaseTool
 
             private void ApplyStrength2Text(string key, string text)
             {
-                if (string.IsNullOrEmpty(key) || handS2Keys.Contains(key) || handBuffKeys.Contains(key))
+                if (string.IsNullOrEmpty(key) || handS2Keys.Contains(key))
                     return;
+                if (handBuffKeys.Contains(key))
+                {
+                    Warnings.Add("StrengthBuff1 中存在应写在 Strength2 的键「" + key + "」，已跳过写入 Strength2，请改配到 Strength2");
+                    return;
+                }
                 int idx = s2.FindIndex(x => x.StartsWith(key + ":", StringComparison.Ordinal));
                 if (idx >= 0)
                     s2[idx] = key + ":" + text;
@@ -992,9 +1002,10 @@ namespace SkillBaseTool
 
             /// <summary>
             /// Buff 时长落列：同一技能混配正面 Buff（自身/友军）与负面 Buff（命中敌人）且时长不同时拆分——
-            /// 正面 Buff 与无 Buff 令牌来源（如士兵士气 999，用于群增的近似永久）取最大值写 BuffTime，
+            /// 正面 Buff（BuffConfig.IsPositive=true）取最大值写 BuffTime，
             /// 负面 Buff（BuffConfig.IsPositive=false，如乱/停/惑/嘲/缓/破）取最大值写 Strength2[debuffTime]，
-            /// 运行时 Skill.GetBuffTime 分别取值（避免"护甲5秒+眩晕1.5秒"被取最大成5秒、"混乱1.5秒+士兵士气999秒"被取成999秒）；
+            /// 运行时 Skill.GetBuffTime 分别取值（避免"护甲5秒+眩晕1.5秒"被取最大成5秒）；
+            /// 无 Buff 令牌来源（如组件只声明 BuffTime 不挂 Buff）不参与正面 Buff 时长，仅在无正面/负面来源时兜底；
             /// 只有单侧来源时沿用原逻辑（取最大值，多个不同值告警）。BuffTimeRate 对两类同时乘算。
             /// </summary>
             private void ApplyBuffTimes()
@@ -1022,24 +1033,27 @@ namespace SkillBaseTool
                     else if (g.Tokens.All(IsNegativeBuff))
                         debuffTimes.Add(g.Time);
                     else
-                        neutralTimes.Add(g.Time); // 混合正负或无极性信息：并入主时长
+                        neutralTimes.Add(g.Time); // 混合正负或无极性信息：仅作兜底时长
                 }
 
-                // 主时长来源 = 正面 Buff + 无令牌来源（如士兵士气 999）
+                // 主时长来源 = 正面 Buff；无令牌来源（如只声明 BuffTime 的组件）不覆盖正面 Buff 时长，仅在无正面 Buff 时兜底
                 var mainTimes = new List<float>(positiveTimes);
-                mainTimes.AddRange(neutralTimes);
+                if (mainTimes.Count == 0)
+                    mainTimes.AddRange(neutralTimes);
+                else if (neutralTimes.Any(t => Math.Abs(t - mainTimes.Max()) > 0.0001f))
+                    Warnings.Add("存在无 Buff 令牌的 BuffTime 来源（" + string.Join("/", neutralTimes.Select(x => x.ToString("0.##"))) + "），已忽略，不覆盖正面 Buff 时长");
 
                 if (debuffTimes.Count == 0 || mainTimes.Count == 0)
                 {
-                    float max = BuffTimes.Max();
-                    if (BuffTimes.Distinct().Count() > 1)
+                    float max = mainTimes.Count > 0 ? mainTimes.Max() : BuffTimes.Max();
+                    if (mainTimes.Count == 0 && BuffTimes.Distinct().Count() > 1)
                         Warnings.Add("多个来源提供了不同的 Buff 时长（" + string.Join("/", BuffTimes.Select(x => x.ToString("0.##"))) + "），取最大值 " + max.ToString("0.##"));
                     B[Col.BuffTime] = CfgUtil.NumF(max * rate);
                     return;
                 }
 
                 if (mainTimes.Distinct().Count() > 1)
-                    Warnings.Add("多个正面/通用来源提供了不同的 Buff 时长（" + string.Join("/", mainTimes.Select(x => x.ToString("0.##"))) + "），取最大值 " + mainTimes.Max().ToString("0.##"));
+                    Warnings.Add("多个正面来源提供了不同的 Buff 时长（" + string.Join("/", mainTimes.Select(x => x.ToString("0.##"))) + "），取最大值 " + mainTimes.Max().ToString("0.##"));
                 if (debuffTimes.Distinct().Count() > 1)
                     Warnings.Add("多个负面来源提供了不同的 Buff 时长（" + string.Join("/", debuffTimes.Select(x => x.ToString("0.##"))) + "），取最大值 " + debuffTimes.Max().ToString("0.##"));
                 B[Col.BuffTime] = CfgUtil.NumF(mainTimes.Max() * rate);
