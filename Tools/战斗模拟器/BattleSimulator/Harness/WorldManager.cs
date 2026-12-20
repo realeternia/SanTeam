@@ -653,17 +653,31 @@ public class WorldManager : MonoBehaviour
         missile.MoveToTarget(targetChess, speed > 0f ? speed : Mathf.Max(sourceChess.missileSpeed, 14), sourceChess.missileHight);
     }
 
-    public void CreateHealMissile(Chess sourceChess, Chess targetChess, Vector3 startPos, int skillId, int heal, string effectName, float speed = 0f, Color heroTint = default(Color))
+    public void CreateHealMissile(Chess sourceChess, Chess targetChess, Vector3 startPos, int skillId, int heal, string effectName, float speed = 0f, Color heroTint = default(Color), Action<Chess> onHealHit = null)
     {
         Missile missilePrefab = Resources.Load<Missile>("Prefabs/MissileCom");
         var missile = UnityEngine.Object.Instantiate<Missile>(missilePrefab, startPos, Quaternion.identity, Units.transform);
         missile.Init(sourceChess, 1, effectName, heroTint);
         missile.SetSkillInfo(skillId, 0);
         missile.healAmount = heal;
+        missile.onHealHit = onHealHit;
         missile.MoveToTarget(targetChess, speed > 0f ? speed : Mathf.Max(sourceChess.missileSpeed, 14), sourceChess.missileHight);
     }
 
-    public void CreateSpellMissile(Chess sourceChess, Vector3 targetPos, float time, float speed, float size, int skillId, int damage, string effectName, Func<Chess, float> perTargetDamageMulti = null, Action<Chess> perTargetOnHit = null, Color heroTint = default(Color))
+    // 2 玩家对战模拟无城堡场景，不提供城堡落点
+    public bool TryGetCastlePosition(int side, out Vector3 position)
+    {
+        position = default(Vector3);
+        return false;
+    }
+
+    // 无头模拟不做镜头可视区域/人机过滤，所有单位均允许播放技能音效
+    public bool ShouldPlaySkillSound(Chess unit)
+    {
+        return true;
+    }
+
+    public void CreateSpellMissile(Chess sourceChess, Vector3 targetPos, float time, float speed, float size, int skillId, int damage, string effectName, Func<Chess, float> perTargetDamageMulti = null, Action<Chess> perTargetOnHit = null, Color heroTint = default(Color), System.Collections.Generic.HashSet<Chess> sharedHitTargets = null)
     {
         Missile missilePrefab = Resources.Load<Missile>("Prefabs/MissileCom");
         var missile = UnityEngine.Object.Instantiate<Missile>(missilePrefab, sourceChess.transform.position, Quaternion.identity, Units.transform);
@@ -671,6 +685,7 @@ public class WorldManager : MonoBehaviour
         missile.SetSkillInfo(skillId, damage);
         missile.perTargetDamageMulti = perTargetDamageMulti;
         missile.perTargetOnHit = perTargetOnHit;
+        missile.sharedHitTargets = sharedHitTargets;
         missile.MoveToDirection(targetPos, time, speed);
     }
 

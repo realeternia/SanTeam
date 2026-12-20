@@ -197,12 +197,15 @@ public static class CliRunner
 
     // 用当前配置跑一场并打印结果（headless 入口也复用此方法）
     // equips：装备注入列表 (pid, heroId, itemId)，在战斗开始前绑定到对应英雄
-    public static void RunBattle(int seed, List<int> teamA, List<int> teamB, int soldierCount = 0, int testMp = 0, List<EquipSpec> equips = null)
+    public static void RunBattle(int seed, List<int> teamA, List<int> teamB, int soldierCount = 0, int testMp = 0, List<EquipSpec> equips = null, List<(int id, int lv)> leveledA = null, List<(int id, int lv)> leveledB = null)
     {
         var a = teamA ?? HeroLineup.PickRandomLineup(0);
         var b = teamB ?? HeroLineup.PickRandomLineup(1);
         var battle = new BattleSim();
-        battle.Setup(a, b, soldierCount);
+        if (leveledA != null && leveledB != null)
+            battle.Setup(leveledA, leveledB, soldierCount);
+        else
+            battle.Setup(a, b, soldierCount);
         if (equips != null)
         {
             foreach (var eq in equips)

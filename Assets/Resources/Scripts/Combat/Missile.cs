@@ -31,8 +31,25 @@ public class Missile : MonoBehaviour
     /// <summary>每目标命中回调（可空）：命中单个目标结算伤害后调用，用于给命中目标施加额外效果（如惊雷挂减速）</summary>
     public Action<Chess> perTargetOnHit;
 
+    /// <summary>同波共享已命中集合（可空）：同一波同时发射的多发导弹共用一份，目标被本波任一导弹命中后其余导弹跳过，保证同一波内每目标只结算一次</summary>
+    public HashSet<Chess> sharedHitTargets;
+
     // 命中检测复用列表：弹道飞行期间每个检测点查询一次，避免重复分配
     private readonly List<Chess> detectBuffer = new List<Chess>();
+
+    // ---- 纯表现组件参数（对应 SkillTemplateComponentConfig「弹道放大50%/100%」「弹道残影」「弹道空气扰动」） ----
+    /// <summary>飞弹缩放倍率键（Strength2）：1.5=放大50%，2=放大100%，未配=1</summary>
+    private const string ScaleRateKey = "missileScaleRate";
+    /// <summary>3 重残影标记（TargetType）</summary>
+    private const string AfterimageFlag = "missileAfterimage";
+    /// <summary>空气扰动标记（TargetType）</summary>
+    private const string DistortFlag = "missileDistort";
+    /// <summary>左右扭动标记（TargetType）</summary>
+    private const string WiggleFlag = "missileWiggle";
+    /// <summary>双生标记（TargetType）：左右各一个模型，共 2 个</summary>
+    private const string TwinFlag = "missileTwin";
+    /// <summary>三生标记（TargetType）：原模型居中 + 左右各一个，共 3 个</summary>
+    private const string TripleFlag = "missileTriple";
 
     public void Init(Chess sourceChess, float size, string effectName, Color heroTint = default(Color))
     {
@@ -99,8 +116,8 @@ public class Missile : MonoBehaviour
                 // 世界缩放统一走 EffectConfig.MissileScale，与挂点无关；父级多为非等比缩放，按 X 轴统一标量补偿，避免粒子拉伸变形；未配置时回退 size × prefab 根缩放
                 var cfg = EffectConfig.GetConfigByName(effectName);
                 EffectManager.ApplyTint(missileEffect, cfg, heroTint);
-                float scale = cfg != null && cfg.MissileScale > 0 ? cfg.MissileScale : size * missilePrefab.transform.localScale.x;
-                ApplyVisualScale(missileEffect, scale);
+                float baseScale = cfg != null && cfg.MissileScale > 0 ? cfg.MissileScale : size * missilePrefab.transform.localScale.x;
+                ApplyPresentationComponents(missileEffect, baseScale);
             }
         }
         transform.rotation = Quaternion.LookRotation(targetPos - transform.position);
@@ -134,8 +151,8 @@ public class Missile : MonoBehaviour
                 // 世界缩放统一走 EffectConfig.MissileScale，与挂点无关；父级多为非等比缩放，按 X 轴统一标量补偿，避免粒子拉伸变形；未配置时回退 prefab 根缩放
                 var cfg = EffectConfig.GetConfigByName(effectName);
                 EffectManager.ApplyTint(missileEffect, cfg, heroTint);
-                float scale = cfg != null && cfg.MissileScale > 0 ? cfg.MissileScale : missilePrefab.transform.localScale.x;
-                ApplyVisualScale(missileEffect, scale);
+                float baseScale = cfg != null && cfg.MissileScale > 0 ? cfg.MissileScale : missilePrefab.transform.localScale.x;
+                ApplyPresentationComponents(missileEffect, baseScale);
             }
         }
         transform.position += new Vector3(0f, 5f, 0f);
@@ -265,7 +282,8 @@ public class Missile : MonoBehaviour
 
         WorldManager.Instance.GetEnemyInRange(pos, detectArea, owner.side, detectBuffer);
         var unitsInRange = detectBuffer;
-        unitsInRange.RemoveAll(x => checkedList.Contains(x) || x.hp <= 0); //每个单位结算一次
+        unitsInRange.RemoveAll(x => checkedList.Contains(x) || x.hp <= 0
+            || (sharedHitTargets != null && sharedHitTargets.Contains(x))); //每个单位结算一次（同波共享集合内已命中的目标也跳过）
         if (unitsInRange.Count == 0)
             return;
 
@@ -275,6 +293,8 @@ public class Missile : MonoBehaviour
         foreach (var unit in unitsInRange)
         {
             checkedList.Add(unit);
+            if (sharedHitTargets != null)
+                sharedHitTargets.Add(unit);
             OnCrash(unit);
         }
     }
@@ -315,6 +335,64 @@ public class Missile : MonoBehaviour
             if (perTargetOnHit != null && target != null && target.hp > 0)
                 perTargetOnHit(target);
         }
+    }
+
+    /// <summary>套用纯表现组件：按倍率放大视觉，并按标记挂载残影 / 空气扰动 / 左右扭动 / 双生 / 三生（视觉创建并染色后调用）</summary>
+    private void ApplyPresentationComponents(GameObject visual, float baseScale)
+    {
+        GetPresentationParams(out float scaleRate, out bool afterimage, out bool distort,
+            out bool wiggle, out bool twin, out bool triple);
+        float worldScale = baseScale * scaleRate;
+        ApplyVisualScale(visual, worldScale);
+        if (!afterimage && !distort && !wiggle && !twin && !triple)
+            return;
+        var presentation = gameObject.AddComponent<MissilePresentation>();
+        if (triple)
+            presentation.SetupMultiModels(visual, worldScale, 3);
+        else if (twin)
+            presentation.SetupMultiModels(visual, worldScale, 2);
+        if (afterimage)
+            presentation.SetupAfterimages(visual);
+        if (distort)
+            presentation.SetupAirDistortion(worldScale, heroTint);
+        if (wiggle)
+            presentation.SetupWiggle(visual, worldScale);
+    }
+
+    /// <summary>读取当前技能的纯表现组件参数：缩放倍率及各表现标记（无技能配置时取默认值）</summary>
+    private void GetPresentationParams(out float scaleRate, out bool afterimage, out bool distort,
+        out bool wiggle, out bool twin, out bool triple)
+    {
+        scaleRate = 1f;
+        afterimage = false;
+        distort = false;
+        wiggle = false;
+        twin = false;
+        triple = false;
+        if (skillId <= 0 || !SkillConfig.HasConfig(skillId))
+            return;
+        var cfg = SkillConfig.GetConfig(skillId);
+        scaleRate = ConfigManager.GetSlotValue(cfg.Strength2, ScaleRateKey, 1f);
+        if (scaleRate <= 0f)
+            scaleRate = 1f;
+        afterimage = HasTargetTypeFlag(cfg.TargetType, AfterimageFlag);
+        distort = HasTargetTypeFlag(cfg.TargetType, DistortFlag);
+        wiggle = HasTargetTypeFlag(cfg.TargetType, WiggleFlag);
+        twin = HasTargetTypeFlag(cfg.TargetType, TwinFlag);
+        triple = HasTargetTypeFlag(cfg.TargetType, TripleFlag);
+    }
+
+    /// <summary>判断 TargetType 标记串是否包含指定标记（与 Skill.HasSkillFlag 同口径）</summary>
+    private static bool HasTargetTypeFlag(string targetType, string flag)
+    {
+        if (string.IsNullOrEmpty(targetType) || string.IsNullOrEmpty(flag))
+            return false;
+        foreach (var seg in targetType.Split(new[] { ',', '，', ';', '；', '|' }, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (seg.Trim() == flag)
+                return true;
+        }
+        return false;
     }
 
     /// <summary>飞弹销毁时从所属对局集合移除，避免对局飞弹列表残留已销毁对象</summary>

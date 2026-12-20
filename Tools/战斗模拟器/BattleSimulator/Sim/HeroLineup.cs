@@ -23,6 +23,27 @@ public static class HeroLineup
         return list;
     }
 
+    // 解析 "id[:lv],id[:lv]" 字符串为（英雄 id, 卡牌等级 1~5）列表；省略等级时按 defaultLv
+    public static List<(int id, int lv)> ParseHeroLevelList(string s, int defaultLv = 1)
+    {
+        var list = new List<(int id, int lv)>();
+        if (!string.IsNullOrEmpty(s))
+        {
+            foreach (var part in s.Split(','))
+            {
+                var seg = part.Trim().Split(':');
+                if (seg.Length >= 1 && int.TryParse(seg[0], out int id))
+                {
+                    int lv = defaultLv;
+                    if (seg.Length >= 2 && int.TryParse(seg[1], out int parsedLv))
+                        lv = Math.Max(1, Math.Min(5, parsedLv));
+                    list.Add((id, lv));
+                }
+            }
+        }
+        return list;
+    }
+
     // 全部英雄卡 id（去重）
     public static List<int> AllHeroIds()
     {

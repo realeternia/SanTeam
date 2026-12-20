@@ -2113,7 +2113,7 @@ public class WorldManager : MonoBehaviour
         missile.MoveToTarget(targetChess, speed > 0f ? speed : Mathf.Max(sourceChess.missileSpeed, 14), sourceChess.missileHight);
     }    
 
-    public void CreateSpellMissile(Chess sourceChess, Vector3 targetPos, float time, float speed, float size, int skillId, int damage, string effectName, System.Func<Chess, float> perTargetDamageMulti = null, System.Action<Chess> perTargetOnHit = null, Color heroTint = default(Color))
+    public void CreateSpellMissile(Chess sourceChess, Vector3 targetPos, float time, float speed, float size, int skillId, int damage, string effectName, System.Func<Chess, float> perTargetDamageMulti = null, System.Action<Chess> perTargetOnHit = null, Color heroTint = default(Color), System.Collections.Generic.HashSet<Chess> sharedHitTargets = null)
     {
         // 首先加载导弹预制体
         Missile missilePrefab = Resources.Load<Missile>("Prefabs/MissileCom");
@@ -2124,6 +2124,7 @@ public class WorldManager : MonoBehaviour
         missile.SetSkillInfo(skillId, damage);
         missile.perTargetDamageMulti = perTargetDamageMulti;
         missile.perTargetOnHit = perTargetOnHit;
+        missile.sharedHitTargets = sharedHitTargets;
         RegisterMissile(missile, sourceChess.side);
         missile.MoveToDirection(targetPos, time, speed);
     }

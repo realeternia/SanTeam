@@ -82,6 +82,7 @@ static class Program
             // headless：解析可选参数 seed/soldier/a/b/scenario，未指定则随机阵容 + seed 1
             int seed = 1, soldier = 0, testMp = 0, scenario = 0;
             List<int> teamA = null, teamB = null;
+            List<(int id, int lv)> leveledA = null, leveledB = null;
             var equips = new List<EquipSpec>();
             for (int i = 0; i < args.Length; i++)
             {
@@ -91,8 +92,16 @@ static class Program
                 else if (args[i] == "--soldier" && int.TryParse(args[i + 1], out int sl)) soldier = Math.Max(0, sl);
                 else if (args[i] == "--test-mp" && int.TryParse(args[i + 1], out int tm)) testMp = Math.Max(0, tm);
                 else if (args[i] == "--scenario" && int.TryParse(args[i + 1], out int sc)) scenario = sc;
-                else if (args[i] == "--a") teamA = HeroLineup.ParseHeroList(args[i + 1]);
-                else if (args[i] == "--b") teamB = HeroLineup.ParseHeroList(args[i + 1]);
+                else if (args[i] == "--a")
+                {
+                    teamA = HeroLineup.ParseHeroList(args[i + 1]);
+                    leveledA = HeroLineup.ParseHeroLevelList(args[i + 1]);
+                }
+                else if (args[i] == "--b")
+                {
+                    teamB = HeroLineup.ParseHeroList(args[i + 1]);
+                    leveledB = HeroLineup.ParseHeroLevelList(args[i + 1]);
+                }
                 else if (args[i] == "--equip")
                 {
                     // 格式 pid:heroId:itemId，可重复；pid 0=甲 1=乙
@@ -108,7 +117,7 @@ static class Program
             string eqDesc = string.Join(",", equips.Select(e => e.pid + ":" + e.heroId + ":" + e.itemId));
             if (equips.Count > 0)
                 Utf8Console.WriteLine("装备注入: " + eqDesc);
-            CliRunner.RunBattle(seed, teamA, teamB, soldier, testMp, equips);
+            CliRunner.RunBattle(seed, teamA, teamB, soldier, testMp, equips, leveledA, leveledB);
             return;
         }
 

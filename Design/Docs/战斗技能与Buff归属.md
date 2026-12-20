@@ -6,6 +6,9 @@
 > 2026-12-19 变更：许褚·虎啸→`SkillAidDamageAxeBoomerang`（双飞斧飞出+回旋收回，往返路径命中结算）。
 > 2026-12-20 变更：裴秀·旋斧（原「制图」）→`SkillAidDamageSpiralAxe`（单飞斧螺旋外飞，最多命中5目标、每目标结算一次；施法音效改为 AxeMissile1）。
 > 2026-12-20 变更：陆逊·火海→`SkillAidDamageCastingBarrage`（姜维·流光扩展的持续施法弹幕：4波×4发飞弹平铺、间隔0.75秒、射程70、伤害为流光1/3，移除陷阵）；删除 `SkillAidDamageAreaField`。
+> 2026-12-20 平衡复测：同波4发飞弹重叠会让同一目标单波吃4次伤害（实测过强），新增 `Missile.sharedHitTargets` 共享已命中集合，火海每波发射时传入，同一波内每个目标只结算一次（不同波仍可叠加）。
+> 2026-12-20 形态调整：姜维·流光由 3 道激光（±25°）改为 **5 道**（-50°/-25°/0°/+25°/+50°，`LaserCount=5`）；陆逊·火海每波仍 4 发，平铺偏转角改用独立的 `BarrageSpreadAngle=45°`（-45°/-15°/+15°/+45°，间隔由 16.7° 加宽到 30°）。
+> 2026-12-20 数值削弱：姜维·流光伤害下调 40%，`DamageStrength` 由 35/53/84/140/210 改为 **21/32/50/84/126**（5 道形态下强度过高）。
 > 范围：技能脚本命名规范、技能分类与脚本归属、英雄个人技能 → 脚本映射、Buff 归属规则与引用统计
 > 数据源：[SkillConfig_s.cs](../../Assets/Resources/Scripts/Configs/SkillConfig_s.cs)、[HeroConfig_s.cs](../../Assets/Resources/Scripts/Configs/HeroConfig_s.cs)、[BuffConfig_s.cs](../../Assets/Resources/Scripts/Configs/BuffConfig_s.cs)
 

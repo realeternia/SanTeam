@@ -1,15 +1,18 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
 /// 陆逊·火海（炮，ScriptName = "SkillAidDamageCastingBarrage"）：姜维·流光（SkillAidDamageLineLaser）的持续施法扩展。
 /// 引导期间无法移动/普攻（castingSkillId>0），被晕眩/死亡立即打断；
 /// 起手锁定施法方向，首波立即发射，之后每 hitInterval 秒追加一波，共 hitCount 波；
-/// 每波按 SummonCount 发导弹在 ±LaserSpreadAngle 内均匀平铺（各自独立结算、互不去重，同一目标可被多发叠加命中），
-/// 命中附加效果走基类 OnMissileHit（未配置 BuffId 时不挂 buff）。
+/// 每波按 SummonCount 发导弹在 ±BarrageSpreadAngle 内均匀平铺，同一波的多发导弹共享已命中目标集合（同一波内每个目标只结算一次），
+/// 不同波之间独立结算；命中附加效果走基类 OnMissileHit（未配置 BuffId 时不挂 buff）。
 /// </summary>
 public class SkillAidDamageCastingBarrage : SkillAidDamageLineLaser
 {
+    /// <summary>单侧最大偏转角（度）：每波多发导弹在 ±该角度内等距平铺（比姜维·流光的相邻间隔更宽）</summary>
+    private const float BarrageSpreadAngle = 45f;
     /// <summary>未配置 hitCount 时的默认波数</summary>
     private const int DefaultWaveCount = 1;
     /// <summary>未配置 hitInterval 时的默认波间隔(秒)</summary>
@@ -57,14 +60,16 @@ public class SkillAidDamageCastingBarrage : SkillAidDamageLineLaser
             owner.PlayerAnim(skillCfg.Action);
 
             var startPos = owner.transform.position;
+            // 同一波的多发导弹共享已命中目标集合：同一波内每个目标只结算一次，避免 4 发飞弹重叠对同一目标叠加 4 次伤害
+            var waveHitTargets = new HashSet<Chess>();
             for (var i = 0; i < missileCount; i++)
             {
-                // 平铺：多发时在 ±LaserSpreadAngle 内等距分布（首尾落在两侧偏转角上），单发时朝正前方
+                // 平铺：多发时在 ±BarrageSpreadAngle 内等距分布（首尾落在两侧偏转角上），单发时朝正前方
                 var angle = missileCount > 1
-                    ? -LaserSpreadAngle + i * (2f * LaserSpreadAngle / (missileCount - 1))
+                    ? -BarrageSpreadAngle + i * (2f * BarrageSpreadAngle / (missileCount - 1))
                     : 0f;
                 var dir = Quaternion.Euler(0f, angle, 0f) * forward;
-                FireLaser(startPos, dir, damage);
+                FireLaser(startPos, dir, damage, waveHitTargets);
             }
 
             GameLog.Debug("SkillAidDamageCastingBarrage id=" + id.ToString() + " wave=" + (wave + 1).ToString() + "/" + waveCount.ToString() + " missiles=" + missileCount.ToString() + " damage=" + damage.ToString());

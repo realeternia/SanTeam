@@ -74,6 +74,7 @@
     <Compile Include="Assets\Resources\Scripts\SystemTip.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffShieldValue.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Missile.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\MissilePresentation.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffNoMove.cs" />
     <Compile Include="Assets\Resources\Scripts\Test\EffectTestInit.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondSneakChangePos.cs" />

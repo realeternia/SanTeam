@@ -71,6 +71,12 @@ public class LaserBeamController : MonoBehaviour
         return beam;
     }
 
+    // 连接型激光（诸葛亮·禳星等）：无头环境只需可创建/释放，命中由技能自身按时间结算
+    public static LaserBeamController SpawnConnect(Chess source, Chess target, float hitWidth, Color color, float thicknessScale = 1f)
+    {
+        return Spawn(source, target, 40f, hitWidth > 0f ? hitWidth : 20f);
+    }
+
     public void SetTarget(Chess target)
     {
         this.target = target;
