@@ -5,6 +5,7 @@
 > 2026-11-28 变更：刘备·仁德→`SkillComBuffArea`（3人加攻+立刻回蓝）、曹叡·压制→`SkillComDamageSingle`（单体伤害+法力转移）、司马炎·一统→`SkillComBuffArea`（近远分档组件）、陆抗·远略→`SkillComDamageSingle`（飞弹+距离增伤）、吕蒙·白衣袭/孙尚香·纵舞/典韦·天降恶来→`SkillComDamageSingle`/`SkillComDamageArea`（冲锋/后退/跳跃组件）；删除 `SkillAidManaTeamShare` / `SkillAidManaSingleBurn` / `SkillAidBuffAreaRangeSplit` / `SkillAidDamageSingleDashBuff` / `SkillAidDamageShotBackstep` / `SkillAidDamageAreaFall`。
 > 2026-12-19 变更：许褚·虎啸→`SkillAidDamageAxeBoomerang`（双飞斧飞出+回旋收回，往返路径命中结算）。
 > 2026-12-20 变更：裴秀·旋斧（原「制图」）→`SkillAidDamageSpiralAxe`（单飞斧螺旋外飞，最多命中5目标、每目标结算一次；施法音效改为 AxeMissile1）。
+> 2026-12-20 变更：陆逊·火海→`SkillAidDamageCastingBarrage`（姜维·流光扩展的持续施法弹幕：4波×4发飞弹平铺、间隔0.75秒、射程70、伤害为流光1/3，移除陷阵）；删除 `SkillAidDamageAreaField`。
 > 范围：技能脚本命名规范、技能分类与脚本归属、英雄个人技能 → 脚本映射、Buff 归属规则与引用统计
 > 数据源：[SkillConfig_s.cs](../../Assets/Resources/Scripts/Configs/SkillConfig_s.cs)、[HeroConfig_s.cs](../../Assets/Resources/Scripts/Configs/HeroConfig_s.cs)、[BuffConfig_s.cs](../../Assets/Resources/Scripts/Configs/BuffConfig_s.cs)
 
@@ -56,7 +57,7 @@
 | SkillAidDamageCastingDrain | 5 | 单控 | 魔神 |
 | SkillAidDamageCastingFrontal | 5 | 群伤 | 绝策 |
 | SkillAidDamageCastingLine | 5 | 群伤 | 遗计 |
-| SkillAidDamageAreaField | 5 | 群伤 | 火海 |
+| SkillAidDamageCastingBarrage | 5 | 群伤 | 火海 |
 | SkillAidDamageLineCharge | 5 | 群伤 | 铁骑冲 |
 | SkillAidDamageAreaTeamBuff | 5 | 群伤 | 护驾 |
 | SkillAidDamageLineLaser | 5 | 群伤 | 流光 |
@@ -141,7 +142,7 @@
 | SkillAidDamageCastingDrain | 1 | 吕布(魔神) |
 | SkillAidDamageCastingFrontal | 1 | 陈宫(绝策) |
 | SkillAidDamageCastingLine | 1 | 郭嘉(遗计) |
-| SkillAidDamageAreaField | 1 | 陆逊(火海) |
+| SkillAidDamageCastingBarrage | 1 | 陆逊(火海) |
 | SkillAidDamageLineCharge | 1 | 马超(铁骑冲) |
 | SkillAidDamageAreaTeamBuff | 1 | 曹操(护驾) |
 | SkillAidDamageLineLaser | 1 | 姜维(流光) |
@@ -216,7 +217,7 @@
 | 301001 | 眩晕(乱) | 负 | BuffNoAction | 4 | 枪、谋、吕布、夏侯惇 |
 | 301003 | 增伤(伤) | 负 | BuffDamagedAddRate | 6 | 冲、奸、朱桓、华雄、许攸、刘晔 |
 | 301004 | 减攻(慑) | 负 | BuffAtkDown | 4 | 徐庶、马腾、陈宫、程昱 |
-| 301005 | 陷阵(停) | 负 | BuffNoMove | 6 | 周瑜、邓艾、张昭、陆逊、司马昭、马谡 |
+| 301005 | 陷阵(停) | 负 | BuffNoMove | 5 | 周瑜、邓艾、张昭、司马昭、马谡 |
 | 301006 | 溃败(败) | 负 | BuffTimeDamage | 5 | 张飞、于吉、张任、李儒、蒋钦 |
 | 301007 | 减疗(疫) | 负 | BuffHealDown | 4 | 徐庶、钟会、李儒、魏延 |
 | 301008 | 减速(缓) | 负 | BuffSlowDown | 5 | 钟会、吕蒙、陈泰、荀攸、张松 |

@@ -312,7 +312,7 @@
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondInitEnemyRandomBuff.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondSelfShield.cs" />
     <Compile Include="Assets\Resources\Scripts\Shop\SharedShopMode.cs" />
-    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageAreaField.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageCastingBarrage.cs" />
     <Compile Include="Assets\DOTween\Modules\DOTweenModuleEPOOutline.cs" />
     <Compile Include="Assets\Resources\Scripts\Tools\BGMPlayer.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\LikeHeroPanelControl.cs" />
