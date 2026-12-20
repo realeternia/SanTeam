@@ -50,6 +50,8 @@ public class Missile : MonoBehaviour
     private const string TwinFlag = "missileTwin";
     /// <summary>三生标记（TargetType）：原模型居中 + 左右各一个，共 3 个</summary>
     private const string TripleFlag = "missileTriple";
+    /// <summary>弹道旋转标记（TargetType）：双生/三生绕飞行中心公转，单发绕飞行轴自转</summary>
+    private const string OrbitFlag = "missileOrbit";
 
     public void Init(Chess sourceChess, float size, string effectName, Color heroTint = default(Color))
     {
@@ -337,31 +339,33 @@ public class Missile : MonoBehaviour
         }
     }
 
-    /// <summary>套用纯表现组件：按倍率放大视觉，并按标记挂载残影 / 空气扰动 / 左右扭动 / 双生 / 三生（视觉创建并染色后调用）</summary>
+    /// <summary>套用纯表现组件：按倍率放大视觉，并按标记挂载旋转 / 残影 / 空气扰动 / 左右扭动 / 双生 / 三生（视觉创建并染色后调用）</summary>
     private void ApplyPresentationComponents(GameObject visual, float baseScale)
     {
         GetPresentationParams(out float scaleRate, out bool afterimage, out bool distort,
-            out bool wiggle, out bool twin, out bool triple);
+            out bool wiggle, out bool twin, out bool triple, out bool orbit);
         float worldScale = baseScale * scaleRate;
         ApplyVisualScale(visual, worldScale);
-        if (!afterimage && !distort && !wiggle && !twin && !triple)
+        if (!afterimage && !distort && !wiggle && !twin && !triple && !orbit)
             return;
         var presentation = gameObject.AddComponent<MissilePresentation>();
         if (triple)
             presentation.SetupMultiModels(visual, worldScale, 3);
         else if (twin)
             presentation.SetupMultiModels(visual, worldScale, 2);
+        if (orbit)
+            presentation.SetupOrbit(visual);
         if (afterimage)
             presentation.SetupAfterimages(visual);
         if (distort)
-            presentation.SetupAirDistortion(worldScale, heroTint);
+            presentation.SetupAirDistortion(visual, worldScale, heroTint);
         if (wiggle)
             presentation.SetupWiggle(visual, worldScale);
     }
 
     /// <summary>读取当前技能的纯表现组件参数：缩放倍率及各表现标记（无技能配置时取默认值）</summary>
     private void GetPresentationParams(out float scaleRate, out bool afterimage, out bool distort,
-        out bool wiggle, out bool twin, out bool triple)
+        out bool wiggle, out bool twin, out bool triple, out bool orbit)
     {
         scaleRate = 1f;
         afterimage = false;
@@ -369,6 +373,7 @@ public class Missile : MonoBehaviour
         wiggle = false;
         twin = false;
         triple = false;
+        orbit = false;
         if (skillId <= 0 || !SkillConfig.HasConfig(skillId))
             return;
         var cfg = SkillConfig.GetConfig(skillId);
@@ -380,6 +385,7 @@ public class Missile : MonoBehaviour
         wiggle = HasTargetTypeFlag(cfg.TargetType, WiggleFlag);
         twin = HasTargetTypeFlag(cfg.TargetType, TwinFlag);
         triple = HasTargetTypeFlag(cfg.TargetType, TripleFlag);
+        orbit = HasTargetTypeFlag(cfg.TargetType, OrbitFlag);
     }
 
     /// <summary>判断 TargetType 标记串是否包含指定标记（与 Skill.HasSkillFlag 同口径）</summary>

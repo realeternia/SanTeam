@@ -81,6 +81,16 @@ public class MissilePresentation : MonoBehaviour
     private const float WiggleFrequency = 9f;
     /// <summary>左右扭动偏航角度（度）</summary>
     private const float WiggleYawDegrees = 14f;
+    /// <summary>双生/三生对称扭动横向摆动幅度相对飞弹世界缩放的比例（大于双生间距，确保左右副本能交叉越过中心）</summary>
+    private const float MultiWiggleAmplitudeRate = 1.25f;
+    /// <summary>双生/三生对称扭动偏航角度（度）</summary>
+    private const float MultiWiggleYawDegrees = 24f;
+    /// <summary>弹道旋转基础角速度（度/秒），双生/三生时模型绕飞行中心公转，单发时绕飞行轴自转</summary>
+    private const float OrbitAngularSpeedDegrees = 720f;
+    /// <summary>弹道旋转角速度变化幅度（0~1），让公转速度呈快慢变化，增强旋转观感</summary>
+    private const float OrbitSpeedVariance = 0.35f;
+    /// <summary>弹道旋转速度变化频率（弧度/秒）</summary>
+    private const float OrbitSpeedVarianceFrequency = 3f;
 
     // 气流条纹贴图与材质全局复用一次（避免每颗飞弹重复生成纹理/材质）
     private static Material airFlowMaterial;
@@ -89,37 +99,59 @@ public class MissilePresentation : MonoBehaviour
     private static Material lightTailMaterial;
     private static Texture2D lightTailTexture;
 
-    // 光波尾巴摆动用
-    private Transform lightTailTransform;
-    private Vector3 lightTailBaseLocalPos;
-    private float lightTailWobbleAmplitude;
+    /// <summary>尾部光波拖尾状态（双生/三生时每个模型各一条）</summary>
+    private class TailState
+    {
+        public Transform transform;
+        public Vector3 baseLocalPos;
+        public float wobbleAmplitudeLocal;
+    }
 
-    /// <summary>一重残影：克隆飞弹视觉按各自延迟沿飞行轨迹跟随</summary>
+    /// <summary>一重残影：属于某个飞弹模型副本，克隆该副本视觉并按延迟沿飞行轨迹跟随</summary>
     private class AfterimageGhost
     {
         public GameObject go;
         public float delay;
         public Quaternion rotOffset;
-        public Vector3 localOffset;
+        public Vector3 baseLocalPosition;
+        public bool multiSide;
+        public int sideSign;
     }
 
-    /// <summary>飞弹模型状态（原模型 + 双生/三生克隆），用于左右扭动统一驱动</summary>
+    /// <summary>飞弹模型状态（原模型 + 双生/三生克隆），统一驱动左右扭动、旋转、残影与扰动对齐</summary>
     private class ModelState
     {
         public Transform transform;
         public Vector3 baseLocalPosition;
         public Quaternion baseLocalRotation;
+        /// <summary>是否为双生/三生中的多模型副本</summary>
+        public bool multiSide;
+        /// <summary>多模型中的左右侧：-1 左，+1 右，0 三生中间（扭动时保持居中）</summary>
+        public int sideSign;
+        /// <summary>该副本对应的表现挂点（空气扰动/光波尾巴等挂在其下，随扭动/旋转同步）</summary>
+        public Transform effectAnchor;
     }
 
     private readonly List<AfterimageGhost> afterimageGhosts = new List<AfterimageGhost>();
+    private readonly List<TailState> lightTails = new List<TailState>();
     private readonly List<Vector3> trailPositions = new List<Vector3>();
     private readonly List<Quaternion> trailRotations = new List<Quaternion>();
     private readonly List<float> trailTimes = new List<float>();
     private readonly List<ModelState> modelStates = new List<ModelState>();
     private bool wiggleEnabled;
     private float wiggleAmplitudeLocal;
+    private float multiWiggleAmplitudeLocal;
+    private bool orbitEnabled;
 
-    /// <summary>创建 3 重残影：克隆当前飞弹视觉并逐重降低粒子透明度，挂在飞行根节点下随根节点销毁</summary>
+    /// <summary>确保模型状态列表至少包含一个默认模型（单发无多生时也建立基准位姿）</summary>
+    private void EnsureModelStates(GameObject visual)
+    {
+        if (modelStates.Count > 0 || visual == null)
+            return;
+        RegisterModel(visual.transform, visual.transform.localPosition, visual.transform.localRotation);
+    }
+
+    /// <summary>创建残影：为每个模型副本各克隆 3 重残影并逐重降低透明度，挂在根节点下随根节点销毁</summary>
     public void SetupAfterimages(GameObject visual)
     {
         if (visual == null)
@@ -127,32 +159,39 @@ public class MissilePresentation : MonoBehaviour
             GameLog.Warn("MissilePresentation 弹道残影缺少飞弹视觉对象，跳过残影创建");
             return;
         }
+        EnsureModelStates(visual);
         afterimageGhosts.Clear();
         trailPositions.Clear();
         trailRotations.Clear();
         trailTimes.Clear();
 
-        var rotOffset = Quaternion.Inverse(transform.rotation) * visual.transform.rotation;
-        var ghostLocalOffset = transform.InverseTransformPoint(visual.transform.position);
-        for (int i = 0; i < AfterimageCount; i++)
+        for (int m = 0; m < modelStates.Count; m++)
         {
-            var src = visual.transform;
-            var ghost = Instantiate(visual, src.position, src.rotation, transform);
-            ghost.transform.localScale = src.localScale;
-            float alpha = Mathf.Max(0f, AfterimageFirstAlpha - AfterimageAlphaStep * i);
-            foreach (var ps in ghost.GetComponentsInChildren<ParticleSystem>(true))
+            var state = modelStates[m];
+            var copyVisual = state.transform != null ? state.transform.gameObject : visual;
+            var src = copyVisual.transform;
+            var rotOffset = Quaternion.Inverse(transform.rotation) * src.rotation;
+            for (int i = 0; i < AfterimageCount; i++)
             {
-                ScaleParticleAlpha(ps, alpha);
-                ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
-                ps.Play(false);
+                var ghost = Instantiate(copyVisual, src.position, src.rotation, transform);
+                ghost.transform.localScale = src.localScale;
+                float alpha = Mathf.Max(0f, AfterimageFirstAlpha - AfterimageAlphaStep * i);
+                foreach (var ps in ghost.GetComponentsInChildren<ParticleSystem>(true))
+                {
+                    ScaleParticleAlpha(ps, alpha);
+                    ps.Stop(false, ParticleSystemStopBehavior.StopEmittingAndClear);
+                    ps.Play(false);
+                }
+                afterimageGhosts.Add(new AfterimageGhost
+                {
+                    go = ghost,
+                    delay = AfterimageInterval * (i + 1),
+                    rotOffset = rotOffset,
+                    baseLocalPosition = state.baseLocalPosition,
+                    multiSide = state.multiSide,
+                    sideSign = state.sideSign,
+                });
             }
-            afterimageGhosts.Add(new AfterimageGhost
-            {
-                go = ghost,
-                delay = AfterimageInterval * (i + 1),
-                rotOffset = rotOffset,
-                localOffset = ghostLocalOffset,
-            });
         }
     }
 
@@ -184,17 +223,32 @@ public class MissilePresentation : MonoBehaviour
             Vector3 rightPos = basePos + new Vector3(offsetLocal, 0f, 0f);
             src.localPosition = leftPos;
             var right = CloneModel(visual, rightPos, baseRot, baseScale);
-            RegisterModel(src, leftPos, baseRot);
-            RegisterModel(right, rightPos, baseRot);
+            RegisterModel(src, leftPos, baseRot, true, -1);
+            RegisterModel(right, rightPos, baseRot, true, 1);
         }
         else
         {
             var left = CloneModel(visual, basePos + new Vector3(-offsetLocal, 0f, 0f), baseRot, baseScale);
             var right = CloneModel(visual, basePos + new Vector3(offsetLocal, 0f, 0f), baseRot, baseScale);
-            RegisterModel(src, basePos, baseRot);
-            RegisterModel(left, basePos + new Vector3(-offsetLocal, 0f, 0f), baseRot);
-            RegisterModel(right, basePos + new Vector3(offsetLocal, 0f, 0f), baseRot);
+            RegisterModel(src, basePos, baseRot, true, 0);
+            RegisterModel(left, basePos + new Vector3(-offsetLocal, 0f, 0f), baseRot, true, -1);
+            RegisterModel(right, basePos + new Vector3(offsetLocal, 0f, 0f), baseRot, true, 1);
         }
+    }
+
+    /// <summary>
+    /// 启用弹道旋转：双生/三生时各模型绕飞行中心（根节点本地 Z 轴）公转，单发时模型绕飞行轴自转；
+    /// 与残影/扰动/光波尾巴/左右扭动兼容，不影响命中判定。
+    /// </summary>
+    public void SetupOrbit(GameObject visual)
+    {
+        if (visual == null)
+        {
+            GameLog.Warn("MissilePresentation 弹道旋转缺少飞弹视觉对象，跳过旋转");
+            return;
+        }
+        EnsureModelStates(visual);
+        orbitEnabled = true;
     }
 
     /// <summary>启用左右扭动：所有飞弹模型沿根节点本地 X 轴做正弦左右偏移，并叠加轻微左右偏航</summary>
@@ -214,6 +268,7 @@ public class MissilePresentation : MonoBehaviour
         if (rootScale <= 0f)
             rootScale = 1f;
         wiggleAmplitudeLocal = worldScale * WiggleAmplitudeRate / rootScale;
+        multiWiggleAmplitudeLocal = worldScale * MultiWiggleAmplitudeRate / rootScale;
         wiggleEnabled = true;
     }
 
@@ -229,33 +284,41 @@ public class MissilePresentation : MonoBehaviour
         return clone.transform;
     }
 
-    /// <summary>登记飞弹模型及其基准本地位姿，供左右扭动逐帧叠加偏移</summary>
-    private void RegisterModel(Transform t, Vector3 baseLocalPos, Quaternion baseLocalRot)
+    /// <summary>登记飞弹模型及其基准本地位姿与多生侧向信息，供左右扭动/旋转逐帧驱动</summary>
+    private void RegisterModel(Transform t, Vector3 baseLocalPos, Quaternion baseLocalRot, bool multiSide = false, int sideSign = 0)
     {
         modelStates.Add(new ModelState
         {
             transform = t,
             baseLocalPosition = baseLocalPos,
             baseLocalRotation = baseLocalRot,
+            multiSide = multiSide,
+            sideSign = sideSign,
         });
     }
 
-    /// <summary>清空残影轨迹历史（循环预览回到起点时调用，避免残影在起点与终点之间拉出长条）</summary>
+    /// <summary>清空残影轨迹历史与所有光波尾巴（循环预览回到起点时调用，避免残影在起点与终点之间拉出长条）</summary>
     public void ResetTrail()
     {
         trailPositions.Clear();
         trailRotations.Clear();
         trailTimes.Clear();
-        if (lightTailTransform != null)
+        for (int i = 0; i < lightTails.Count; i++)
         {
-            var tail = lightTailTransform.GetComponent<TrailRenderer>();
-            if (tail != null)
-                tail.Clear();
+            var t = lightTails[i];
+            if (t.transform == null)
+                continue;
+            var trail = t.transform.GetComponent<TrailRenderer>();
+            if (trail != null)
+                trail.Clear();
         }
     }
 
-    /// <summary>挂载空气扰动：在飞行根节点下创建环形粒子发射器，发射点位于飞弹头部，波纹跟随头部向外扩散并淡出</summary>
-    public void SetupAirDistortion(float worldScale, Color tint)
+    /// <summary>
+    /// 挂载空气扰动：为每个飞弹模型副本创建一个表现挂点，在各自头部创建环形粒子与气流、尾部光波拖尾，
+    /// 双生/三生时各副本的扰动与拖尾按各自偏移对齐并随左右扭动同步。
+    /// </summary>
+    public void SetupAirDistortion(GameObject visual, float worldScale, Color tint)
     {
         var mat = Resources.Load<Material>(DistortRingMaterialPath);
         if (mat == null)
@@ -263,16 +326,39 @@ public class MissilePresentation : MonoBehaviour
             GameLog.Warn("MissilePresentation 空气扰动缺少材质资源: " + DistortRingMaterialPath);
             return;
         }
-        var go = new GameObject("AirDistortion");
-        go.transform.SetParent(transform, false);
-        // 发射点前移到飞弹头部：改用根节点本地 +Z 前移（根节点飞行方向为本地 forward），
-        // 创建时根节点可能还没转向，按本地向量换算避免取到旧朝向
-        go.transform.localPosition = transform.InverseTransformVector(transform.forward * (worldScale * DistortRingForwardOffset));
-        // 根节点可能带 prefab 缩放（正式战斗导弹根常见 5 倍），子节点反向缩放抵消，让 Hierarchy 缩放后的粒子世界尺寸=1:1，
-        // 这样本地空间发射半径、速度与尺寸都直接按世界单位配置
+        EnsureModelStates(visual);
+        if (modelStates.Count == 0)
+            RegisterModel(null, Vector3.zero, Quaternion.identity);
+        lightTails.Clear();
+
         float rootScale = transform.lossyScale.x;
         if (rootScale <= 0f)
             rootScale = 1f;
+        for (int i = 0; i < modelStates.Count; i++)
+        {
+            var state = modelStates[i];
+            var anchorGo = new GameObject("PresentationAnchor");
+            anchorGo.transform.SetParent(transform, false);
+            anchorGo.transform.localPosition = state.baseLocalPosition;
+            anchorGo.transform.localRotation = Quaternion.identity;
+            state.effectAnchor = anchorGo.transform;
+
+            // 头部发射点：根节点本地 +Z 为飞行方向，按世界缩放换算到根节点本地单位
+            Vector3 headLocalPos = new Vector3(0f, 0f, worldScale * DistortRingForwardOffset / rootScale);
+            SetupAirDistortionForAnchor(anchorGo.transform, headLocalPos, worldScale, tint, mat, rootScale);
+            SetupAirFlow(anchorGo.transform, headLocalPos, worldScale, tint, rootScale);
+            SetupLightTail(anchorGo.transform, worldScale, tint, rootScale);
+        }
+    }
+
+    /// <summary>在单个模型副本的挂点下创建空气扰动环形粒子发射器（发射点位于该副本头部）</summary>
+    private void SetupAirDistortionForAnchor(Transform anchor, Vector3 localPos, float worldScale, Color tint, Material mat, float rootScale)
+    {
+        var go = new GameObject("AirDistortion");
+        go.transform.SetParent(anchor, false);
+        go.transform.localPosition = localPos;
+        // 根节点可能带 prefab 缩放（正式战斗导弹根常见 5 倍），子节点反向缩放抵消，让 Hierarchy 缩放后的粒子世界尺寸=1:1，
+        // 这样本地空间发射半径、速度与尺寸都直接按世界单位配置
         go.transform.localScale = Vector3.one / rootScale;
         var ps = go.AddComponent<ParticleSystem>();
         ps.scalingMode = ParticleSystemScalingMode.Hierarchy;
@@ -320,16 +406,10 @@ public class MissilePresentation : MonoBehaviour
         renderer.sharedMaterial = mat;
 
         ps.Play();
-
-        // 周围空气流动：以头部为发射点发射被速度拉长的气流条纹，向后绕过弹体并轻度旋转
-        SetupAirFlow(go.transform.localPosition, worldScale, tint);
-
-        // 尾部光波拖尾
-        SetupLightTail(worldScale, tint, rootScale);
     }
 
-    /// <summary>挂载空气流动粒子：围绕飞弹头部发射长条气流粒子，随弹体后掠、外扩并轻微旋转</summary>
-    private void SetupAirFlow(Vector3 localPos, float worldScale, Color tint)
+    /// <summary>在模型副本挂点下挂载空气流动粒子：围绕头部发射长条气流粒子，随弹体后掠、外扩并轻微旋转</summary>
+    private void SetupAirFlow(Transform anchor, Vector3 localPos, float worldScale, Color tint, float rootScale)
     {
         var mat = GetOrCreateAirFlowMaterial();
         if (mat == null)
@@ -338,9 +418,8 @@ public class MissilePresentation : MonoBehaviour
             return;
         }
         var go = new GameObject("AirFlow");
-        go.transform.SetParent(transform, false);
+        go.transform.SetParent(anchor, false);
         go.transform.localPosition = localPos;
-        float rootScale = transform.lossyScale.x;
         if (rootScale <= 0f)
             rootScale = 1f;
         go.transform.localScale = Vector3.one / rootScale;
@@ -447,8 +526,8 @@ public class MissilePresentation : MonoBehaviour
         return tex;
     }
 
-    /// <summary>挂载尾部光波尾巴：在飞弹尾部创建加色光带拖尾，并带轻微左右摆动</summary>
-    private void SetupLightTail(float worldScale, Color tint, float rootScale)
+    /// <summary>在模型副本挂点下挂载尾部光波尾巴：尾部创建加色光带拖尾，并带轻微左右摆动</summary>
+    private void SetupLightTail(Transform anchor, float worldScale, Color tint, float rootScale)
     {
         var mat = GetOrCreateLightTailMaterial();
         if (mat == null)
@@ -457,10 +536,10 @@ public class MissilePresentation : MonoBehaviour
             return;
         }
         var go = new GameObject("LightTail");
-        go.transform.SetParent(transform, false);
+        go.transform.SetParent(anchor, false);
         go.transform.localScale = Vector3.one / rootScale;
-        // 尾部起点：根节点本地 -Z 后移（飞行方向为本地 forward）
-        Vector3 localPos = transform.InverseTransformVector(transform.forward * (-worldScale * TailBackOffsetRate));
+        // 尾部起点：挂点本地 -Z 后移（飞行方向为本地 forward）
+        Vector3 localPos = new Vector3(0f, 0f, -worldScale * TailBackOffsetRate / rootScale);
         go.transform.localPosition = localPos;
 
         var trail = go.AddComponent<TrailRenderer>();
@@ -491,9 +570,12 @@ public class MissilePresentation : MonoBehaviour
         trail.Clear();
         trail.emitting = true;
 
-        lightTailTransform = go.transform;
-        lightTailBaseLocalPos = localPos;
-        lightTailWobbleAmplitude = rootScale > 0f ? worldScale * TailWobbleAmplitudeRate / rootScale : worldScale * TailWobbleAmplitudeRate;
+        lightTails.Add(new TailState
+        {
+            transform = go.transform,
+            baseLocalPos = localPos,
+            wobbleAmplitudeLocal = rootScale > 0f ? worldScale * TailWobbleAmplitudeRate / rootScale : worldScale * TailWobbleAmplitudeRate,
+        });
     }
 
     /// <summary>获取/生成光波尾巴材质：复用粒子加色 Shader，贴图换成运行时生成的柔边光带</summary>
@@ -534,32 +616,82 @@ public class MissilePresentation : MonoBehaviour
         return tex;
     }
 
-    /// <summary>光波尾巴摆动：每帧在尾部基准位附近做正弦左右偏移，形成波动的光带</summary>
+    /// <summary>光波尾巴摆动：每条尾巴每帧在各自基准位附近做同步正弦偏移，形成波动的光带</summary>
     private void UpdateLightTailWobble()
     {
-        if (lightTailTransform == null)
+        if (lightTails.Count == 0)
             return;
         float phase = Time.time * TailWobbleFrequency;
-        float amp = lightTailWobbleAmplitude;
-        lightTailTransform.localPosition = lightTailBaseLocalPos
-            + new Vector3(Mathf.Sin(phase) * amp, Mathf.Cos(phase * 0.85f) * amp * 0.7f, 0f);
+        for (int i = 0; i < lightTails.Count; i++)
+        {
+            var t = lightTails[i];
+            if (t.transform == null)
+                continue;
+            float amp = t.wobbleAmplitudeLocal;
+            t.transform.localPosition = t.baseLocalPos
+                + new Vector3(Mathf.Sin(phase) * amp, Mathf.Cos(phase * 0.85f) * amp * 0.7f, 0f);
+        }
     }
 
-    /// <summary>左右扭动更新：所有模型在基准本地位姿上叠加左右正弦偏移与偏航</summary>
-    private void UpdateModelWiggle()
+    /// <summary>计算弹道旋转当前角度（度）：基础角速度叠加正弦快慢变化，使旋转更明显</summary>
+    private static float GetOrbitAngleDegrees(float time)
     {
-        if (!wiggleEnabled || modelStates.Count == 0)
+        float baseAngle = time * OrbitAngularSpeedDegrees;
+        if (OrbitSpeedVariance <= 0f || OrbitSpeedVarianceFrequency <= 0f)
+            return baseAngle;
+        // 角速度 = OrbitAngularSpeedDegrees * (1 + OrbitSpeedVariance * sin(time * freq))，积分得到角度
+        float modulation = OrbitAngularSpeedDegrees * OrbitSpeedVariance / OrbitSpeedVarianceFrequency
+            * Mathf.Cos(time * OrbitSpeedVarianceFrequency);
+        return baseAngle - modulation;
+    }
+
+    /// <summary>
+    /// 模型运动更新：统一叠加弹道旋转（双生/三生绕中心公转、单发自转）与左右扭动
+    /// （双生/三生时左右对称扭动：左右副本反向偏移、反向偏航，三生中间副本保持居中），
+    /// 并同步驱动各副本的表现挂点，保证扰动/光波尾巴始终对齐。
+    /// </summary>
+    private void UpdateModelMotion()
+    {
+        if ((!wiggleEnabled && !orbitEnabled) || modelStates.Count == 0)
             return;
-        float phase = Time.time * WiggleFrequency;
-        float offsetX = Mathf.Sin(phase) * wiggleAmplitudeLocal;
-        float yaw = Mathf.Sin(phase) * WiggleYawDegrees;
+        float now = Time.time;
+        float orbitAngle = orbitEnabled ? GetOrbitAngleDegrees(now) : 0f;
+        Quaternion orbitRot = orbitEnabled ? Quaternion.Euler(0f, 0f, orbitAngle) : Quaternion.identity;
+        float wiggleSin = wiggleEnabled ? Mathf.Sin(now * WiggleFrequency) : 0f;
         for (int i = 0; i < modelStates.Count; i++)
         {
             var state = modelStates[i];
-            if (state.transform == null)
-                continue;
-            state.transform.localPosition = state.baseLocalPosition + new Vector3(offsetX, 0f, 0f);
-            state.transform.localRotation = state.baseLocalRotation * Quaternion.Euler(0f, yaw, 0f);
+            Vector3 pos = orbitEnabled ? orbitRot * state.baseLocalPosition : state.baseLocalPosition;
+            float offsetX = 0f;
+            float yaw = 0f;
+            if (wiggleEnabled)
+            {
+                if (state.multiSide)
+                {
+                    // 对称扭动：左右副本反向偏移、反向偏航并交叉越过中心；三生中间副本（sideSign=0）保持不摆
+                    if (state.sideSign != 0)
+                    {
+                        offsetX = -state.sideSign * wiggleSin * multiWiggleAmplitudeLocal;
+                        yaw = -state.sideSign * wiggleSin * MultiWiggleYawDegrees;
+                    }
+                }
+                else
+                {
+                    offsetX = wiggleSin * wiggleAmplitudeLocal;
+                    yaw = wiggleSin * WiggleYawDegrees;
+                }
+            }
+            pos += new Vector3(offsetX, 0f, 0f);
+            if (state.transform != null)
+            {
+                state.transform.localPosition = pos;
+                state.transform.localRotation = orbitRot * (state.baseLocalRotation * Quaternion.Euler(0f, yaw, 0f));
+            }
+            if (state.effectAnchor != null)
+            {
+                state.effectAnchor.localPosition = pos;
+                state.effectAnchor.localRotation = orbitRot * Quaternion.Euler(0f, yaw, 0f);
+            }
         }
     }
 
@@ -567,7 +699,7 @@ public class MissilePresentation : MonoBehaviour
     private void Update()
     {
         UpdateLightTailWobble();
-        UpdateModelWiggle();
+        UpdateModelMotion();
         if (afterimageGhosts.Count == 0)
             return;
 
@@ -591,9 +723,34 @@ public class MissilePresentation : MonoBehaviour
             int idx = trailTimes.Count - 1;
             while (idx > 0 && trailTimes[idx] > sampleTime)
                 idx--;
-            Vector3 offsetWorld = trailRotations[idx] * Vector3.Scale(transform.lossyScale, ghost.localOffset);
+            // 旋转与扭动按延迟采样时刻还原，使残影与对应副本的历史位姿完全一致
+            Quaternion orbitRot = orbitEnabled
+                ? Quaternion.Euler(0f, 0f, GetOrbitAngleDegrees(sampleTime))
+                : Quaternion.identity;
+            Vector3 localPos = orbitEnabled ? orbitRot * ghost.baseLocalPosition : ghost.baseLocalPosition;
+            float wiggleOffsetX = 0f;
+            float wiggleYaw = 0f;
+            if (wiggleEnabled)
+            {
+                float wiggleSin = Mathf.Sin(sampleTime * WiggleFrequency);
+                if (ghost.multiSide)
+                {
+                    if (ghost.sideSign != 0)
+                    {
+                        wiggleOffsetX = -ghost.sideSign * wiggleSin * multiWiggleAmplitudeLocal;
+                        wiggleYaw = -ghost.sideSign * wiggleSin * MultiWiggleYawDegrees;
+                    }
+                }
+                else
+                {
+                    wiggleOffsetX = wiggleSin * wiggleAmplitudeLocal;
+                    wiggleYaw = wiggleSin * WiggleYawDegrees;
+                }
+            }
+            localPos += new Vector3(wiggleOffsetX, 0f, 0f);
+            Vector3 offsetWorld = trailRotations[idx] * Vector3.Scale(transform.lossyScale, localPos);
             ghost.go.transform.position = trailPositions[idx] + offsetWorld;
-            ghost.go.transform.rotation = trailRotations[idx] * ghost.rotOffset;
+            ghost.go.transform.rotation = trailRotations[idx] * (orbitRot * (ghost.rotOffset * Quaternion.Euler(0f, wiggleYaw, 0f)));
         }
     }
 
@@ -642,10 +799,11 @@ public class MissilePresentation : MonoBehaviour
         return result;
     }
 
-    /// <summary>根节点销毁时清理残影引用</summary>
+    /// <summary>根节点销毁时清理残影与拖尾引用</summary>
     private void OnDestroy()
     {
         afterimageGhosts.Clear();
+        lightTails.Clear();
         trailTimes.Clear();
         trailPositions.Clear();
         trailRotations.Clear();

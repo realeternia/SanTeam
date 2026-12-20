@@ -93,22 +93,31 @@ public class EffectTestInit : MonoBehaviour
         public long time;           // 截图文件最后修改时间（UTC ticks）
     }
 
+    // 对比参数用 NonSerialized，避免旧场景/旧组件里残留的序列化值（例如旧的 11）覆盖代码里的默认值，
+    // 导致修改 compareLaneSpacing 等参数看起来无效；这些参数直接由下方代码初始值驱动。
     [Header("弹道表现对比")]
     [Tooltip("对比队形中心相对网格中心的偏移（稍微抬高，避免与网格特效重叠）")]
-    public Vector3 compareCenterOffset = new Vector3(0f, 18f, 0f);
+    [System.NonSerialized] public Vector3 compareCenterOffset = new Vector3(0f, 18f, 0f);
     [Tooltip("相邻变体在 Z 方向的间距（横向并排对比）")]
-    public float compareLaneSpacing = 11f;
+    [System.NonSerialized] public float compareLaneSpacing = CompareDefaultLaneSpacing;
     [Tooltip("起飞点相对对比中心的 X 偏移（沿 +X 方向飞）")]
-    public float compareStartOffsetX = -70f;
+    [System.NonSerialized] public float compareStartOffsetX = -70f;
     [Tooltip("单程飞行距离（沿 +X）")]
-    public float compareFlyDistance = 140f;
+    [System.NonSerialized] public float compareFlyDistance = 140f;
     [Tooltip("单程飞行时长（秒）")]
-    public float compareFlyDuration = 2.5f;
+    [System.NonSerialized] public float compareFlyDuration = 2.5f;
     [Tooltip("一轮飞完回到起点前的停顿（秒）")]
-    public float comparePause = 0.8f;
+    [System.NonSerialized] public float comparePause = 0.8f;
 
-    // 对比变体标签：原版 + 弹道放大50% / 放大100% / 残影 / 空气扰动 / 左右扭动 / 双生 / 三生
-    private static readonly string[] CompareVariantNames = { "原版", "放大50%", "放大100%", "残影", "空气扰动", "左右扭动", "双生", "三生" };
+    // 对比变体标签：原版 + 弹道放大50% / 放大100% / 残影 / 空气扰动 / 左右扭动 / 双生 / 三生 / 双生旋转 / 双生对称扭动
+    private static readonly string[] CompareVariantNames = { "原版", "放大50%", "放大100%", "残影", "空气扰动", "左右扭动", "双生", "三生", "双生旋转", "双生对称扭动" };
+    // 对比参数默认值：旧场景未序列化这些后加字段时会按 0 加载，启动时用这些默认值兜底，保证 Inspector/代码参数生效
+    private const float CompareDefaultLaneSpacing = 18f;
+    private const float CompareDefaultStartOffsetX = -70f;
+    private const float CompareDefaultFlyDistance = 140f;
+    private const float CompareDefaultFlyDuration = 2.5f;
+    private const float CompareDefaultPause = 0.8f;
+    private static readonly Vector3 CompareDefaultCenterOffset = new Vector3(0f, 18f, 0f);
     // 左上角对比面板区域（像素），Update 点选特效时避开该区域
     private const float ComparePanelLeft = 16f;
     private const float ComparePanelTop = 16f;
@@ -144,6 +153,7 @@ public class EffectTestInit : MonoBehaviour
 
     private void Start()
     {
+        EnsureCompareDefaults();
         ConfigManager.Init();
 
         // 按 EffectConfig 收集：先全部导弹、再全部特效（同一配置的导弹与特效分开摆放），各组内按 name 字母排序
@@ -950,6 +960,23 @@ public class EffectTestInit : MonoBehaviour
         TrySelectItemUnderPointer();
     }
 
+    // 兜底对比参数默认值：场景里尚未序列化这些字段时会按 0 读入，导致间距/飞行参数看起来无效
+    private void EnsureCompareDefaults()
+    {
+        if (compareLaneSpacing <= 0f)
+            compareLaneSpacing = CompareDefaultLaneSpacing;
+        if (compareCenterOffset == Vector3.zero)
+            compareCenterOffset = CompareDefaultCenterOffset;
+        if (compareStartOffsetX == 0f)
+            compareStartOffsetX = CompareDefaultStartOffsetX;
+        if (compareFlyDistance <= 0f)
+            compareFlyDistance = CompareDefaultFlyDistance;
+        if (compareFlyDuration <= 0f)
+            compareFlyDuration = CompareDefaultFlyDuration;
+        if (comparePause < 0f)
+            comparePause = CompareDefaultPause;
+    }
+
     // 初始化对比面板样式：大字号文本 + 大按钮，提升在场景中的辨识度
     private void EnsureCompareStyles()
     {
@@ -970,7 +997,7 @@ public class EffectTestInit : MonoBehaviour
         compareButtonStyle.wordWrap = false;
 
         compareLaneLabelStyle = new GUIStyle(GUI.skin.label);
-        compareLaneLabelStyle.fontSize = 20;
+        compareLaneLabelStyle.fontSize = 30;
         compareLaneLabelStyle.fontStyle = FontStyle.Bold;
         compareLaneLabelStyle.alignment = TextAnchor.MiddleCenter;
     }
@@ -984,7 +1011,7 @@ public class EffectTestInit : MonoBehaviour
             ? "选定特效：" + selectedItem.name + (selectedItem.isMissile ? "（导弹）" : "（特效）")
             : "选定特效：未选择（左键点击场景中的特效）";
         GUILayout.Label(selectedText, compareTextStyle);
-        if (GUILayout.Button("开始对比表现（8 个变体同向飞行）", compareButtonStyle))
+        if (GUILayout.Button("开始对比表现（10 个变体同向飞行）", compareButtonStyle))
             StartCompare();
         if (compareLanes.Count > 0)
             GUILayout.Label("对比中：" + compareItemName, compareTextStyle);
@@ -1049,6 +1076,7 @@ public class EffectTestInit : MonoBehaviour
             return;
         }
 
+        EnsureCompareDefaults();
         ClearCompare();
 
         var prefab = Resources.Load<GameObject>(selectedItem.path);
@@ -1107,7 +1135,7 @@ public class EffectTestInit : MonoBehaviour
                         presentation.SetupAfterimages(visual);
                         break;
                     case 4:
-                        presentation.SetupAirDistortion(worldScale, tintColor);
+                        presentation.SetupAirDistortion(visual, worldScale, tintColor);
                         break;
                     case 5:
                         presentation.SetupWiggle(visual, worldScale);
@@ -1115,8 +1143,18 @@ public class EffectTestInit : MonoBehaviour
                     case 6:
                         presentation.SetupMultiModels(visual, worldScale, 2);
                         break;
-                    default:
+                    case 7:
                         presentation.SetupMultiModels(visual, worldScale, 3);
+                        break;
+                    case 8:
+                        // 双生旋转：两个球一边前进一边绕共同中心公转
+                        presentation.SetupMultiModels(visual, worldScale, 2);
+                        presentation.SetupOrbit(visual);
+                        break;
+                    default:
+                        // 双生对称扭动：左右副本反向偏移、反向偏航
+                        presentation.SetupMultiModels(visual, worldScale, 2);
+                        presentation.SetupWiggle(visual, worldScale);
                         break;
                 }
             }
@@ -1125,7 +1163,7 @@ public class EffectTestInit : MonoBehaviour
 
         compareItemName = selectedItem.name;
         compareCoroutine = StartCoroutine(FlyCompareLanes());
-        GameLog.Info("EffectTestInit 开始表现对比：" + selectedItem.name + "，8 个变体同向飞行");
+        GameLog.Info("EffectTestInit 开始表现对比：" + selectedItem.name + "，" + CompareVariantNames.Length + " 个变体同向飞行");
     }
 
     // 清理上一次的对比变体
@@ -1191,7 +1229,7 @@ public class EffectTestInit : MonoBehaviour
             Vector3 sp = cam.WorldToScreenPoint(root.transform.position + Vector3.up * 8f);
             if (sp.z <= 0f)
                 continue;
-            GUI.Label(new Rect(sp.x - 80f, Screen.height - sp.y - 28f, 160f, 28f), CompareVariantNames[i], compareLaneLabelStyle);
+            GUI.Label(new Rect(sp.x - 150f, Screen.height - sp.y - 46f, 300f, 46f), CompareVariantNames[i], compareLaneLabelStyle);
         }
     }
 
