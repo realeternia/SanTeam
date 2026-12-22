@@ -189,7 +189,7 @@ public class SkillAidDamageAxeBoomerang : SkillComDamageShockWave
         var world = WorldManager.Instance;
         if (world == null)
             return;
-        world.GetEnemyInRange(pos, detectRadius, owner.side, detectBuffer);
+        TargetSelector.GetHostileInRange(owner, pos, detectRadius, detectBuffer);
         if (detectBuffer.Count == 0)
             return;
 

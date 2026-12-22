@@ -24,7 +24,7 @@ public class SkillBondBacklineStrike : Skill
         Chess target;
         if (HasSkillFlag("smart"))
         {
-            var enemies = WorldManager.Instance.GetEnemyInRange(owner.transform.position, searchRange, owner.side);
+            var enemies = TargetSelector.GetHostileInRange(owner, owner.transform.position, searchRange);
             if (enemies == null || enemies.Count == 0)
                 return false;
             target = SelectSmart(enemies, searchRange);

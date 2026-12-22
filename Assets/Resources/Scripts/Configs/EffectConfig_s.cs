@@ -201,10 +201,16 @@ namespace CommonConfig
             config[10220] = new EffectConfig(10220, "Par_LightningShoot_Bullet", "Par_LightningShoot_Bullet", "伤害", "目标", true, "Par_LightningShoot_Hit", "Missile/Par_LightningShoot_Bullet", 2f, 1f, 4f, 1f, "");
             config[10230] = new EffectConfig(10230, "Par_WindBullet", "Par_WindBullet", "伤害", "目标", true, "Par_WindBullet_Hit", "Missile/Par_WindBullet", 2f, 1f, 3f, 1f, "");
             config[10240] = new EffectConfig(10240, "HealChainMissilePink", "粉色治疗链闪电导弹（暖粉、柔化、强拖尾）", "正面", "目标", true, "Effect/MagicBuffGreen", "Missile/HealChainMissilePink", 8f, 1f, 5f, 1f, "");
+            config[10250] = new EffectConfig(10250, "CartoonThrowingKnife", "卡通飞刀飞弹", "伤害", "目标", true, "Effect/CartoonThrowingKnife", "Missile/CartoonThrowingKnife", 5f, 1f, 8f, 1f, "");
+            config[10251] = new EffectConfig(10251, "CartoonArrow", "卡通箭矢飞弹", "伤害", "目标", true, "Effect/CartoonArrow", "Missile/CartoonArrow", 5f, 1f, 8f, 1f, "");
+            config[10252] = new EffectConfig(10252, "CartoonHammer", "卡通飞锤飞弹", "伤害", "目标", true, "Effect/CartoonHammer", "Missile/CartoonHammer", 5f, 1f, 8f, 1f, "");
+            config[10253] = new EffectConfig(10253, "CartoonRollingStone", "卡通滚石飞弹", "伤害", "目标", true, "Effect/CartoonRollingStone", "Missile/CartoonRollingStone", 5f, 1f, 8f, 1f, "");
+            config[10254] = new EffectConfig(10254, "CartoonPoisonFlask", "卡通毒瓶飞弹", "伤害", "目标", true, "Effect/CartoonPoisonFlask", "Missile/CartoonPoisonFlask", 5f, 1f, 8f, 1f, "");
+            config[10255] = new EffectConfig(10255, "CartoonFireBomb", "卡通火弹飞弹", "伤害", "目标", true, "Effect/CartoonFireBomb", "Missile/CartoonFireBomb", 5f, 1f, 8f, 1f, "");
             config[11000] = new EffectConfig(11000, "LightningExplosionRed", "红色闪电爆裂特效", "伤害", "目标", true, "Effect/LightningExplosionBlue", "", 3f, 1f, 5f, 1f, "#FF1C00");
             config[11010] = new EffectConfig(11010, "MagicBuffGreen", "绿色增益特效", "正面", "目标", true, "Effect/MagicBuffGreen", "", 8f, 1f, 8f, 1f, "");
             config[11011] = new EffectConfig(11011, "MagicBuffBlue", "蓝色增益特效", "正面", "目标", true, "Effect/MagicBuffGreen", "", 8f, 1f, 8f, 1f, "#3333FF");
-            config[11020] = new EffectConfig(11020, "SwordSlashMiniWhite", "白色迷你斩击特效", "伤害", "目标", true, "Effect/SwordSlashMiniWhite", "", 5f, 1f, 8f, 1f, "");
+            config[11020] = new EffectConfig(11020, "SwordSlashMiniWhite", "白色迷你斩击特效", "伤害", "目标", true, "Effect/SwordSlashMiniWhite", "Missile/Par_RedSwordBeam", 5f, 1f, 1.8f, 1f, "");
             config[11030] = new EffectConfig(11030, "SwordHitBlackRedCritical", "黑红暴击剑击特效", "伤害", "目标", true, "Effect/SwordHitYellowCritical", "", 5f, 1f, 8f, 1f, "#A60B0B");
             config[11031] = new EffectConfig(11031, "SwordHitGreenCritical", "绿色暴击剑击特效", "伤害", "目标", true, "Effect/SwordHitYellowCritical", "", 5f, 1f, 8f, 1f, "#00FF1B");
             config[11032] = new EffectConfig(11032, "SwordHitRedCritical", "红色暴击剑击特效", "伤害", "目标", true, "Effect/SwordHitYellowCritical", "", 5f, 1f, 8f, 1f, "#FF0000");

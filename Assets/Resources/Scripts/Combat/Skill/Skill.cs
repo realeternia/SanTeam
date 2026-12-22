@@ -346,7 +346,7 @@ public class Skill
         if (HasSkillFlag("isolatedAmp"))
         {
             var aroundHeroes = 0;
-            foreach (var unit in WorldManager.Instance.GetEnemyInRange(target.transform.position, GetStr2("isolatedRange", 1f), owner.side))
+            foreach (var unit in TargetSelector.GetHostileInRange(owner, target.transform.position, GetStr2("isolatedRange", 1f)))
             {
                 if (unit.isHero)
                     aroundHeroes++;

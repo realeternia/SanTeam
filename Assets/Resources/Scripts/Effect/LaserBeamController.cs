@@ -217,7 +217,7 @@ public class LaserBeamController : MonoBehaviour
 
         var origin = source.transform.position;
         var half = hitWidth * 0.5f;
-        foreach (var enemy in WorldManager.Instance.GetAllEnemys(source.side))
+        foreach (var enemy in TargetSelector.GetHostileHeroes(source))
         {
             if (enemy == null || enemy.hp <= 0)
                 continue;

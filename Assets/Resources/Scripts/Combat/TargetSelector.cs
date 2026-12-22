@@ -56,16 +56,82 @@ public static class TargetSelector
         var ally = hasAlly || (!hasEnemy && defaultAlly);
         var enemy = hasEnemy || (!hasAlly && !defaultAlly);
 
+        // 混乱：敌我互换——原本选友方的改为查原敌方，原本选敌方的改为查同阵营（排除自身）
+        bool confused = owner.chaosCount > 0;
         candidatePool.Clear();
         if (ally)
-            WorldManager.Instance.GetMySideInRange(center, range, owner.side, candidatePool);
+        {
+            if (confused)
+                WorldManager.Instance.GetEnemyInRange(center, range, owner.side, candidatePool);
+            else
+                WorldManager.Instance.GetMySideInRange(center, range, owner.side, candidatePool);
+        }
         if (enemy)
         {
-            WorldManager.Instance.GetEnemyInRange(center, range, owner.side, enemyQueryBuffer);
+            if (confused)
+            {
+                WorldManager.Instance.GetMySideInRange(center, range, owner.side, enemyQueryBuffer);
+                enemyQueryBuffer.Remove(owner);
+            }
+            else
+            {
+                WorldManager.Instance.GetEnemyInRange(center, range, owner.side, enemyQueryBuffer);
+            }
             AppendDistinct(candidatePool, enemyQueryBuffer);
         }
 
         return Filter(owner, center, candidatePool, selectOnly, selectFirst, limit, exclude, extraFilter);
+    }
+
+    /// <summary>单位当前是否处于混乱（混乱时把同阵营视为敌对、原敌方视为友方）</summary>
+    public static bool IsConfused(Chess owner)
+    {
+        return owner != null && owner.chaosCount > 0;
+    }
+
+    /// <summary>
+    /// 取 owner 当前敌对阵营在 center 周围 range 内的存活单位（排除影子，结果写入调用方列表并先 Clear）。
+    /// 正常取敌方；混乱时取同号位单位并排除自身，供技能/飞弹/羁绊的范围命中检测使用。
+    /// </summary>
+    public static void GetHostileInRange(Chess owner, Vector3 center, float range, List<Chess> result)
+    {
+        result.Clear();
+        if (owner == null)
+            return;
+        if (owner.chaosCount > 0)
+        {
+            WorldManager.Instance.GetMySideInRange(center, range, owner.side, result);
+            result.Remove(owner);
+        }
+        else
+        {
+            WorldManager.Instance.GetEnemyInRange(center, range, owner.side, result);
+        }
+    }
+
+    /// <summary>取 owner 当前敌对阵营在 center 周围 range 内的存活单位（混乱时取同号位单位并排除自身）</summary>
+    public static List<Chess> GetHostileInRange(Chess owner, Vector3 center, float range)
+    {
+        var result = new List<Chess>();
+        GetHostileInRange(owner, center, range, result);
+        return result;
+    }
+
+    /// <summary>
+    /// 取 owner 当前敌对阵营的全部存活英雄：正常走 GetAllEnemys（配对优先）；混乱时取同号位英雄并排除自身
+    /// </summary>
+    public static List<Chess> GetHostileHeroes(Chess owner)
+    {
+        var result = new List<Chess>();
+        if (owner == null)
+            return result;
+        if (owner.chaosCount > 0)
+        {
+            WorldManager.Instance.GetMySideInRange(owner.transform.position, 0f, owner.side, result);
+            result.RemoveAll(x => x == owner || x.hp <= 0 || !x.isHero);
+            return result;
+        }
+        return WorldManager.Instance.GetAllEnemys(owner.side);
     }
 
     /// <summary>
@@ -130,7 +196,10 @@ public static class TargetSelector
             switch (token)
             {
                 case "ally":
+                    if (!PassSide(owner, unit, true)) return false;
+                    break;
                 case "enemy":
+                    if (!PassSide(owner, unit, false)) return false;
                     break;
                 case "hero":
                     // 调试木桩视为英雄，使"仅英雄"的治疗/增益技能也能选中木桩（调试战斗用）
@@ -169,6 +238,22 @@ public static class TargetSelector
             }
         }
         return true;
+    }
+
+    /// <summary>
+    /// 阵营过滤（与 Select 的候选查询口径一致，并考虑混乱）：
+    /// 正常——友方=同号位，敌方=IsEnemy；混乱——敌我互换：同号位视为敌对且排除自身，原敌方视为友方
+    /// </summary>
+    private static bool PassSide(Chess owner, Chess unit, bool wantAlly)
+    {
+        if (owner.chaosCount > 0)
+        {
+            bool sameSide = unit.side == owner.side;
+            return wantAlly ? !sameSide : sameSide && unit != owner;
+        }
+        if (wantAlly)
+            return unit.side == owner.side;
+        return WorldManager.Instance.IsEnemy(unit.side, owner.side);
     }
 
     private static bool MatchHpBelow(Chess unit, string token)
@@ -282,7 +367,7 @@ public static class TargetSelector
     private static float DistanceToNearestEnemy(Chess unit)
     {
         var best = float.MaxValue;
-        var enemies = WorldManager.Instance.GetEnemyInRange(unit.transform.position, 0f, unit.side);
+        var enemies = GetHostileInRange(unit, unit.transform.position, 0f);
         if (enemies == null)
             return best;
         foreach (var enemy in enemies)

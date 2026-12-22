@@ -47,6 +47,8 @@ public class UnitTargeting
     // 寻找side不等于自己的单位
     public void FindTarget(Chess unit)
     {
+        // 记录本次索敌时间，供 IsRetargetDue 按 RetargetInterval 定时重算（否则 3 秒后每 tick 都会重新索敌）
+        lastTargetUpdateTime = Time.time;
         if (unit.attackRange == 0)
             return;
 

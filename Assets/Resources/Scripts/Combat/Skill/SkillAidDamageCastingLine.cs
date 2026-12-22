@@ -93,7 +93,7 @@ public class SkillAidDamageCastingLine : Skill
 
     Chess FirstEnemy()
     {
-        var enemies = WorldManager.Instance.GetAllEnemys(owner.side);
+        var enemies = TargetSelector.GetHostileHeroes(owner);
         foreach (var e in enemies)
         {
             if (e != null && e.hp > 0)
@@ -105,7 +105,7 @@ public class SkillAidDamageCastingLine : Skill
     // 取距离自己最近的存活敌人作为优先级目标（左侧阵营朝右、右侧朝左时即场上最前方敌人）
     Chess FirstFrontEnemy()
     {
-        var enemies = WorldManager.Instance.GetAllEnemys(owner.side);
+        var enemies = TargetSelector.GetHostileHeroes(owner);
         Chess best = null;
         float bestDist = float.MaxValue;
         foreach (var e in enemies)

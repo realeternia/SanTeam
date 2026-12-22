@@ -282,7 +282,7 @@ public class Missile : MonoBehaviour
         if (checkedList.Count >= targetCount)
             return;
 
-        WorldManager.Instance.GetEnemyInRange(pos, detectArea, owner.side, detectBuffer);
+        TargetSelector.GetHostileInRange(owner, pos, detectArea, detectBuffer);
         var unitsInRange = detectBuffer;
         unitsInRange.RemoveAll(x => checkedList.Contains(x) || x.hp <= 0
             || (sharedHitTargets != null && sharedHitTargets.Contains(x))); //每个单位结算一次（同波共享集合内已命中的目标也跳过）

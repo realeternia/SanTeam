@@ -98,7 +98,7 @@ public class SkillAidDamageCastingFrontal : Skill
     private List<Chess> GetEnemyInRect(Vector3 origin, Vector3 forwardDir, Vector3 rightDir, float startDistance, float length, float halfWidth)
     {
         var result = new List<Chess>();
-        foreach (var e in WorldManager.Instance.GetAllEnemys(owner.side))
+        foreach (var e in TargetSelector.GetHostileHeroes(owner))
         {
             if (e == null || e.hp <= 0)
                 continue;

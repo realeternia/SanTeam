@@ -3155,19 +3155,11 @@ MonoBehaviour:
   pendingNewGameSave: 0
   studentRunRewardGranted: 0
   debugHeroesSide1:
-  - heroId: 107003
-    level: 1
-    buffId: 0
-    buffTime: 10
-  - heroId: 107001
+  - heroId: 107010
     level: 1
     buffId: 0
     buffTime: 10
   debugHeroesSide2:
-  - heroId: 110012
-    level: 1
-    buffId: 0
-    buffTime: 10
   - heroId: 103018
     level: 2
     buffId: 0

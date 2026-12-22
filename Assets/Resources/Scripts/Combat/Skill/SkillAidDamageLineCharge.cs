@@ -73,7 +73,7 @@ public class SkillAidDamageLineCharge : Skill
         {
             owner.transform.position = Vector3.Lerp(from, to, elapsed / MoveDuration);
 
-            var enemies = WorldManager.Instance.GetEnemyInRange(owner.transform.position, skillCfg.Area, owner.side);
+            var enemies = TargetSelector.GetHostileInRange(owner, owner.transform.position, skillCfg.Area);
             foreach (var enemy in enemies)
             {
                 if (hitIds.Count >= skillCfg.TargetCount)

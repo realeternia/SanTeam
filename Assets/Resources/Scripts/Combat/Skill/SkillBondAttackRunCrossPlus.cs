@@ -67,7 +67,7 @@ public class SkillBondAttackRunCrossPlus : Skill
             Vector3 currentPos = Vector3.Lerp(startPos, targetPos, t);
           //  currentPos.y += yOffset;
 
-            var enmeyList = WorldManager.Instance.GetEnemyInRange(currentPos, skillCfg.Area, owner.side);
+            var enmeyList = TargetSelector.GetHostileInRange(owner, currentPos, skillCfg.Area);
             foreach(var chess in enmeyList)
             {
                 if(pushedList.Contains(chess.id) || pushedList.Count >= skillCfg.TargetCount)
