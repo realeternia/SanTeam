@@ -14525,7 +14525,7 @@ GameObject:
   - component: {fileID: 5772125203786508666}
   - component: {fileID: 5772125203786508667}
   m_Layer: 0
-  m_Name: FanExplosion
+  m_Name: CartoonFanExplosion
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -15899,7 +15899,7 @@ ParticleSystem:
     startFrame:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 0.5555556
+      scalar: 0.5888889
       minScalar: 0
       maxCurve:
         serializedVersion: 2

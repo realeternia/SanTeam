@@ -154,7 +154,7 @@ namespace CommonConfig
             config[10002] = new EffectConfig(10002, "BulletExplosionGreen", "绿色子弹爆裂特效", "伤害", "目标", true, "Effect/BulletExplosionBlue", "Missile/BulletExplosionGreen", 8f, 1f, 12f, 1f, "#A7FF00");
             config[10003] = new EffectConfig(10003, "BulletExplosionStone", "石块爆裂特效（猿猴投石）", "伤害", "目标", true, "Effect/BulletExplosionBlue", "Missile/BulletExplosionBlue", 8f, 1f, 12f, 1f, "#9E9E9E");
             config[10010] = new EffectConfig(10010, "ExplosionFireballFire", "火球爆炸特效", "伤害", "目标", true, "Effect/ExplosionFireballFire", "Missile/ExplosionFireballFire", 5f, 1f, 8f, 1f, "");
-            config[10020] = new EffectConfig(10020, "FanExplosion", "扇子爆裂特效", "伤害", "目标", true, "Effect/FanExplosion", "Missile/FanExplosion", 5f, 1f, 8f, 1f, "");
+            config[10020] = new EffectConfig(10020, "CartoonFanExplosion", "扇子爆裂特效", "伤害", "目标", true, "Effect/CartoonFanExplosion", "Missile/CartoonFanExplosion", 5f, 1f, 8f, 1f, "");
             config[10021] = new EffectConfig(10021, "InkExplosionPurple", "紫色墨焰爆裂特效", "伤害", "目标", true, "Effect/InkExplosionPurple", "Missile/InkExplosionPurple", 3f, 1f, 6f, 1f, "");
             config[10030] = new EffectConfig(10030, "FrostExplosionBlue", "蓝色冰冻爆裂特效", "伤害", "目标", true, "Effect/FrostExplosionBlue", "Missile/FrostExplosionBlue", 5f, 1f, 8f, 1f, "");
             config[10040] = new EffectConfig(10040, "GasExplosionFire", "火焰毒气爆裂特效", "伤害", "目标", true, "Effect/GasExplosionFire", "Missile/GasExplosionFire", 2.5f, 1f, 8f, 1f, "");
@@ -170,10 +170,10 @@ namespace CommonConfig
             config[10082] = new EffectConfig(10082, "StormExplosionGold", "金色风暴爆裂特效（魏王号令）", "伤害", "目标", true, "Effect/StormExplosionGold", "Missile/StormExplosionGold", 5f, 1f, 6f, 1f, "");
             config[10083] = new EffectConfig(10083, "StormExplosionRed", "赤金风暴爆裂特效（掠夺聚敛）", "伤害", "目标", true, "Effect/StormExplosionRed", "Missile/StormExplosionRed", 5f, 1f, 6f, 1f, "");
             config[10084] = new EffectConfig(10084, "StormExplosionCyan", "青金风暴爆裂特效（律令音波）", "伤害", "目标", true, "Effect/StormExplosionCyan", "Missile/StormExplosionCyan", 5f, 1f, 5f, 1f, "");
-            config[10090] = new EffectConfig(10090, "ToolExplosion", "锤类爆裂特效", "伤害", "目标", true, "Effect/ToolExplosion", "Missile/ToolExplosion", 5f, 1f, 8f, 1f, "");
+            config[10090] = new EffectConfig(10090, "CartoonToolExplosion", "锤类爆裂特效", "伤害", "目标", true, "Effect/CartoonToolExplosion", "Missile/CartoonToolExplosion", 5f, 1f, 8f, 1f, "");
             config[10091] = new EffectConfig(10091, "BindExplosionGray", "灰色困锁爆裂特效", "伤害", "目标", true, "Effect/BindExplosionGray", "Missile/BindExplosionGray", 5f, 1f, 5f, 1f, "");
             config[10092] = new EffectConfig(10092, "BulletExplosionRock", "岩棕重锤崩山特效", "伤害", "目标", true, "Effect/BulletExplosionRock", "Missile/BulletExplosionRock", 5f, 1f, 6f, 1f, "");
-            config[10100] = new EffectConfig(10100, "AxeExplosion", "斧类爆裂特效（弹道）", "伤害", "目标", true, "Effect/SwordHitBlue", "Missile/AxeExplosion", 5f, 1f, 8f, 1f, "");
+            config[10100] = new EffectConfig(10100, "CartoonAxeExplosion", "斧类爆裂特效（弹道）", "伤害", "目标", true, "Effect/CartoonAxeExplosion", "Missile/CartoonAxeExplosion", 5f, 1f, 8f, 1f, "");
             config[10101] = new EffectConfig(10101, "ExplosionFireballCrack", "暗红炸裂特效（苦肉）", "伤害", "目标", true, "Effect/ExplosionFireballCrack", "Missile/ExplosionFireballCrack", 5f, 1f, 5f, 1f, "");
             config[10110] = new EffectConfig(10110, "NukeMissileFires", "核弹导弹弹道特效", "伤害", "目标", true, "Effect/top_down_lightning_dot_orange", "Missile/NukeMissileFires", 5f, 1f, 5f, 1f, "#00D5FF");
             config[10120] = new EffectConfig(10120, "ShadowExplosion", "暗影爆裂特效", "伤害", "目标", true, "Effect/ShadowExplosion", "Missile/ShadowExplosion", 5f, 1f, 8f, 1f, "");

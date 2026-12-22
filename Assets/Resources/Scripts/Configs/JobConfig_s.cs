@@ -193,7 +193,7 @@ namespace CommonConfig
             config[601] = new JobConfig(601, "锤兵", "锤", new string[]{"atk","hp","armor"}, 60, 0, 1f, 550, 7, 15, 2, 0, 25, 15, 10, 0, 0f, "SwordHitYellowCritical");
             config[602] = new JobConfig(602, "枪兵", "枪", new string[]{"atk","atkspeed","hp"}, 55, 0, 1f, 550, 7, 20, 2, 0, 25, 25, 10, 0, 0f, "SwordHitYellowCritical");
             config[603] = new JobConfig(603, "戟兵", "戟", new string[]{"atk","armor","hp"}, 50, 0, 1f, 600, 7, 20, 2, 0, 20, 20, 10, 0, 0f, "SwordHitYellowCritical");
-            config[701] = new JobConfig(701, "工匠", "工", new string[]{"ap","atkspeed","hp"}, 42, 0, 1f, 480, 25, 20, 2, 0, 15, 40, 8, 18, 1f, "ToolExplosion");
+            config[701] = new JobConfig(701, "工匠", "工", new string[]{"ap","atkspeed","hp"}, 42, 0, 1f, 480, 25, 20, 2, 0, 15, 40, 8, 18, 1f, "CartoonToolExplosion");
 
             RebuildIndex();
 

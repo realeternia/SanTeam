@@ -15899,7 +15899,7 @@ ParticleSystem:
     startFrame:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 0.8888889
+      scalar: 0.9222222
       minScalar: 0
       maxCurve:
         serializedVersion: 2

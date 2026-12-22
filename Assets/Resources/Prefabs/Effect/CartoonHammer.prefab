@@ -1414,7 +1414,7 @@ ParticleSystem:
     startFrame:
       serializedVersion: 2
       minMaxState: 0
-      scalar: 0
+      scalar: 0.4777778
       minScalar: 0
       maxCurve:
         serializedVersion: 2
@@ -4775,7 +4775,7 @@ ParticleSystemRenderer:
   m_RenderingLayerMask: 1
   m_RendererPriority: 0
   m_Materials:
-  - {fileID: 2100000, guid: dc397aef9b81e7646a062fd0f570fcec, type: 2}
+  - {fileID: 2100000, guid: c6ad049591c3d1b4f826645414da8c07, type: 2}
   m_StaticBatchInfo:
     firstSubMesh: 0
     subMeshCount: 0
