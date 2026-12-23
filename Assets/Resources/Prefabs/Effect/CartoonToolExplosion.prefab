@@ -1303,9 +1303,9 @@ ParticleSystem:
       maxColor: {r: 1, g: 1, b: 1, a: 1}
       maxGradient:
         serializedVersion: 2
-        key0: {r: 1, g: 1, b: 1, a: 1}
-        key1: {r: 1, g: 1, b: 1, a: 0}
-        key2: {r: 1, g: 0.209, b: 0, a: 0}
+        key0: {r: 0.95, g: 0.82, b: 0.58, a: 1}
+        key1: {r: 0.72, g: 0.5, b: 0.26, a: 0}
+        key2: {r: 0.42, g: 0.26, b: 0.12, a: 0}
         key3: {r: 0, g: 0, b: 0, a: 0}
         key4: {r: 0, g: 0, b: 0, a: 0}
         key5: {r: 0, g: 0, b: 0, a: 0}
@@ -6122,9 +6122,9 @@ ParticleSystem:
       maxColor: {r: 1, g: 1, b: 1, a: 1}
       maxGradient:
         serializedVersion: 2
-        key0: {r: 1, g: 0.46787497, b: 0, a: 0}
-        key1: {r: 0.7169812, g: 0.3371497, b: 0.1251335, a: 0.92783505}
-        key2: {r: 0.3602941, g: 0.077649586, b: 0.045036763, a: 0}
+        key0: {r: 0.95, g: 0.82, b: 0.58, a: 0}
+        key1: {r: 0.72, g: 0.5, b: 0.26, a: 0.92783505}
+        key2: {r: 0.42, g: 0.26, b: 0.12, a: 0}
         key3: {r: 0, g: 0, b: 0, a: 0}
         key4: {r: 0, g: 0, b: 0, a: 0}
         key5: {r: 0, g: 0, b: 0, a: 0}
@@ -10938,9 +10938,9 @@ ParticleSystem:
       maxColor: {r: 1, g: 1, b: 1, a: 1}
       maxGradient:
         serializedVersion: 2
-        key0: {r: 1, g: 1, b: 1, a: 1}
-        key1: {r: 0.6132076, g: 0.42846265, b: 0.08388218, a: 0}
-        key2: {r: 1, g: 0.48927587, b: 0, a: 0}
+        key0: {r: 0.95, g: 0.82, b: 0.58, a: 1}
+        key1: {r: 0.72, g: 0.5, b: 0.26, a: 0}
+        key2: {r: 0.42, g: 0.26, b: 0.12, a: 0}
         key3: {r: 0, g: 0, b: 0, a: 0}
         key4: {r: 0, g: 0, b: 0, a: 0}
         key5: {r: 0, g: 0, b: 0, a: 0}
@@ -15875,9 +15875,9 @@ ParticleSystem:
       maxColor: {r: 1, g: 1, b: 1, a: 1}
       maxGradient:
         serializedVersion: 2
-        key0: {r: 1, g: 0.9290695, b: 0.654902, a: 1}
-        key1: {r: 1, g: 0.70388687, b: 0, a: 1}
-        key2: {r: 1, g: 0.209, b: 0, a: 0}
+        key0: {r: 0.95, g: 0.82, b: 0.58, a: 1}
+        key1: {r: 0.72, g: 0.5, b: 0.26, a: 1}
+        key2: {r: 0.42, g: 0.26, b: 0.12, a: 0}
         key3: {r: 0, g: 0, b: 0, a: 0}
         key4: {r: 0, g: 0, b: 0, a: 0}
         key5: {r: 0, g: 0, b: 0, a: 0}
@@ -20703,9 +20703,9 @@ ParticleSystem:
       maxColor: {r: 1, g: 1, b: 1, a: 1}
       maxGradient:
         serializedVersion: 2
-        key0: {r: 1, g: 0.9290695, b: 0.654902, a: 1}
-        key1: {r: 1, g: 0.70388687, b: 0, a: 1}
-        key2: {r: 1, g: 0.209, b: 0, a: 0}
+        key0: {r: 0.95, g: 0.82, b: 0.58, a: 1}
+        key1: {r: 0.72, g: 0.5, b: 0.26, a: 1}
+        key2: {r: 0.42, g: 0.26, b: 0.12, a: 0}
         key3: {r: 0, g: 0, b: 0, a: 0}
         key4: {r: 0, g: 0, b: 0, a: 0}
         key5: {r: 0, g: 0, b: 0, a: 0}

@@ -205,7 +205,7 @@ namespace CommonConfig
             config[502005] = new SoldierConfig(502005, "喷火兽lv2", 2, 5f, 30, 220, 0f, 0f, 16, 3, 0, 9, 34, 16, 1.5f, false, "喷火", "UnitBing2", "ExplosionFireballFire", false, "Textures/UnitPic/SpitFireBeast");
             config[502006] = new SoldierConfig(502006, "哮天犬", 1, 5f, 45, 800, 0f, 0f, 15, 20, 10, 10, 8, 0, 0f, false, "", "UnitBing", "SwordHitYellowCritical", false, "Textures/UnitPic/XiaotianQuan");
             config[590001] = new SoldierConfig(590001, "狼", 1, 5f, 40, 400, 0f, 0f, 15, 10, 5, 9, 8, 0, 0f, false, "", "UnitBing", "SwordHitYellowCritical", true, "Textures/UnitPic/wolf");
-            config[590002] = new SoldierConfig(590002, "猿猴", 1, 5f, 30, 300, 0f, 0f, 12, 4, 0, 9, 35, 15, 1.5f, false, "", "UnitBing2", "BulletExplosionStone", true, "Textures/UnitPic/Monkey");
+            config[590002] = new SoldierConfig(590002, "猿猴", 1, 5f, 30, 300, 0f, 0f, 12, 4, 0, 9, 35, 15, 1.5f, false, "", "UnitBing2", "CartoonRollingStone", true, "Textures/UnitPic/Monkey");
             config[590003] = new SoldierConfig(590003, "猪怪", 1, 9f, 55, 1400, 0f, 0f, 10, 40, 25, 6, 12, 0, 0f, false, "", "UnitBing", "SwordHitYellowCritical", true, "Textures/UnitPic/Boar");
             config[590004] = new SoldierConfig(590004, "蛇怪", 1, 6f, 42, 520, 0f, 0f, 14, 6, 8, 9, 40, 16, 1.5f, false, "蛇毒", "UnitBing2", "BulletExplosionGreen", true, "Textures/UnitPic/Snake");
             config[590005] = new SoldierConfig(590005, "老虎怪", 1, 10f, 95, 2400, 0f, 0f, 10, 60, 40, 7, 12, 0, 0f, false, "", "UnitBing", "SwordHitYellowCritical", true, "Textures/UnitPic/Tiger");

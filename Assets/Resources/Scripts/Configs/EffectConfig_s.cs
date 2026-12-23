@@ -152,7 +152,6 @@ namespace CommonConfig
             config[10000] = new EffectConfig(10000, "BulletExplosionBlue", "蓝色子弹爆裂特效", "伤害", "目标", true, "Effect/BulletExplosionBlue", "Missile/BulletExplosionBlue", 8f, 1f, 12f, 1f, "");
             config[10001] = new EffectConfig(10001, "BulletExplosionFire", "火焰子弹爆裂特效", "伤害", "目标", true, "Effect/BulletExplosionBlue", "Missile/BulletExplosionFire", 8f, 1f, 12f, 1f, "#FF7A00");
             config[10002] = new EffectConfig(10002, "BulletExplosionGreen", "绿色子弹爆裂特效", "伤害", "目标", true, "Effect/BulletExplosionBlue", "Missile/BulletExplosionGreen", 8f, 1f, 12f, 1f, "#A7FF00");
-            config[10003] = new EffectConfig(10003, "BulletExplosionStone", "石块爆裂特效（猿猴投石）", "伤害", "目标", true, "Effect/BulletExplosionBlue", "Missile/BulletExplosionBlue", 8f, 1f, 12f, 1f, "#9E9E9E");
             config[10010] = new EffectConfig(10010, "ExplosionFireballFire", "火球爆炸特效", "伤害", "目标", true, "Effect/ExplosionFireballFire", "Missile/ExplosionFireballFire", 5f, 1f, 8f, 1f, "");
             config[10020] = new EffectConfig(10020, "CartoonFanExplosion", "扇子爆裂特效", "伤害", "目标", true, "Effect/CartoonFanExplosion", "Missile/CartoonFanExplosion", 5f, 1f, 8f, 1f, "");
             config[10021] = new EffectConfig(10021, "InkExplosionPurple", "紫色墨焰爆裂特效", "伤害", "目标", true, "Effect/InkExplosionPurple", "Missile/InkExplosionPurple", 3f, 1f, 6f, 1f, "");
