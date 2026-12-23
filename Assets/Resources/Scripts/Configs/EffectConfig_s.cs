@@ -206,7 +206,7 @@ namespace CommonConfig
             config[10253] = new EffectConfig(10253, "CartoonRollingStone", "卡通滚石飞弹", "伤害", "目标", true, "Effect/CartoonRollingStone", "Missile/CartoonRollingStone", 5f, 1f, 8f, 1f, "");
             config[10254] = new EffectConfig(10254, "CartoonPoisonFlask", "卡通毒瓶飞弹", "伤害", "目标", true, "Effect/CartoonPoisonFlask", "Missile/CartoonPoisonFlask", 5f, 1f, 8f, 1f, "");
             config[10255] = new EffectConfig(10255, "CartoonFireBomb", "卡通火弹飞弹", "伤害", "目标", true, "Effect/CartoonFireBomb", "Missile/CartoonFireBomb", 5f, 1f, 8f, 1f, "");
-            config[11000] = new EffectConfig(11000, "LightningExplosionRed", "红色闪电爆裂特效", "伤害", "目标", true, "Effect/LightningExplosionBlue", "", 3f, 1f, 5f, 1f, "#FF1C00");
+            config[11000] = new EffectConfig(11000, "LightningExplosionRed", "红色闪电爆裂特效", "伤害", "目标", true, "Effect/LightningExplosionBlue", "Missile/LightningExplosionBlue", 3f, 1f, 5f, 1f, "#FF1C00");
             config[11010] = new EffectConfig(11010, "MagicBuffGreen", "绿色增益特效", "正面", "目标", true, "Effect/MagicBuffGreen", "", 8f, 1f, 8f, 1f, "");
             config[11011] = new EffectConfig(11011, "MagicBuffBlue", "蓝色增益特效", "正面", "目标", true, "Effect/MagicBuffGreen", "", 8f, 1f, 8f, 1f, "#3333FF");
             config[11020] = new EffectConfig(11020, "SwordSlashMiniWhite", "白色迷你斩击特效", "伤害", "目标", true, "Effect/SwordSlashMiniWhite", "Missile/Par_RedSwordBeam", 5f, 1f, 1.8f, 1f, "");
@@ -234,6 +234,7 @@ namespace CommonConfig
             config[12060] = new EffectConfig(12060, "SwordWhirlwindWhite", "白色剑旋特效", "伤害", "范围", false, "Effect/SwordWhirlwindWhite", "", 4f, 1f, 8f, 1f, "");
             config[12070] = new EffectConfig(12070, "MysticExplosionDark", "紫色神秘爆裂特效AOE", "伤害", "范围", true, "Effect/MysticExplosionDark", "", 3.5f, 1f, 5f, 1f, "");
             config[12071] = new EffectConfig(12071, "MysticExplosionRed", "红色神秘爆裂特效AOE", "伤害", "范围", true, "Effect/MysticExplosionDark", "", 3.5f, 1f, 5f, 1f, "#FF0000");
+            config[12072] = new EffectConfig(12072, "MysticExplosionYellow", "黄色神秘爆裂特效AOE", "伤害", "范围", true, "Effect/MysticExplosionDark", "", 3.5f, 1f, 5f, 1f, "#FFFF00");
             config[12080] = new EffectConfig(12080, "NukeVerticalExplosionFire", "核弹垂直爆裂特效AOE", "伤害", "范围", true, "Effect/NukeVerticalExplosionFire", "", 2.8f, 1f, 5f, 1f, "");
             config[12090] = new EffectConfig(12090, "ScanExplosion", "地震爆裂特效", "伤害", "范围", true, "Effect/ScanExplosion", "", 3f, 1f, 5f, 1f, "");
             config[12100] = new EffectConfig(12100, "PoisonExplosionSoft", "中毒爆裂特效", "伤害", "范围", true, "Effect/PoisonExplosionSoft", "", 7f, 1f, 5f, 1f, "");
