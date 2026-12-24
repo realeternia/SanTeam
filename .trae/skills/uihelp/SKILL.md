@@ -26,39 +26,24 @@ description: 《三国卡牌》UI 开发规范：面板/弹窗/全屏界面必�
   ```csharp
   private const string PrefabPath = "Prefabs/UIs/GameTangramPanel";
   ```
-- 新增 prefab **不要手写 `.prefab` / `.meta`**：`.meta` 一律由 Unity 导入时自动生成，禁止手工指定 guid。
+- 修改已有 prefab 直接编辑 `.prefab`；新增 prefab 优先在 Unity 中创建并保存，**不要手写 `.meta`**：`.meta` 一律由 Unity 导入时自动生成，禁止手工指定 guid。
 
 ## 三、prefab 怎么生成
 
 按优先级选一种，**结果必须是一个真实存在、可维护的 prefab 文件**：
 
-### 方式 A：编辑器构建脚本（推荐用于新建复杂面板）
+### 方式 A：直接修改 `.prefab`（唯一推荐方式）
 
-在 `Assets/Editor/` 写一个 `[MenuItem]` 构建器，用代码搭好层级后 `PrefabUtility.SaveAsPrefabAsset` 落盘，可参考 [TangramPanelPrefabBuilder.cs](../../../Assets/Editor/TangramPanelPrefabBuilder.cs)：
+界面节点的增删改、布局调整一律直接改对应 `.prefab` 资源文件（Unity Prefab Mode 编辑，或直接编辑 prefab YAML）：
 
-```csharp
-[MenuItem("Tools/UI/生成七巧板面板 Prefab")]
-public static void Generate()
-{
-    var root = new GameObject("GameTangramPanel",
-        typeof(RectTransform), typeof(Image), typeof(StudentTangramView));
-    // ……创建子节点、设置 RectTransform / TMP / Button……
-    PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
-    Object.DestroyImmediate(root);
-    AssetDatabase.SaveAssets();
-}
-```
+- **禁止为界面修改编写或扩展 Editor Builder 脚本（`*PrefabBuilder.cs`）来生成/补齐 prefab 节点**；
+- 已有 `*PrefabBuilder.cs` 属于历史遗留，不再新增、不再扩展，能删则不再依赖；
+- 需要把子节点引用交给面板脚本时，用 Inspector / `SerializedObject` + `FindProperty("字段名")` 绑定 `[SerializeField]` 字段，不要改成 public；
+- 修改后通过 Unity 保存 prefab，禁止手工创建/修改 `.meta` 文件。
 
-要点：
+### 方式 B：新建 prefab 手工搭建
 
-- 生成前先 `AssetDatabase.LoadAssetAtPath<GameObject>(PrefabPath)` 判重，避免反复覆盖用户手调过的 prefab。
-- 需要把子节点引用交给面板脚本时，用 `SerializedObject` + `FindProperty("字段名")` 赋 `objectReferenceValue`（私有 `[SerializeField]` 字段也能绑），不要改成 public。
-- 可选：`[InitializeOnLoad]` + `EditorApplication.delayCall` 在 prefab 缺失时自动生成一次；**必须判 `EditorApplication.isPlayingOrWillChangePlaymode`，Play 模式下不要生成**（会触发重编译/资源刷新中断运行）。
-- 构建器只负责「首次生成骨架」，生成后可像普通 prefab 一样在 Prefab Mode 里手动微调；再次执行会覆盖，谨慎。
-
-### 方式 B：Inspector / Prefab Mode 手工搭建
-
-简单面板可直接在场景里搭好、拖到 `Assets/Resources/Prefabs/UIs/` 生成 prefab，再删掉场景临时节点。适合布局靠肉眼调、无需批量生成的场景。
+新建面板可在场景里/Alt 新建 UI 节点搭好层级，拖入 `Assets/Resources/Prefabs/UIs/` 生成 prefab，再删除场景临时节点。
 
 ### 方式 C：运行时代码拼「动态内容」
 
@@ -110,6 +95,22 @@ public static void Generate()
 - **图标**：优先复用 `IconLoader` 组件（Inspector 配 `sourceType`：Path / HeroAttr / SysAttr），不要散落 `Resources.Load<Sprite>`。
 - **字体**：TextMeshPro，工程字体资源 `Assets/Resources/Fonts/HeiTi SDF.asset`；编辑器构建脚本取不到时回退 `TMP_Settings.defaultFontAsset`。
 - **资源路径**：图标在 `Textures/Icons/`，图片在 `Skins/ SkinsBig/ ItemPic/ SkillPic/ PlayerPic/`，音效在 `BGMs/`。
+
+### 按钮统一规范（按现有 prefab 统计归纳，新增/调整界面必须遵守）
+
+- **背景图**：常规按钮统一使用 `Assets/Resources/Textures/buttonbg.png`（guid `638604f062584fb99229dbba50003456`，prefab 中 `m_Sprite: {fileID: 21300000, guid: ..., type: 3}`），Image `m_Color` 默认白色；禁止用无 sprite 的纯色块当常规按钮。
+- **选中/强调**：不换背景图，用 Image 颜色 tint 区分（选中/高亮用金色，配深色文字；文字颜色和 tint 从 `SysColor` 取，新增颜色加到 `SysColor.Theme`/`SysColor.UI`）。
+- **文字与底图对比（硬约束）**：`buttonbg` 是浅色底图，白色 tint 或金色 tint 都属于**淡色底，必须配深色文字**（如 `SysColor.Theme.ButtonLightBgText`、副文案 `ButtonLightBgSubText`、选中文字 `StartOptionTextSelected`），禁止浅底白字；深色底图/深色面板/深色 tint 才配浅色/白色文字。新增按钮或改 tint 时必须同时检查文字颜色对比度。
+- **尺寸与字号档位**（新界面只使用以下几档，不新增零散尺寸）：
+  - 小按钮 S：`120×60`，文字 `30`（单行短操作）
+  - 中按钮 M：`160×60`，文字 `30`（弹窗确认/取消、下拉列表项）
+  - 大按钮 L：`300×80`，文字 `32`（面板主操作/底部确认、模式选择触发按钮、玩家选择卡片）
+  - 关闭按钮：`80×80`，文字/图标 `24`，使用关闭图标底图（guid `267a0ef47fa04722966a0fd8e07cab8f`）
+  - 长条选项：`1000×74`，文字 `30`（答题选项等整行条目）
+- **文字**：统一 TextMeshPro，按钮文案居中（水平居中 `m_HorizontalAlignment: 2`、垂直居中 `m_VerticalAlignment: 512`），标准字号 `30`（L 档 `32`）；浅色 `buttonbg` 底默认深色文字（`ButtonLightBgText`），深色底才用浅色/白色文字；副文案/提示可用 `20~24`。
+- **玩家选择卡片按钮**：复用 L 档 `300×80` + `buttonbg` 背景，左侧头像 `62×62`，右侧两行左对齐文本（玩家名 `30` 用深色 `ButtonLightBgText`、提示 `20` 用 `ButtonLightBgSubText`），禁止再做 200×200 的大方块卡片。
+- **下拉选择器**：触发按钮用 L 档 `300×80`；选项列表用 M 档 `160×60` 竖向排列，选中项用 `SysColor.Theme.StartOptionSelected` 金色 tint 并改深色文字；打开时显示透明全屏遮罩按钮，点击遮罩或选中选项后关闭，菜单靠右下与触发按钮同一右边界对齐。
+- 历史 prefab 中零散尺寸（`140×60`、`150×60`、`180×60`、`220×90`、`240×64`、`280×110` 等）属于旧实现，新改动不照抄，逐步向上述档位收敛。
 
 ## 八、自定义 Graphic / 点击
 

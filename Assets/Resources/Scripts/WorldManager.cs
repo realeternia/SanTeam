@@ -268,7 +268,7 @@ public class WorldManager : MonoBehaviour
         // 前台展示组存活≤1（其余已淘汰或不在前台）：没有可匹配的对手，直接判定该玩家获胜，避免无敌人导致战斗永不结束
         int frontAliveCount = GameManager.Instance.displayGroupPids
             .Count(pid => !GameManager.Instance.GetPlayer(pid).isEliminated);
-        if (!isPveRound && frontAliveCount <= 1)
+        if (!isPveRound && (frontAliveCount <= 1 || (GameManager.Instance.teamMode && GameManager.Instance.IsVictoryAchieved())))
             ResolveBattleWithoutOpponent();
 
         // 兵种连锁：按同职业英雄数量施加职业被动属性加成（自身加成+全队加成，不走技能系统）
@@ -371,17 +371,17 @@ public class WorldManager : MonoBehaviour
         PanelManager.Instance.ShowShop();
 
         // 人类玩家生命耗尽：游戏结束，回到商店界面并停住（不再开启新回合商店/新战斗），并弹出结算面板
-        if (GameManager.Instance.GetPlayer(0).isEliminated)
+        if (GameManager.Instance.AllHumansEliminated())
         {
             CardShopManager.Instance.EndGame();
             PanelManager.Instance.ShowGameResult();
             return;
         }
 
-        // 人类玩家成为最后存活者：胜利结束（第1名），与失败共用同一套结算/阵容记录/删档流程
-        if (GameManager.Instance.GetAlivePlayerIds().Count <= 1)
+        // 人类玩家成为最后存活者（或团队模式存活玩家全部同队）：胜利结束（第1名），与失败共用同一套结算/阵容记录/删档流程
+        if (GameManager.Instance.IsVictoryAchieved())
         {
-            GameLog.Info("人类玩家成为最后存活者，胜利结束");
+            GameLog.Info("人类玩家成为最后存活者/唯一存活队伍，胜利结束");
             CardShopManager.Instance.EndGame();
             PanelManager.Instance.ShowGameResult();
             return;
@@ -424,7 +424,7 @@ public class WorldManager : MonoBehaviour
             int humans = 0;
             foreach (var p in GameManager.Instance.players)
             {
-                if (p != null && !p.isAI)
+                if (p != null && p.isHumanSeat)
                 {
                     humans++;
                     if (humans >= 2)
@@ -504,8 +504,12 @@ public class WorldManager : MonoBehaviour
         var p1 = GameManager.Instance.GetFirstNoAiPlayer();
         if (main == null || p0 == null || p1 == null)
             return;
-        if (p0.isAI || p1.isAI || p0.isEliminated || p1.isEliminated)
+        if (!p0.isHumanSeat || !p1.isHumanSeat || p0.isEliminated || p1.isEliminated)
+        {
+            // 双人合作中有玩家已出局：退回单镜头并聚焦仍存活的人类席位
+            FocusSinglePlayerBattleCamera();
             return;
+        }
         if (!TryGetSideCenter(p0.battleSide, out _) || !TryGetSideCenter(p1.battleSide, out _))
             return;
 
@@ -598,7 +602,20 @@ public class WorldManager : MonoBehaviour
             return;
 
         var player = GameManager.Instance.GetPlayer(0);
+        // 双人合作时主玩家先出局：镜头聚焦仍存活的人类席位
         if (player == null || player.isEliminated || player.battleSide < 1)
+        {
+            player = null;
+            foreach (var p in GameManager.Instance.players)
+            {
+                if (p != null && p.isHumanSeat && !p.isEliminated && p.battleSide >= 1)
+                {
+                    player = p;
+                    break;
+                }
+            }
+        }
+        if (player == null || player.battleSide < 1)
             return;
         if (!TryGetSideCenter(player.battleSide, out _))
             return;
@@ -837,11 +854,13 @@ public class WorldManager : MonoBehaviour
         }
 
         int rule = mapInfo != null ? MapConfig.GetConfig(mapInfo.Mapid).Rule : 0;
+        bool teamMode = GameManager.Instance.teamMode;
 
         // 单数存活玩家（3人及以上）：随机挑一名排名第3及以后的玩家（生命值排名，生命高者为前列），
         // rule0让其对面刷野怪 1v1；rule1让一名 AI 玩家单独去打野怪 1v1，其余玩家凑对等队
         int oddPid = -1;
-        if (!isPveRound && n >= 3 && n % 2 == 1)
+        // 团队模式 4v4：不设单独打野怪，整队分配两侧阵营（同队必然同阵营）
+        if (!isPveRound && n >= 3 && n % 2 == 1 && !(teamMode && rule == 1))
         {
             var byLife = alive.OrderByDescending(pid => GameManager.Instance.GetPlayer(pid).mark).ToList();
             if (rule == 1)
@@ -857,15 +876,48 @@ public class WorldManager : MonoBehaviour
                 : (byLife.Count > 0 ? byLife[byLife.Count - 1] : -1);
         }
 
-        if (oddPid >= 0 && rule == 1)
+        // 团队模式1v1单数：若选中的落单者会让剩余玩家只能同队互打（如3人=2人同队+1人），改选能让剩余玩家跨队配对的落单者
+        if (!isPveRound && teamMode && rule == 0 && oddPid >= 0)
+        {
+            var restAfterOdd = alive.Where(pid => pid != oddPid).ToList();
+            if (!CanTeamPairWithoutSameTeam(restAfterOdd))
+            {
+                foreach (int candidate in alive)
+                {
+                    if (candidate == oddPid)
+                        continue;
+                    var rest2 = alive.Where(pid => pid != candidate).ToList();
+                    if (CanTeamPairWithoutSameTeam(rest2))
+                    {
+                        oddPid = candidate;
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (!isPveRound && teamMode && rule == 0)
+        {
+            // 团队模式1v1：配对时避免把同队队友配成对手
+            if (oddPid >= 0)
+                AssignTeamPairSlotsWithMonster(alive, oddPid);
+            else
+                AssignTeamPairSlots(alive);
+        }
+        else if (!isPveRound && teamMode && rule == 1)
+        {
+            AssignTeamSideSlots(alive);
+        }
+        else if (oddPid >= 0 && rule == 1)
             AssignTeamSlotsWithDuelMonster(alive, oddPid);
         else if (oddPid >= 0)
             AssignPairSlotsWithMonster(alive, oddPid);
         else
             AssignSequentialSlots(alive);
 
-        // 1v1地图双玩家模式：玩家2固定刷到3号出生点
-        ApplyDualPlayerSpawnSide(rule);
+        // 1v1地图双玩家模式：玩家2固定刷到3号出生点（团队模式已在配对阶段处理站位）
+        if (!(teamMode && rule == 0))
+            ApplyDualPlayerSpawnSide(rule);
 
         GameLog.Debug($"[匹配] 存活{n}人 rule={rule} 选中玩家={oddPid} 野怪号位={oddMonsterSide} 号位=[{string.Join(",", currentMatch)}]");
         return currentMatch;
@@ -893,6 +945,201 @@ public class WorldManager : MonoBehaviour
         currentMatch[targetSlot] = p1.pid;
         currentMatch[currentSlot] = swappedPid;
         GameLog.Debug($"双玩家1v1特殊配对：被控玩家pid{p1.pid}从{currentSlot + 1}号位换到3号位，pid{swappedPid}换到{currentSlot + 1}号位");
+    }
+
+    // 判断两名玩家是否同队（团队模式）
+    private bool IsSameTeamPid(int a, int b)
+    {
+        if (a == b)
+            return true;
+        var pa = GameManager.Instance.GetPlayer(a);
+        var pb = GameManager.Instance.GetPlayer(b);
+        return pa != null && pb != null && pa.teamId >= 0 && pa.teamId == pb.teamId;
+    }
+
+    // 判断该玩家池能否两两配成“队友不互为对手”的配对（同队人数不超过总人数一半即可）
+    private bool CanTeamPairWithoutSameTeam(List<int> pool)
+    {
+        if (pool == null || pool.Count % 2 != 0)
+            return false;
+        if (pool.Count <= 1)
+            return true;
+        var counts = new Dictionary<int, int>();
+        foreach (int pid in pool)
+        {
+            var p = GameManager.Instance.GetPlayer(pid);
+            int key = p != null && p.teamId >= 0 ? p.teamId : -1000 - pid;
+            counts[key] = counts.TryGetValue(key, out int c) ? c + 1 : 1;
+        }
+        int half = pool.Count / 2;
+        foreach (var kv in counts)
+        {
+            if (kv.Value > half)
+                return false;
+        }
+        return true;
+    }
+
+    // 构建避免同队队友互为对手的配对列表
+    private List<int[]> BuildTeamAwarePairs(List<int> pool)
+    {
+        var remaining = new List<int>(pool);
+        ShufflePids(remaining);
+        var pairs = new List<int[]>();
+        while (remaining.Count >= 2)
+        {
+            int a = remaining[0];
+            remaining.RemoveAt(0);
+            int idx = remaining.FindIndex(q => !IsSameTeamPid(a, q));
+            if (idx < 0)
+            {
+                idx = 0;
+                GameLog.Warn($"团队匹配：玩家{a}找不到非同队对手，回退与玩家{remaining[0]}配对");
+            }
+            int b = remaining[idx];
+            remaining.RemoveAt(idx);
+            pairs.Add(new[] { a, b });
+        }
+        return pairs;
+    }
+
+    // 配对顺序调整：人类0号位优先放第1组，第二名人类优先放第2组（3号出生点），并各自占组内前位
+    private void ArrangePairsWithHumans(List<int[]> pairs)
+    {
+        if (pairs.Count == 0)
+            return;
+        int firstIdx = pairs.FindIndex(p => p[0] == 0 || p[1] == 0);
+        if (firstIdx > 0)
+        {
+            var tmp = pairs[0];
+            pairs[0] = pairs[firstIdx];
+            pairs[firstIdx] = tmp;
+        }
+        if (firstIdx >= 0 && pairs[0][1] == 0)
+        {
+            int t = pairs[0][0];
+            pairs[0][0] = pairs[0][1];
+            pairs[0][1] = t;
+        }
+
+        int secondPid = GameManager.Instance.GetSecondHumanSeatPid();
+        if (secondPid < 0 || pairs.Count < 2)
+            return;
+        int secondIdx = pairs.FindIndex(p => p[0] == secondPid || p[1] == secondPid);
+        if (secondIdx < 0)
+            return;
+        if (secondIdx != 1)
+        {
+            var tmp = pairs[1];
+            pairs[1] = pairs[secondIdx];
+            pairs[secondIdx] = tmp;
+        }
+        if (pairs[1][1] == secondPid)
+        {
+            int t = pairs[1][0];
+            pairs[1][0] = pairs[1][1];
+            pairs[1][1] = t;
+        }
+    }
+
+    // 团队模式1v1（偶数玩家）：避开同队配对，并保持人类固定站位
+    private void AssignTeamPairSlots(List<int> alive)
+    {
+        var pairs = BuildTeamAwarePairs(alive);
+        ArrangePairsWithHumans(pairs);
+        for (int i = 0; i < pairs.Count; i++)
+        {
+            currentMatch[i * 2] = pairs[i][0];
+            currentMatch[i * 2 + 1] = pairs[i][1];
+        }
+    }
+
+    // 团队模式1v1（单数玩家）：被选中玩家单独对野怪，其余玩家避开同队配对
+    private void AssignTeamPairSlotsWithMonster(List<int> alive, int oddPid)
+    {
+        int numSides = alive.Count + 1;
+        int specialSlot = numSides - 2;
+        currentMatch[specialSlot] = oddPid;
+        oddPlayerSide = specialSlot + 1;
+        oddMonsterSide = numSides;
+
+        var others = alive.Where(pid => pid != oddPid).ToList();
+        var pairs = BuildTeamAwarePairs(others);
+        ArrangePairsWithHumans(pairs);
+        for (int i = 0; i < pairs.Count; i++)
+        {
+            currentMatch[i * 2] = pairs[i][0];
+            currentMatch[i * 2 + 1] = pairs[i][1];
+        }
+    }
+
+    // 团队模式4v4：同队队友必须分在同一阵营（奇数号位/偶数号位），两侧按人数尽量均衡
+    private void AssignTeamSideSlots(List<int> alive)
+    {
+        var groupMap = new Dictionary<int, List<int>>();
+        foreach (int pid in alive)
+        {
+            var p = GameManager.Instance.GetPlayer(pid);
+            int key = p != null && p.teamId >= 0 ? p.teamId : -1000 - pid;
+            if (!groupMap.TryGetValue(key, out var list))
+            {
+                list = new List<int>();
+                groupMap[key] = list;
+            }
+            list.Add(pid);
+        }
+
+        var groups = groupMap.Values.ToList();
+        for (int i = groups.Count - 1; i > 0; i--)
+        {
+            int j = SysRandom.Range(0, i + 1);
+            var tmp = groups[i];
+            groups[i] = groups[j];
+            groups[j] = tmp;
+        }
+        groups = groups.OrderByDescending(g => g.Count).ToList();
+
+        var sideA = new List<int>(); // 奇数号位（1/3/5/7）阵营
+        var sideB = new List<int>(); // 偶数号位（2/4/6/8）阵营
+        foreach (var g in groups)
+        {
+            bool canA = sideA.Count + g.Count <= 4;
+            bool canB = sideB.Count + g.Count <= 4;
+            if (canA && canB)
+            {
+                if (sideA.Count <= sideB.Count)
+                    sideA.AddRange(g);
+                else
+                    sideB.AddRange(g);
+            }
+            else if (canA)
+            {
+                sideA.AddRange(g);
+            }
+            else if (canB)
+            {
+                sideB.AddRange(g);
+            }
+            else
+            {
+                // 极端人数下无法整队容纳时退化为逐人补位（尽量保持同队同侧）
+                GameLog.Warn($"团队4v4排位：阵营容量不足，队伍[{string.Join(",", g)}]退化逐人分配");
+                foreach (int pid in g)
+                {
+                    if (sideA.Count <= sideB.Count && sideA.Count < 4)
+                        sideA.Add(pid);
+                    else if (sideB.Count < 4)
+                        sideB.Add(pid);
+                    else
+                        GameLog.Error($"团队4v4排位：玩家{pid}无可用号位");
+                }
+            }
+        }
+
+        for (int i = 0; i < sideA.Count && i * 2 < currentMatch.Length; i++)
+            currentMatch[i * 2] = sideA[i];
+        for (int i = 0; i < sideB.Count && i * 2 + 1 < currentMatch.Length; i++)
+            currentMatch[i * 2 + 1] = sideB[i];
     }
 
     // 普通匹配：存活玩家随机填号位（人类固定1号位）
@@ -1424,7 +1671,7 @@ public class WorldManager : MonoBehaviour
             if (p.pid == 0)
                 return 1;
             var second = GameManager.Instance.GetFirstNoAiPlayer();
-            if (second != null && !second.isAI && second.pid == p.pid)
+            if (second != null && second.pid == p.pid)
                 return 2;
             return 0;
         }
@@ -1689,9 +1936,37 @@ public class WorldManager : MonoBehaviour
         {
             roll -= entry.Value;
             if (roll < 0)
-                return entry.Key;
+                return ReplaceFfaMap(entry.Key);
         }
-        return entries[entries.Count - 1].Key;
+        return ReplaceFfaMap(entries[entries.Count - 1].Key);
+    }
+
+    // 不开乱战模式：抽到 rule2 乱战地图时用 4v4 地图代替
+    private int ReplaceFfaMap(int mapId)
+    {
+        var cfg = MapConfig.GetConfig(mapId);
+        if (cfg == null || cfg.Rule != 2)
+            return mapId;
+        MapConfig fallback = null;
+        foreach (var m in MapConfig.ConfigList)
+        {
+            if (m == null || m.Rule != 1)
+                continue;
+            if (m.NameE == "forest4v4")
+            {
+                fallback = m;
+                break;
+            }
+            if (fallback == null)
+                fallback = m;
+        }
+        if (fallback == null)
+        {
+            GameLog.Error($"不开乱战模式：地图{cfg.NameE}({mapId})为乱战但缺少4v4替代地图配置，仍使用原地图");
+            return mapId;
+        }
+        GameLog.Debug($"不开乱战模式：地图{cfg.NameE}({mapId})替换为4v4地图{fallback.NameE}({fallback.Id})");
+        return fallback.Id;
     }
 
     // PVE：按回合配置的怪物布阵在怪物号位生成（每只在配置指定的5x5布阵格上）
@@ -1854,7 +2129,7 @@ public class WorldManager : MonoBehaviour
         bool anyHumanInBattle = false;
         foreach (var player in GameManager.Instance.players)
         {
-            if (player == null || player.isAI || player.isEliminated)
+            if (player == null || !player.isHumanSeat || player.isEliminated)
                 continue;
             int side = player.battleSide;
             if (side < 1 || side > sideBattleOver.Length)
@@ -1949,7 +2224,7 @@ public class WorldManager : MonoBehaviour
             }
             battleResultCells.Clear();
 
-            // 为每个玩家创建结果单元格
+            // 为每个玩家创建结果单元格；团队模式一个小队一行（两个头像合并显示）
             if (BattleResultCellPrefab != null)
             {
                 int[] match = GetMatch();
@@ -1960,56 +2235,129 @@ public class WorldManager : MonoBehaviour
                     if (!resultPids.Contains(backPid))
                         resultPids.Add(backPid);
                 }
-                // 根据玩家的 mark（生命值）排序（-1号位为空/已淘汰，不显示）
-                var sortedPlayers = resultPids
-                    .Select(id => new { Id = id, Mark = GameManager.Instance.GetPlayer(id)?.mark ?? 0 })
-                    .OrderByDescending(p => p.Mark)
-                    .Select(p => p.Id)
-                    .ToArray();
                 // 前台8人 + 后台组可能超过8行：列表放进滚动区域，行高与单元格尺寸保持固定，人多时滚动查看
                 bool useScroll = BattleResultScroll != null && BattleResultScroll.content != null;
                 if (!useScroll)
                     GameLog.Warn("结算列表未引用 ResultScroll（BattleResultScroll 为空），退回面板内固定布局，人多时会超出面板");
                 Transform listParent = useScroll ? BattleResultScroll.content : BattleResultPanel.transform;
-                for (int i = 0; i < sortedPlayers.Length; i++)
+                int rowCount = 0;
+
+                if (GameManager.Instance.teamMode)
                 {
-                    int playerId = sortedPlayers[i];
-                    // 创建结果单元格
-                    GameObject cell = Instantiate(BattleResultCellPrefab, listParent);
-                    cell.transform.localScale = Vector3.one;
-
-                    // 设置位置：滚动区域内以内容左上角为原点、水平居中；未配置滚动区域时沿用面板内绝对坐标
-                    RectTransform rectTransform = cell.GetComponent<RectTransform>();
-                    if (rectTransform != null)
+                    var teamGroups = new List<List<int>>();
+                    var teamIndexByKey = new Dictionary<int, int>();
+                    foreach (int pid in resultPids)
                     {
-                        rectTransform.anchoredPosition = useScroll
-                            ? new Vector2(BattleResultContentWidth * 0.5f, -BattleResultRowHeight * 0.5f - i * BattleResultRowHeight)
-                            : new Vector2(302, -120 - i * BattleResultRowHeight);
-                    }
-
-                    // 获取并设置单元格数据
-                    BattleResultCellControl cellControl = cell.GetComponent<BattleResultCellControl>();
-                    if (cellControl != null)
-                    {
-                        var player = GameManager.Instance.GetPlayer(playerId);
-                        if (player != null)
+                        var p = GameManager.Instance.GetPlayer(pid);
+                        if (p == null)
+                            continue;
+                        int key = p.teamId >= 0 ? p.teamId : -1000 - p.pid;
+                        if (!teamIndexByKey.TryGetValue(key, out int idx))
                         {
-                            int score = playerId < killMark.Length ? killMark[playerId] : 0;
-                            if (BackgroundBattleSimulator.LastKillMarks.ContainsKey(playerId))
-                                score = BackgroundBattleSimulator.GetKillMark(playerId);
-                            cellControl.SetData(player, i + 1, score);
+                            idx = teamGroups.Count;
+                            teamIndexByKey[key] = idx;
+                            teamGroups.Add(new List<int>());
                         }
+                        if (!teamGroups[idx].Contains(pid))
+                            teamGroups[idx].Add(pid);
                     }
+                    // 确保存活队友同处一行（正常分组已整队入组）
+                    foreach (var p in GameManager.Instance.players)
+                    {
+                        if (p == null || p.isEliminated)
+                            continue;
+                        int key = p.teamId >= 0 ? p.teamId : -1000 - p.pid;
+                        if (teamIndexByKey.TryGetValue(key, out int idx) && !teamGroups[idx].Contains(p.pid))
+                            teamGroups[idx].Add(p.pid);
+                    }
+                    teamGroups = teamGroups
+                        .OrderByDescending(g => g.Sum(id => GameManager.Instance.GetPlayer(id)?.mark ?? 0))
+                        .ThenBy(g => g.Min())
+                        .ToList();
+                    rowCount = teamGroups.Count;
 
-                    // 添加到维护列表
-                    battleResultCells.Add(cell);
+                    for (int i = 0; i < teamGroups.Count; i++)
+                    {
+                        var members = teamGroups[i]
+                            .Select(id => GameManager.Instance.GetPlayer(id))
+                            .Where(p => p != null)
+                            .ToList();
+                        GameObject cell = Instantiate(BattleResultCellPrefab, listParent);
+                        cell.transform.localScale = Vector3.one;
+
+                        RectTransform rectTransform = cell.GetComponent<RectTransform>();
+                        if (rectTransform != null)
+                        {
+                            rectTransform.anchoredPosition = useScroll
+                                ? new Vector2(BattleResultContentWidth * 0.5f, -BattleResultRowHeight * 0.5f - i * BattleResultRowHeight)
+                                : new Vector2(302, -120 - i * BattleResultRowHeight);
+                        }
+
+                        BattleResultCellControl cellControl = cell.GetComponent<BattleResultCellControl>();
+                        if (cellControl != null)
+                        {
+                            int score = 0;
+                            foreach (int pid in teamGroups[i])
+                            {
+                                int memberScore = BackgroundBattleSimulator.LastKillMarks.ContainsKey(pid)
+                                    ? BackgroundBattleSimulator.GetKillMark(pid)
+                                    : (pid < killMark.Length ? killMark[pid] : 0);
+                                score += memberScore;
+                            }
+                            cellControl.SetTeamData(members, i + 1, score);
+                        }
+                        battleResultCells.Add(cell);
+                    }
+                }
+                else
+                {
+                    // 根据玩家的 mark（生命值）排序（-1号位为空/已淘汰，不显示）
+                    var sortedPlayers = resultPids
+                        .Select(id => new { Id = id, Mark = GameManager.Instance.GetPlayer(id)?.mark ?? 0 })
+                        .OrderByDescending(p => p.Mark)
+                        .Select(p => p.Id)
+                        .ToArray();
+                    rowCount = sortedPlayers.Length;
+                    for (int i = 0; i < sortedPlayers.Length; i++)
+                    {
+                        int playerId = sortedPlayers[i];
+                        // 创建结果单元格
+                        GameObject cell = Instantiate(BattleResultCellPrefab, listParent);
+                        cell.transform.localScale = Vector3.one;
+
+                        // 设置位置：滚动区域内以内容左上角为原点、水平居中；未配置滚动区域时沿用面板内绝对坐标
+                        RectTransform rectTransform = cell.GetComponent<RectTransform>();
+                        if (rectTransform != null)
+                        {
+                            rectTransform.anchoredPosition = useScroll
+                                ? new Vector2(BattleResultContentWidth * 0.5f, -BattleResultRowHeight * 0.5f - i * BattleResultRowHeight)
+                                : new Vector2(302, -120 - i * BattleResultRowHeight);
+                        }
+
+                        // 获取并设置单元格数据
+                        BattleResultCellControl cellControl = cell.GetComponent<BattleResultCellControl>();
+                        if (cellControl != null)
+                        {
+                            var player = GameManager.Instance.GetPlayer(playerId);
+                            if (player != null)
+                            {
+                                int score = playerId < killMark.Length ? killMark[playerId] : 0;
+                                if (BackgroundBattleSimulator.LastKillMarks.ContainsKey(playerId))
+                                    score = BackgroundBattleSimulator.GetKillMark(playerId);
+                                cellControl.SetData(player, i + 1, score);
+                            }
+                        }
+
+                        // 添加到维护列表
+                        battleResultCells.Add(cell);
+                    }
                 }
 
                 // 内容区高度按行数撑开，超出可视区域时由 ScrollRect 提供滚动，并回到列表顶部
                 if (useScroll)
                 {
                     RectTransform contentRect = BattleResultScroll.content;
-                    contentRect.sizeDelta = new Vector2(contentRect.sizeDelta.x, sortedPlayers.Length * BattleResultRowHeight);
+                    contentRect.sizeDelta = new Vector2(contentRect.sizeDelta.x, rowCount * BattleResultRowHeight);
                     contentRect.anchoredPosition = Vector2.zero;
                 }
             }
@@ -2398,8 +2746,8 @@ public class WorldManager : MonoBehaviour
     {
         int[] match = GetMatch();
 
-        // 怪物死亡：掉落给该怪物配对的玩家（每组玩家只吃自己那组怪物的掉落，人类与 AI 一致）。
-        // 怪物号位 = 玩家号位 + PveMonsterSideOffset；掉落包在战斗结束时变成卡牌飞向玩家头像。
+        // 怪物死亡：掉落给该怪物配对的玩家（每组玩家只吃自己那组怪物的掉落，所有玩家含 AI 一致结算道具）。
+        // 怪物号位 = 玩家号位 + PveMonsterSideOffset；掉落飘字与掉落包飞卡表现只对人控玩家生效。
         if (dieUnit.playerId == PlayerBook.MonsterPlayerId && dieUnit.side > PveMonsterSideOffset)
         {
             int pairIdx = dieUnit.side - PveMonsterSideOffset - 1;
@@ -2422,12 +2770,14 @@ public class WorldManager : MonoBehaviour
                 {
                     p.AddItemCard(itemId);
                     var itemName = ItemConfig.HasConfig(itemId) ? ItemConfig.GetConfig(itemId).Name : itemId.ToString();
-                    AddBattleText("掉落:" + itemName, dieUnit.transform.position, new UnityEngine.Vector2(0, 40), Color.yellow, 3);
+                    // 飘字表现只对人控玩家显示，AI 玩家只结算道具
+                    if (p.isHumanSeat)
+                        AddBattleText("获取:" + itemName, dieUnit.transform.position, new UnityEngine.Vector2(0, 40), Color.yellow, 3);
                     GameLog.Debug($"[PVE] 玩家{p.pid} 击杀怪物{dieUnit.soldierId} 掉落 {itemName}({itemId})");
                 }
 
-                // 掉落包飞卡表现只给人类玩家（pid 0）显示，AI 玩家只结算道具、不播飞卡动画
-                if (drops.Count > 0 && pid == 0)
+                // 掉落包飞卡表现只对人控玩家显示，AI 玩家只结算道具、不播飘字与飞卡动画
+                if (drops.Count > 0 && p.isHumanSeat)
                 {
                     var bagPrefab = Resources.Load<GameObject>("Prefabs/Battles/BagDrop");
                     var bag = Instantiate(bagPrefab, dieUnit.transform.position, Quaternion.identity, Units.transform);
@@ -2454,15 +2804,17 @@ public class WorldManager : MonoBehaviour
                 return;
         }
 
-        // 全部组已分出胜负：玩家清光怪物为胜；PVE不计PvP战绩、不加排位分
+        // 全部组已分出胜负：玩家清光怪物为胜；PVE不计PvP战绩、不加排位分（团队模式统一走均值扣血）
+        var pveResults = new List<GameManager.BattleResultInfo>();
         for (int i = 0; i < match.Length; i++)
         {
             int pid = match[i];
             if (pid < 0)
                 continue;
             bool isWin = playerAlive[i] && !monsterAlive[i];
-            GameManager.Instance.GetPlayer(pid).onBattleResult(isWin, 0, -1, false);
+            pveResults.Add(new GameManager.BattleResultInfo { pid = pid, isWin = isWin, killMark = 0, isPvp = false });
         }
+        GameManager.Instance.ApplyBattleResults(pveResults);
 
         gameFinish = true;
         // 人类玩家胜负按其实际参战号位判定（淘汰玩家 battleSide=0 记为失败）
@@ -2571,6 +2923,7 @@ public class WorldManager : MonoBehaviour
             if (!anyFightLeft)
             {
                 int[] match = GetMatch();
+                var results = new List<GameManager.BattleResultInfo>();
                 for (int i = 0; i < match.Length; i++)
                 {
                     int pid = match[i];
@@ -2581,8 +2934,9 @@ public class WorldManager : MonoBehaviour
                     else
                         killMark[pid] = Math.Min(5, killMark[pid]);
 
-                    GameManager.Instance.GetPlayer(pid).onBattleResult(sideHasUnits[i], killMark[pid]);
+                    results.Add(new GameManager.BattleResultInfo { pid = pid, isWin = sideHasUnits[i], killMark = killMark[pid] });
                 }
+                GameManager.Instance.ApplyBattleResults(results);
                 gameFinish = true;
                 // 人类玩家的胜负按其实际参战号位判定（人类可能已淘汰，battleSide=0 时记为失败）
                 int p0Side = GameManager.Instance.GetPlayer(0).battleSide;
@@ -2614,8 +2968,9 @@ public class WorldManager : MonoBehaviour
             // 主战场分出胜负且 1v1 对局结束才结算整场战斗
             if (teamResolved && duelResolved)
             {
-                // 通知玩家战斗结果
+                // 通知玩家战斗结果（团队模式统一走均值扣血）
                 int[] match = GetMatch();
+                var results = new List<GameManager.BattleResultInfo>();
                 for (int i = 0; i < match.Length; i++)
                 {
                     int pid = match[i];
@@ -2636,8 +2991,9 @@ public class WorldManager : MonoBehaviour
                     else
                         killMark[pid] = Math.Min(5, killMark[pid]);
 
-                    GameManager.Instance.GetPlayer(pid).onBattleResult(isWinner, killMark[pid]);
+                    results.Add(new GameManager.BattleResultInfo { pid = pid, isWin = isWinner, killMark = killMark[pid] });
                 }
+                GameManager.Instance.ApplyBattleResults(results);
                 gameFinish = true;
                 // 人类玩家胜负按其实际参战号位判定（1v1 对局看自身存活，两队看所在队存活；淘汰玩家 battleSide=0 记为失败）
                 int p0Side = GameManager.Instance.GetPlayer(0).battleSide;
@@ -3336,7 +3692,7 @@ public class WorldManager : MonoBehaviour
         if (!isPveRound && MapRule > 0)
         {
             var player = unit.GetPlayerInfo();
-            return player != null && !player.isAI;
+            return player != null && player.isHumanSeat;
         }
         return true;
     }

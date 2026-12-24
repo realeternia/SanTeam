@@ -89,24 +89,56 @@ public class RankPlayerPanelManager : MonoBehaviour
             Destroy(child.gameObject);
         }
 
-        // 为每个存活玩家创建一个RankCell（已淘汰玩家不再显示）
-        int aliveCount = 0;
-        foreach (var playerInfo in GameManager.Instance.players)
+        // 为每个存活玩家创建一个RankCell（已淘汰玩家不再显示）；团队模式一个小队一行
+        int rowCount = 0;
+        if (GameManager.Instance.teamMode)
         {
-            if (playerInfo.isEliminated)
-                continue;
-
-            // 实例化RankCell
-            GameObject cell = Instantiate(rankCellPrefab, rankParent.transform);
-            cell.transform.localScale = Vector3.one;
-
-            // 获取RankPlayerCellInfo组件
-            var cellInfo = cell.GetComponent<RankPlayerCellInfo>();
-            if (cellInfo != null)
+            var groupedKeys = new HashSet<int>();
+            foreach (var playerInfo in GameManager.Instance.players)
             {
-                cellInfo.Init(playerInfo);
+                if (playerInfo == null || playerInfo.isEliminated)
+                    continue;
+                int key = playerInfo.teamId >= 0 ? playerInfo.teamId : -1000 - playerInfo.pid;
+                if (!groupedKeys.Add(key))
+                    continue;
+
+                var members = new List<PlayerInfo>();
+                foreach (var other in GameManager.Instance.players)
+                {
+                    if (other == null || other.isEliminated)
+                        continue;
+                    int otherKey = other.teamId >= 0 ? other.teamId : -1000 - other.pid;
+                    if (otherKey == key)
+                        members.Add(other);
+                }
+
+                GameObject cell = Instantiate(rankCellPrefab, rankParent.transform);
+                cell.transform.localScale = Vector3.one;
+                var cellInfo = cell.GetComponent<RankPlayerCellInfo>();
+                if (cellInfo != null)
+                    cellInfo.InitTeam(members);
+                rowCount++;
             }
-            aliveCount++;
+        }
+        else
+        {
+            foreach (var playerInfo in GameManager.Instance.players)
+            {
+                if (playerInfo == null || playerInfo.isEliminated)
+                    continue;
+
+                // 实例化RankCell
+                GameObject cell = Instantiate(rankCellPrefab, rankParent.transform);
+                cell.transform.localScale = Vector3.one;
+
+                // 获取RankPlayerCellInfo组件
+                var cellInfo = cell.GetComponent<RankPlayerCellInfo>();
+                if (cellInfo != null)
+                {
+                    cellInfo.Init(playerInfo);
+                }
+                rowCount++;
+            }
         }
         // Get the RectTransform components
          RectTransform rankParentRect = rankParent.GetComponent<RectTransform>();
@@ -115,7 +147,7 @@ public class RankPlayerPanelManager : MonoBehaviour
          if (rankParentRect != null && cellRect != null)
          {
              // Set the height of rankParent based on the number of cells
-             rankParentRect.sizeDelta = new Vector2(rankParentRect.sizeDelta.x, cellRect.sizeDelta.y * aliveCount);
+             rankParentRect.sizeDelta = new Vector2(rankParentRect.sizeDelta.x, cellRect.sizeDelta.y * rowCount);
          }
         // 确保scrollRect不为空，然后滚动到最前面
         if (scrollRect != null)

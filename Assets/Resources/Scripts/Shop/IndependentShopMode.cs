@@ -53,7 +53,7 @@ public class IndependentShopMode : ShopMode
         for (int pid = 0; pid < GameManager.Instance.players.Length; pid++)
         {
             var player = GameManager.Instance.GetPlayer(pid);
-            if (!player.isEliminated && !player.isAI)
+            if (!player.isEliminated && !player.isAI && player.isHumanSeat)
                 pendingHumanPids.Add(pid);
         }
 
@@ -90,7 +90,7 @@ public class IndependentShopMode : ShopMode
         for (int pid = 0; pid < GameManager.Instance.players.Length; pid++)
         {
             var p = GameManager.Instance.GetPlayer(pid);
-            if (!p.isEliminated && !p.isAI && !finishedHumanPids.Contains(pid))
+            if (!p.isEliminated && !p.isAI && p.isHumanSeat && !finishedHumanPids.Contains(pid))
                 pendingHumanPids.Add(pid);
         }
 
@@ -201,9 +201,21 @@ public class IndependentShopMode : ShopMode
     {
         host.IsShopEnd = false;
 
-        // 所有人类（含被接管的AI）依次自由购买/刷新，直到各自点击“结束”
+        // 所有人类依次自由购买/刷新，直到各自点击“结束”；期间开启AI托管的玩家自动跳过其人类回合
         while (!humanPhaseDone)
+        {
+            if (currentHumanPid >= 0)
+            {
+                var cur = GameManager.Instance.GetPlayer(currentHumanPid);
+                if (cur == null || cur.isAI)
+                {
+                    GameLog.Debug($"独立买卡商店：玩家{currentHumanPid} 已开启AI托管，自动进入下一位人类");
+                    StartNextHumanTurn();
+                    continue;
+                }
+            }
             yield return new WaitForSeconds(0.2f);
+        }
 
         // 人类全部结束后：未被接管的 AI 依次计算并购买自己的私有商店（可刷新）
         for (int pid = 0; pid < GameManager.Instance.players.Length; pid++)
@@ -214,6 +226,10 @@ public class IndependentShopMode : ShopMode
             var player = GameManager.Instance.GetPlayer(pid);
             if (player.isEliminated || player.nextSkip || !player.isAI)
                 continue;
+
+            // 回合中途被开启AI托管的人类席位：补建其私有AI商店，保证自动买卡正常进行
+            if (!aiShops.ContainsKey(pid))
+                aiShops[pid] = BuildAiOffers(pid, player);
 
             // 后台组的买卡没有任何界面表现，不需要逐个等待节奏
             bool background = GameManager.Instance.IsBackgroundPlayer(pid);

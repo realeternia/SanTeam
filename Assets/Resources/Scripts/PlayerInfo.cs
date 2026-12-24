@@ -67,6 +67,15 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     public int[] battleCards = new int[GameConst.PlayerMaxSlot];
     [CustomSerializeField]
     public bool isAI = false;
+    /// <summary>是否人类席位（0号位或开局选择的第二名人类玩家；托管时仍为 true）</summary>
+    [CustomSerializeField]
+    public bool isHumanSeat = false;
+    /// <summary>人类席位是否已开启 AI 托管（托管中 isAI=true，AI 自动买卡/布阵；取消托管恢复手动）</summary>
+    [CustomSerializeField]
+    public bool isTrustee = false;
+    /// <summary>团队模式队伍Id（-1=未组队/默认模式；同队2人同Id）</summary>
+    [CustomSerializeField]
+    public int teamId = -1;
     // 玩家等级体系：等级(1~10)与经验（参考金铲铲，节奏放慢一倍；10级后9个格子全解锁）
     [CustomSerializeField]
     public int level = 1;
@@ -89,13 +98,20 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     public int aiPlayerId;
     // 在 PlayerInfo 类中添加 AICardConfig 实例
     public PlayerConfig playerConfig;
-    // AI 托管使用的配置：被玩家接管过的席位用原 AI 角色配置，避免读到存档玩家配置里全 0 的算法参数
+    // AI 托管使用的配置：被玩家接管过的席位用原 AI 角色配置，避免读到存档玩家配置里全 0 的算法参数；
+    // 人类席位托管时存档玩家配置算法参数全 0，回退到默认 AI 角色配置
     public PlayerConfig AiConfig
     {
         get
         {
             if (aiPlayerId > 0 && PlayerConfig.HasConfig(aiPlayerId))
                 return PlayerConfig.GetConfig(aiPlayerId);
+            if (isHumanSeat)
+            {
+                var defaultAi = PlayerBook.GetDefaultAiConfig();
+                if (defaultAi != null)
+                    return defaultAi;
+            }
             return playerConfig;
         }
     }
@@ -143,6 +159,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         playerId = pid1;
         aiPlayerId = 0;
         isAI = id > 0;
+        isHumanSeat = id == 0;
+        isTrustee = false;
+        teamId = -1;
 
         gold = 0;
         mark = GameConst.PlayerInitLife;
@@ -162,6 +181,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         playerId = pid1;
         aiPlayerId = 0;
         isAI = id > 0;
+        isHumanSeat = id == 0;
+        isTrustee = false;
+        teamId = -1;
 
         gold = 0;
         mark = GameConst.PlayerInitLife;
@@ -197,6 +219,18 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         EnsureSoldierCells();
         UpdateView();
         GameLog.Debug($"玩家{pid} 已重置为新游戏初始状态");
+    }
+
+    /// <summary>人类席位切换 AI 托管（仅人类席位可用；托管中 isAI=true 由 AI 自动买卡/布阵/结算）</summary>
+    public void SetTrustee(bool trustee)
+    {
+        if (!isHumanSeat)
+        {
+            GameLog.Warn($"玩家{pid}不是人类席位，忽略托管切换");
+            return;
+        }
+        isTrustee = trustee;
+        isAI = trustee;
     }
 
     // 取英雄当前选择的专属技能缩写：无记录返回默认（HeroConfig.Skill1）
@@ -1454,8 +1488,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         }
         lastBattleLose = !isWin;
 
-        // 每轮战斗失败扣除本回合配置的生命值（混战地图按名次传 damageOverride）；生命≤0 淘汰并移出游戏
-        if (!isWin)
+        // 每轮战斗失败扣除本回合配置的生命值（混战地图按名次传 damageOverride；团队均值扣血时胜者也可能传非负值分担伤害）
+        // 生命≤0 淘汰并移出游戏
+        if (!isWin || damageOverride >= 0)
         {
             int round = Mathf.Clamp(GameManager.Instance.year, 1, 100);
             int damage = 0;
@@ -1466,9 +1501,12 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             else
                 GameLog.Error($"战斗失败扣血：GameRoundConfig 缺少回合{round}配置，扣血为0");
 
-            lastDamage = damage;
-            mark -= damage;
-            GameLog.Debug($"玩家{pid} 战斗失败，扣除生命{damage}，剩余{mark}");
+            if (damage > 0)
+            {
+                lastDamage = damage;
+                mark -= damage;
+                GameLog.Debug($"玩家{pid} {(isWin ? "获胜但分担" : "战斗失败")}，扣除生命{damage}，剩余{mark}");
+            }
             if (mark <= 0)
             {
                 mark = 0;
@@ -1523,12 +1561,40 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             recentBattleResults[i] = -1;
     }
 
-    // 生命值耗尽：标记淘汰并隐藏头像（顶部玩家列表不再显示，后续商店/匹配都不再参与）
+    // 生命值耗尽：标记淘汰并隐藏头像；团队模式下同队队友一起淘汰
     private void Eliminate()
     {
         if (isEliminated)
             return;
 
+        EliminateSelf();
+        if (GameManager.Instance != null && GameManager.Instance.teamMode && teamId >= 0)
+        {
+            foreach (var teammate in GameManager.Instance.players)
+            {
+                if (teammate == null || teammate == this || teammate.isEliminated || teammate.teamId != teamId)
+                    continue;
+                teammate.EliminateByTeam();
+            }
+        }
+    }
+
+    // 团队模式：同队队友出局时，另一名队员一并淘汰（生命值清零并隐藏头像）
+    private void EliminateByTeam()
+    {
+        if (isEliminated)
+            return;
+
+        mark = 0;
+        lastDamage = 0;
+        if (resultText != null)
+            resultText.text = mark.ToString();
+        EliminateSelf();
+        GameLog.Info($"玩家{pid}({playerName}) 因队友淘汰，同队一起移出游戏");
+    }
+
+    private void EliminateSelf()
+    {
         isEliminated = true;
         isOnTurn = false;
         SetRoundOver(false);
@@ -1611,7 +1677,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
                 playerLevelText.text = level.ToString();
             EnsureSoldierCells(); // 玩家等级提升可能解锁更多士兵，补齐布阵格
             // 人类玩家升级后刷新商店稀有度概率文本（独立买卡模式按等级刷牌）
-            if (pid == 0 && CardShopManager.Instance != null)
+            if (isHumanSeat && CardShopManager.Instance != null)
                 CardShopManager.Instance.RefreshRateText();
             GameLog.Debug($"玩家{pid} 升级到 {level} 级，上阵格子 {GetSlotCount()}，士兵等级 {soldierLevel}，士兵 {GetSoldierMeleeCount()}步+{GetSoldierRangedCount()}弓，剩余经验 {exp}");
         }
@@ -2037,6 +2103,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
             // 未随存档持久化的运行时状态先清空，避免切换存档时残留上一局数据
             aiPlayerId = 0;
+            isHumanSeat = false;
+            isTrustee = false;
+            teamId = -1;
             likeCount = 2;
             wishHeroes = new int[GameConst.WishSlotCount];
             nextSkip = false;

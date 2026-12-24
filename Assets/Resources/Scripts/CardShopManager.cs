@@ -371,7 +371,10 @@ public class CardShopManager : MonoBehaviour
         int q2, q3, q4, q5;
         if (Mode != null && Mode.Type == ShopModeType.Independent)
         {
-            int level = GameManager.Instance.GetPlayer(0).level;
+            // 独立商店：按当前行动的人类席位等级显示概率（双人合作时玩家2也有自己的等级）
+            var acting = GetCurrentPlayer();
+            var levelPlayer = acting != null && acting.isHumanSeat ? acting : GameManager.Instance.GetPlayer(0);
+            int level = levelPlayer.level;
             var cfg = PlayerLevelConfig.GetConfig(Mathf.Clamp(level, 1, GameConst.PlayerMaxLevel));
             q2 = cfg.Quality2Rate;
             q3 = cfg.Quality3Rate;

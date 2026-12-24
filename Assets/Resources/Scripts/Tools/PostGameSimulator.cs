@@ -41,7 +41,26 @@ public static class PostGameSimulator
         var eliminatedOrder = new List<int>();
         int rounds = 0;
         int guard = MaxSimulateRounds;
-        while (alive.Count > 1 && guard-- > 0)
+        // 团队模式：若剩余存活玩家全部同队（例如双人队友最后存活），不再模拟互打
+        bool allSameTeam = false;
+        if (gm.teamMode && alive.Count > 1)
+        {
+            var first = gm.GetPlayer(alive[0]);
+            allSameTeam = first != null && first.teamId >= 0;
+            if (allSameTeam)
+            {
+                foreach (int pid in alive)
+                {
+                    var p = gm.GetPlayer(pid);
+                    if (p == null || p.teamId != first.teamId)
+                    {
+                        allSameTeam = false;
+                        break;
+                    }
+                }
+            }
+        }
+        while (alive.Count > 1 && !allSameTeam && guard-- > 0)
         {
             rounds++;
             SimulateShopPhase(alive);
@@ -201,7 +220,7 @@ public static class PostGameSimulator
         {
             var pa = gm.GetPlayer(pool[i * 2]);
             var pb = gm.GetPlayer(pool[i * 2 + 1]);
-            if (pa == null || pb == null)
+            if (pa == null || pb == null || pa.isEliminated || pb.isEliminated)
                 continue;
 
             float powerA = GetCombatPower(pa);
@@ -242,6 +261,27 @@ public static class PostGameSimulator
 
         if (loser.mark > 0)
             return;
+
+        // 团队模式：同队队友一起淘汰，并同时记入出局顺序
+        var gm = GameManager.Instance;
+        if (gm != null && gm.teamMode && loser.teamId >= 0)
+        {
+            foreach (var teammate in gm.players)
+            {
+                if (teammate == null || teammate == loser || teammate.isEliminated || teammate.teamId != loser.teamId)
+                    continue;
+                teammate.mark = 0;
+                if (teammate.resultText != null)
+                    teammate.resultText.text = teammate.mark.ToString();
+                teammate.ApplyEliminatedState();
+                if (teammate.isEliminated && !eliminatedOrder.Contains(teammate.pid))
+                {
+                    eliminatedOrder.Add(teammate.pid);
+                    string mateName = teammate.playerConfig != null ? teammate.playerName : "?";
+                    GameLog.Info(string.Format("后台模拟：玩家{0}({1}) 因队友淘汰出局", teammate.pid, mateName));
+                }
+            }
+        }
 
         loser.ApplyEliminatedState(); // mark≤0 → 标记淘汰并隐藏头像
         if (loser.isEliminated && !eliminatedOrder.Contains(loser.pid))

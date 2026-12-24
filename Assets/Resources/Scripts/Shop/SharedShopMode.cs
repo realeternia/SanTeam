@@ -202,6 +202,9 @@ public class SharedShopMode : ShopMode
             // AI 回合同样要有选牌过程：切到 AI 头像/卡组、逐张购买/刷新，不能后台瞬间结算。
             // AI 购买的面板刷新、金币音效、飞卡动画随之开启（人类购买本来就会表现）
             CardShopManager.AiPresentationVisible = playerInfo != null && playerInfo.isAI;
+            // 托管状态可能在本回合等待期间被切换：及时同步“结束”按钮显隐
+            if (playerInfo != null)
+                host.passBtn.gameObject.SetActive(!playerInfo.isAI && !playerPassed[currentPlayerId]);
 
             yield return new WaitForSeconds(SysRandom.Range(0.3f, 0.5f));
 

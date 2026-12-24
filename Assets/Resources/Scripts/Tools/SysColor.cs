@@ -150,6 +150,12 @@ public static class SysColor
         public static readonly Color CellNormal = new Color(0.2f, 0.2f, 0.2f, 0.8f);
         public static readonly Color CellNormalDark = new Color(0, 0, 0, 1);
         public static readonly Color CellSelected = new Color(0.3f, 0.7f, 0.4f, 1f);
+        public static readonly Color ButtonLightBgText = new Color(0.18f, 0.13f, 0.06f, 1f);
+        public static readonly Color ButtonLightBgSubText = new Color(0.34f, 0.26f, 0.15f, 1f);
+        public static readonly Color StartOptionNormal = new Color(1f, 1f, 1f, 1f);
+        public static readonly Color StartOptionSelected = new Color(1f, 0.82f, 0.35f, 1f);
+        public static readonly Color StartOptionTextNormal = new Color(0.18f, 0.13f, 0.06f, 1f);
+        public static readonly Color StartOptionTextSelected = new Color(0.1f, 0.06f, 0.02f, 1f);
         public static readonly Color CellDisabled = new Color(0.1f, 0.1f, 0.1f, 0.5f);
         public static readonly Color ActedHeroTextColor = new Color(0.5f, 0.5f, 0.5f, 1f);
         public static readonly Color DisabledTextColor = new Color(0.75f, 0.75f, 0.75f, 1f); // 禁用/置灰文字（需保证可读）

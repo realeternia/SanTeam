@@ -112,50 +112,18 @@ public class BagControl : MonoBehaviour, IPanelEvent
             GameManager.Instance.PlaySound("Sounds/click");
             if (bindPlayer == null)
             {
-                GameLog.Warn("BagControl.aiSwitchBtn: 未绑定玩家，忽略切换");
+                GameLog.Warn("BagControl.aiSwitchBtn: 未绑定玩家，忽略托管切换");
                 return;
             }
-
-            // 已绑定存档玩家的席位：交还 AI，保留 playerId/playerConfig/头像，AI 按原角色算法参数托管，不弹面板
-            if (!bindPlayer.isAI)
+            // 局内不再允许把 AI 玩家切成人类玩家；按钮仅对人类席位生效，用于开启/取消 AI 托管
+            if (!bindPlayer.isHumanSeat)
             {
-                bindPlayer.isAI = true;
-                Bind(bindPlayer);
+                GameLog.Warn($"BagControl.aiSwitchBtn: 玩家{bindPlayer.pid}不是人类席位，忽略托管切换");
                 return;
             }
-
-            // AI 席位：切换为玩家，需要选择绑定的存档玩家
-            int boundPid = GameManager.Instance.GetBoundAiSeatPid();
-            if (boundPid == bindPlayer.pid)
-            {
-                // 本局唯一已绑定的席位：再次切回玩家，沿用已绑定身份，不弹选择面板
-                bindPlayer.isAI = false;
-                Bind(bindPlayer);
-                GameLog.Info($"玩家{bindPlayer.pid} 已切回存档玩家{bindPlayer.playerId}");
-                return;
-            }
-            if (boundPid >= 0 && boundPid != bindPlayer.pid)
-            {
-                SystemTip.Show("本局已绑定过 AI 玩家，无法再切换");
-                return;
-            }
-
-            int humanCount = GameManager.Instance.players.Count(x => !x.isAI);
-            if (humanCount >= 2)
-            {
-                SystemTip.Show("本局人类玩家已满");
-                return;
-            }
-
-            var candidates = BuildBindCandidates();
-            if (candidates.Count == 0)
-            {
-                SystemTip.Show("没有可绑定的存档玩家");
-                return;
-            }
-
-            PlayerInfo seat = bindPlayer;
-            PanelManager.Instance.ShowPlayerSelect(candidates, candidates[0], id => BindSeatToSavePlayer(seat, id), null);
+            bindPlayer.SetTrustee(!bindPlayer.isTrustee);
+            Bind(bindPlayer);
+            GameLog.Info($"玩家{bindPlayer.pid} {(bindPlayer.isTrustee ? "开启" : "取消")}AI托管");
         });
         buyExpBtn.onClick.AddListener(() =>
         {
@@ -224,7 +192,8 @@ public class BagControl : MonoBehaviour, IPanelEvent
             mySelect.SetMode(MySelectControl.ViewMode.Bond);
 
         var currentPlayer = CardShopManager.Instance.GetCurrentPlayer();
-        if (!currentPlayer.isAI)
+        // 人类席位（含托管中）优先绑定当前玩家，否则默认看主玩家
+        if (currentPlayer != null && currentPlayer.isHumanSeat)
             Bind(currentPlayer);
         else
             Bind(GameManager.Instance.GetPlayer(0));
@@ -284,86 +253,17 @@ public class BagControl : MonoBehaviour, IPanelEvent
             worldTab.OnShow(bindPlayer);
     }
 
-    // AI 切换按钮状态：空/人类玩家隐藏；已绑定席位显示（用于交还 AI）；AI 仅在无人绑定、人类<2 且存在候选时显示
+    // 托管按钮状态：仅人类席位显示（AI 席位隐藏），文案随托管状态切换
     private void RefreshAiSwitchState()
     {
         if (aiSwitchBtn == null)
             return;
 
-        bool visible;
-        if (bindPlayer == null || bindPlayer.pid == 0)
-        {
-            visible = false;
-        }
-        else if (!bindPlayer.isAI)
-        {
-            visible = true;
-        }
-        else
-        {
-            // 本局唯一已绑定的席位可再次接管；其他 AI 仅在无人绑定、人类<2 且有候选时可切换
-            if (GameManager.Instance.GetBoundAiSeatPid() == bindPlayer.pid)
-            {
-                visible = true;
-            }
-            else
-            {
-                int humanCount = GameManager.Instance.players.Count(x => !x.isAI);
-                visible = GameManager.Instance.GetBoundAiSeatPid() < 0
-                    && humanCount < 2
-                    && BuildBindCandidates().Count > 0;
-            }
-        }
-
+        bool visible = bindPlayer != null && bindPlayer.isHumanSeat;
         aiSwitchBtn.gameObject.SetActive(visible);
-        aiSwitchBtn.GetComponentInChildren<TMP_Text>().text = bindPlayer != null && bindPlayer.isAI ? "AI模式" : "玩家模式";
-    }
-
-    // 可绑定的存档玩家候选：排除本局已在场（players 中已占用的 playerId）
-    private List<int> BuildBindCandidates()
-    {
-        var occupiedIds = new HashSet<int>();
-        foreach (var p in GameManager.Instance.players)
-        {
-            if (p != null)
-                occupiedIds.Add(p.playerId);
-        }
-
-        var candidates = new List<int>();
-        foreach (var id in PlayerBook.GetSavePlayerIds())
-        {
-            if (!occupiedIds.Contains(id))
-                candidates.Add(id);
-        }
-        return candidates;
-    }
-
-    // AI 席位切换为玩家：绑定到指定存档玩家账号
-    private void BindSeatToSavePlayer(PlayerInfo seat, int savePlayerId)
-    {
-        if (seat == null)
-        {
-            GameLog.Error("BagControl.BindSeatToSavePlayer: 席位为空，绑定失败");
-            return;
-        }
-
-        if (!PlayerConfig.HasConfig(savePlayerId) || PlayerConfig.GetConfig(savePlayerId).SavePlayerId <= 0)
-        {
-            GameLog.Error($"BagControl.BindSeatToSavePlayer: 玩家配置{savePlayerId}不存在或不是存档玩家，绑定失败");
-            return;
-        }
-
-        // 记录原 AI 角色配置Id：切回 AI 托管时按该角色的算法参数继续，头像/名字仍沿用绑定的存档玩家
-        if (seat.aiPlayerId <= 0 && seat.playerId > 0)
-            seat.aiPlayerId = seat.playerId;
-
-        seat.playerId = savePlayerId;
-        seat.SetPlayerData();
-        seat.isAI = false;
-        seat.UpdateView();
-
-        Bind(seat);
-        GameLog.Info($"玩家{seat.pid} 已绑定存档玩家{savePlayerId}（原AI角色{seat.aiPlayerId}）");
+        var label = aiSwitchBtn.GetComponentInChildren<TMP_Text>();
+        if (label != null)
+            label.text = bindPlayer != null && bindPlayer.isTrustee ? "取消托管" : "托管";
     }
 
     // 初始化许愿按钮：注册点击
@@ -500,6 +400,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
                 worldPanel.SetActive(false);
             SetSharedBagUiActive(true);
             SetFieldChromeActive(true);
+            RefreshAiSwitchState();
             // bagInfo（英雄列表）只在英雄页签显示
             if (bagInfo != null)
                 bagInfo.gameObject.SetActive(bindPlayer == null || !bindPlayer.isAI);
@@ -566,9 +467,9 @@ public class BagControl : MonoBehaviour, IPanelEvent
         if (fieldRegion != null)
             fieldRegion.SetActive(active);
         if (fieldAutoBtn != null)
-            fieldAutoBtn.gameObject.SetActive(active);
+            fieldAutoBtn.gameObject.SetActive(active && bindPlayer != null && !bindPlayer.isAI);
         if (aiSwitchBtn != null)
-            aiSwitchBtn.gameObject.SetActive(active);
+            aiSwitchBtn.gameObject.SetActive(active && bindPlayer != null && bindPlayer.isHumanSeat);
     }
 
     // 世界页签下隐藏英雄/士兵共用的经验、信息、许愿等 UI

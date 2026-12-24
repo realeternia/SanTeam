@@ -27,6 +27,22 @@ public class PlayerBook
             .ToList();
     }
 
+    /// <summary>人类席位 AI 托管使用的默认 AI 角色配置（取第一个可参战且非存档玩家的配置）</summary>
+    public static PlayerConfig GetDefaultAiConfig()
+    {
+        PlayerConfig fallback = null;
+        foreach (var cfg in PlayerConfig.ConfigList)
+        {
+            if (cfg == null || cfg.SavePlayerId > 0 || cfg.Id < 2 || cfg.Id > 900)
+                continue;
+            if (fallback == null)
+                fallback = cfg;
+            if (cfg.CanPlay)
+                return cfg;
+        }
+        return fallback;
+    }
+
     public static int[] GetRandomN(int n)
     {
         // 收集CanPlayer=true和CanPlayer=false的配置ID

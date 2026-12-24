@@ -96,6 +96,7 @@ UI 图标统一走 `IconLoader` 组件（Inspector 配 sourceType：Path / HeroA
 - Tooltip 默认显示在点击位置右侧，超出右边界则换左侧；垂直居中于点击点；高度超屏幕 95% 时动态调整 UIScale；底部超出屏幕时上抬并保留 40 底边距
 - 大数据量 UI 列表（如英雄排行榜）必须使用虚拟滚动（循环滚动 + 对象池），只实例化可见 cell，禁止一次性实例化全部条目
 - 英雄 Tooltip 中职业技能需展示当前档与下一档数值（最高5级，对应1/2/3/4/5人），并根据当前上阵同职业人数高亮当前档位
+- 界面节点/布局的增删改必须直接修改对应 `.prefab` 资源文件（Prefab Mode 或直接改 prefab），禁止为界面改动编写或扩展 Editor Builder 脚本（`*PrefabBuilder.cs`）来生成节点
 
 ## 全局标识符
 
@@ -123,6 +124,7 @@ UI 图标统一走 `IconLoader` 组件（Inspector 配 sourceType：Path / HeroA
 - 新增 `.cs` 文件必须在 `Assembly-CSharp.csproj` 添加 `<Compile Include>`（Editor 脚本加到 `Assembly-CSharp-Editor.csproj`）
 - 新增配置类必须在 `ConfigManager.Init()` 中注册 Load
 - 禁止静默 null check return，必须记录日志
+- 禁止为界面修改新增/扩展 Editor Builder（`*PrefabBuilder.cs`）生成 prefab 节点，界面改动直接改 `.prefab`
 - 禁止手工创建或修改 `.meta` 文件（含手动指定 guid / 手写 prefab 的 meta）：`.meta` 由 Unity 自动生成维护，新增资源只需落对应源文件，由 Unity 导入后自动生成 meta
 - 禁止在 `Design/Docs/` 之外新增项目 `.md` 文档（README 与 `.trae/` 工具配置除外）
 

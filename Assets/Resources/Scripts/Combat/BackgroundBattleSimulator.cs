@@ -35,6 +35,8 @@ public static class BackgroundBattleSimulator
     public static readonly List<int> LastResultPids = new List<int>();
     /// <summary>本回合后台组各 pid 的战果分（与前台 killMark 同口径，结算面板展示用）</summary>
     public static readonly Dictionary<int, int> LastKillMarks = new Dictionary<int, int>();
+    // 本回合所有后台战斗结果先记录、最后统一结算（团队模式下按队伍均值扣血）
+    private static List<GameManager.BattleResultInfo> pendingResults = new List<GameManager.BattleResultInfo>();
 
     /// <summary>
     /// 结算后台组本回合战斗（在前台战斗结束时统一调用）。
@@ -46,6 +48,7 @@ public static class BackgroundBattleSimulator
     {
         LastResultPids.Clear();
         LastKillMarks.Clear();
+        pendingResults = new List<GameManager.BattleResultInfo>();
         if (pids == null || pids.Count == 0)
             return;
 
@@ -65,6 +68,7 @@ public static class BackgroundBattleSimulator
         else
             SimulatePairs(players);
 
+        GameManager.Instance.ApplyBattleResults(pendingResults);
         GameLog.Debug("后台战斗结算完成：参战[" + string.Join(",", LastResultPids) + "]");
     }
 
@@ -98,6 +102,43 @@ public static class BackgroundBattleSimulator
     private static void SimulatePairs(List<PlayerInfo> players)
     {
         var pool = Shuffle(players);
+        if (GameManager.Instance.teamMode)
+        {
+            // 团队模式：奇数落单者对野怪，其余玩家配对时避免同队队友互为对手
+            if (pool.Count % 2 == 1)
+            {
+                int soloIdx = pool.Count - 1;
+                for (int i = 0; i < pool.Count; i++)
+                {
+                    if (CanPairWithoutTeammates(pool, i))
+                    {
+                        soloIdx = i;
+                        break;
+                    }
+                }
+                var soloTeam = pool[soloIdx];
+                pool.RemoveAt(soloIdx);
+                float soloPower = GetCombatPower(soloTeam);
+                bool soloWin = RollWin(soloPower, soloPower * OddMonsterPowerRatio);
+                ApplyResult(soloTeam, soloWin, soloWin ? 10 : 2, -1, true);
+            }
+            while (pool.Count >= 2)
+            {
+                var a = pool[0];
+                pool.RemoveAt(0);
+                int idx = pool.FindIndex(q => !IsSameTeam(a, q));
+                if (idx < 0)
+                {
+                    idx = 0;
+                    GameLog.Warn($"后台团队匹配：玩家{a.pid}找不到非同队对手，回退与玩家{pool[0].pid}配对");
+                }
+                var b = pool[idx];
+                pool.RemoveAt(idx);
+                ResolveDuel(a, b);
+            }
+            return;
+        }
+
         for (int i = 0; i + 1 < pool.Count; i += 2)
             ResolveDuel(pool[i], pool[i + 1]);
 
@@ -114,6 +155,54 @@ public static class BackgroundBattleSimulator
     // 奇数时随机挑一名落单者单独打野怪 1v1（与前台一致，按近似胜率判定，不再直接判胜）
     private static void SimulateTeams(List<PlayerInfo> players)
     {
+        if (GameManager.Instance.teamMode)
+        {
+            // 团队模式：整队分到同一阵营，不设单独打野怪（与前台匹配口径一致）
+            var shuffled = Shuffle(players);
+            var groupMap = new Dictionary<int, List<PlayerInfo>>();
+            foreach (var p in shuffled)
+            {
+                int key = p.teamId >= 0 ? p.teamId : -1000 - p.pid;
+                if (!groupMap.TryGetValue(key, out var list))
+                {
+                    list = new List<PlayerInfo>();
+                    groupMap[key] = list;
+                }
+                list.Add(p);
+            }
+            var groups = groupMap.Values.ToList();
+            for (int i = groups.Count - 1; i > 0; i--)
+            {
+                int j = SysRandom.Range(0, i + 1);
+                var tmp = groups[i];
+                groups[i] = groups[j];
+                groups[j] = tmp;
+            }
+            groups = groups.OrderByDescending(g => g.Count).ToList();
+
+            var sideA = new List<PlayerInfo>();
+            var sideB = new List<PlayerInfo>();
+            foreach (var g in groups)
+            {
+                if (sideA.Count <= sideB.Count)
+                    sideA.AddRange(g);
+                else
+                    sideB.AddRange(g);
+            }
+            float powerA = 0f;
+            float powerB = 0f;
+            foreach (var p in sideA)
+                powerA += GetCombatPower(p);
+            foreach (var p in sideB)
+                powerB += GetCombatPower(p);
+            bool aWin = RollWin(powerA, powerB);
+            foreach (var p in sideA)
+                ApplyResult(p, aWin, aWin ? 10 : 2, -1, true);
+            foreach (var p in sideB)
+                ApplyResult(p, !aWin, aWin ? 2 : 10, -1, true);
+            return;
+        }
+
         var pool = Shuffle(players);
         PlayerInfo solo = null;
         if (pool.Count % 2 == 1)
@@ -142,6 +231,41 @@ public static class BackgroundBattleSimulator
             bool win = RollWin(soloPower, soloPower * OddMonsterPowerRatio);
             ApplyResult(solo, win, win ? 10 : 2, -1, true);
         }
+    }
+
+    private static bool IsSameTeam(PlayerInfo a, PlayerInfo b)
+    {
+        if (a == null || b == null)
+            return false;
+        if (a.pid == b.pid)
+            return true;
+        return a.teamId >= 0 && a.teamId == b.teamId;
+    }
+
+    // 从 pool 中移除下标 soloIdx 的落单者后，剩余玩家能否两两跨队配对
+    private static bool CanPairWithoutTeammates(List<PlayerInfo> pool, int soloIdx)
+    {
+        if (pool.Count % 2 == 0)
+            return true;
+        int remain = pool.Count - 1;
+        if (remain <= 0)
+            return true;
+        var counts = new Dictionary<int, int>();
+        for (int i = 0; i < pool.Count; i++)
+        {
+            if (i == soloIdx)
+                continue;
+            var p = pool[i];
+            int key = p != null && p.teamId >= 0 ? p.teamId : -1000 - (p != null ? p.pid : 0);
+            counts[key] = counts.TryGetValue(key, out int c) ? c + 1 : 1;
+        }
+        int half = remain / 2;
+        foreach (var kv in counts)
+        {
+            if (kv.Value > half)
+                return false;
+        }
+        return true;
     }
 
     // rule2：全员按「战力 × 随机浮动」排名，只有第 1 名获胜；
@@ -218,7 +342,14 @@ public static class BackgroundBattleSimulator
         LastKillMarks[player.pid] = killMark;
         if (!LastResultPids.Contains(player.pid))
             LastResultPids.Add(player.pid);
-        player.onBattleResult(isWin, killMark, damageOverride, isPvp);
+        pendingResults.Add(new GameManager.BattleResultInfo
+        {
+            pid = player.pid,
+            isWin = isWin,
+            killMark = killMark,
+            isPvp = isPvp,
+            damageOverride = damageOverride,
+        });
     }
 
     /// <summary>后台模拟用的总战力 = 布阵战力分 × 羁绊修正系数</summary>

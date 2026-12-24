@@ -40,6 +40,10 @@ public class GameManager : MonoBehaviour
         public int saveVersion;
         /// <summary>存档归属玩家；0=旧存档（按旺仔处理，需做玩家Id兼容映射）</summary>
         public int ownerPlayerId;
+        /// <summary>是否团队模式（两人一队；旧存档缺省 false=默认模式）</summary>
+        public bool teamMode;
+        /// <summary>本局人类玩家数（1 或 2；旧存档缺省 1）</summary>
+        public int humanPlayerCount = 1;
     }
 
     // 存档摘要解析用：镜像 PlayerInfo 序列化结构 { playerData:[{key,value}] }
@@ -114,6 +118,12 @@ public class GameManager : MonoBehaviour
     public bool studentRunRewardGranted;
     /// <summary>当前选择的存档玩家（PlayerConfig.SavePlayerId），默认旺仔 200</summary>
     [System.NonSerialized] public int currentPlayerId = PlayerBook.GetWang();
+    /// <summary>本局开始人数（1=单人，2=双人合作；新开局时由剧本面板选择）</summary>
+    public int humanPlayerCount = 1;
+    /// <summary>双人开局时第二名人类玩家的存档玩家Id（0=未设置，按默认存档玩家补位）</summary>
+    public int secondHumanPlayerId = 0;
+    /// <summary>是否团队模式（团队模式下两人一队、不配对为对手、均值扣血、不开乱战）</summary>
+    public bool teamMode = false;
     /// <summary>本局最终名次（pid → 名次，1起）：人类出局后由后台模拟填充，结算面板/场外奖励按此取名次</summary>
     [System.NonSerialized] public Dictionary<int, int> finalRanks = new Dictionary<int, int>();
     /// <summary>人类玩家本局名次（出局瞬间确定：场上存活的其他玩家数 + 1）</summary>
@@ -237,17 +247,7 @@ public class GameManager : MonoBehaviour
             currentPlayerId = PlayerBook.GetWang();
         }
 
-        players[0].Init(0, currentPlayerId);
-        var pls = PlayerBook.GetRandomN(players.Length - 1);
-        for (int i = 0; i < pls.Length && i + 1 < players.Length; i++)
-            players[i + 1].Init(i + 1, pls[i]);
-        // 玩家池不足时缺失的席位按空位处理（标记淘汰，不参与商店/战斗）
-        for (int i = pls.Length + 1; i < players.Length; i++)
-        {
-            players[i].Init(i, PlayerBook.GetWang());
-            players[i].isEliminated = true;
-        }
-
+        PreparePlayers(false);
         RefreshPlayerGroupsAndVisibility();
 
         GameLog.Debug("GameManager Start");
@@ -271,20 +271,157 @@ public class GameManager : MonoBehaviour
         IndependentShopMode.ClearAiLocks(); // 新开一局时清空 AI 私有商店的锁卡记录
         HeroScenario.SetCurrent(scenarioId); // 按当前剧本重算英雄面板/技能强度
 
-        players[0].ResetForNewGame(0, currentPlayerId);
-        var pls = PlayerBook.GetRandomN(players.Length - 1);
-        for (int i = 0; i < pls.Length && i + 1 < players.Length; i++)
-            players[i + 1].ResetForNewGame(i + 1, pls[i]);
-        // 玩家池不足时缺失的席位按空位处理（标记淘汰，不参与商店/战斗）
-        for (int i = pls.Length + 1; i < players.Length; i++)
-        {
-            players[i].ResetForNewGame(i, PlayerBook.GetWang());
-            players[i].isEliminated = true;
-        }
-
+        PreparePlayers(true);
         RefreshPlayerGroupsAndVisibility();
 
         GameLog.Debug("已重置全部玩家为新游戏初始状态");
+    }
+
+    // 初始化/重置全部席位：0号位=主人类，双人时1号位=第二人类，其余为随机AI；团队模式再分配队伍
+    private void PreparePlayers(bool reset)
+    {
+        int humanCount = Mathf.Clamp(humanPlayerCount, 1, 2);
+        if (humanCount >= 2 && players.Length < 2)
+            humanCount = 1;
+        int aiSeatCount = players.Length - humanCount;
+        // 双人开局多随机1个AI角色配置，作为第二人类席位托管时的AI算法参数
+        var pls = PlayerBook.GetRandomN(aiSeatCount + (humanCount >= 2 ? 1 : 0));
+        int aiIndex = 0;
+
+        InitOrResetSeat(players[0], 0, currentPlayerId, reset);
+        players[0].isHumanSeat = true;
+        players[0].isTrustee = false;
+        players[0].isAI = false;
+        players[0].aiPlayerId = 0;
+        players[0].teamId = -1;
+
+        int startPid = 1;
+        if (humanCount >= 2)
+        {
+            int secondId = secondHumanPlayerId > 0 && secondHumanPlayerId != currentPlayerId
+                ? secondHumanPlayerId
+                : GetDefaultSecondHumanId();
+            int trusteeRoleId = aiIndex < pls.Length ? pls[aiIndex++] : 0;
+            InitOrResetSeat(players[1], 1, secondId, reset);
+            players[1].isHumanSeat = true;
+            players[1].isTrustee = false;
+            players[1].isAI = false;
+            players[1].aiPlayerId = trusteeRoleId;
+            players[1].teamId = -1;
+            startPid = 2;
+        }
+
+        for (int pid = startPid; pid < players.Length; pid++)
+        {
+            bool hasAi = aiIndex < pls.Length;
+            int aiCfgId = hasAi ? pls[aiIndex++] : PlayerBook.GetWang();
+            InitOrResetSeat(players[pid], pid, aiCfgId, reset);
+            players[pid].isHumanSeat = false;
+            players[pid].isTrustee = false;
+            players[pid].isAI = true;
+            players[pid].aiPlayerId = 0;
+            players[pid].teamId = -1;
+            if (!hasAi)
+                players[pid].isEliminated = true;
+        }
+
+        humanPlayerCount = humanCount;
+        AssignTeamsIfNeeded();
+    }
+
+    private void InitOrResetSeat(PlayerInfo player, int pid, int playerId, bool reset)
+    {
+        if (player == null)
+        {
+            GameLog.Error($"PreparePlayers: 玩家席位{pid}为空，跳过初始化");
+            return;
+        }
+        if (reset)
+            player.ResetForNewGame(pid, playerId);
+        else
+            player.Init(pid, playerId);
+    }
+
+    // 双人开局第二名玩家默认取除主玩家外的第一个存档玩家
+    private int GetDefaultSecondHumanId()
+    {
+        foreach (int id in PlayerBook.GetSavePlayerIds())
+        {
+            if (id != currentPlayerId)
+                return id;
+        }
+        return currentPlayerId;
+    }
+
+    // 团队模式检查存活玩家是否都已两两组队；存在未组队或队伍人数不为2时需要重新分配
+    private bool NeedTeamReassign()
+    {
+        var counts = new Dictionary<int, int>();
+        foreach (var p in players)
+        {
+            if (p == null || p.isEliminated)
+                continue;
+            if (p.teamId < 0)
+                return true;
+            if (!counts.ContainsKey(p.teamId))
+                counts[p.teamId] = 1;
+            else
+                counts[p.teamId]++;
+        }
+        foreach (var kv in counts)
+        {
+            if (kv.Value != 2)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>团队模式分配队伍：两人一队，两名人类玩家必然同队；队友同队Id（-1 表示未组队）</summary>
+    public void AssignTeamsIfNeeded()
+    {
+        foreach (var p in players)
+        {
+            if (p != null)
+                p.teamId = -1;
+        }
+        if (!teamMode)
+            return;
+
+        var alive = players.Where(p => p != null && !p.isEliminated).ToList();
+        int nextTeam = 0;
+        var humans = alive.Where(p => p.isHumanSeat).ToList();
+        if (humans.Count >= 2)
+        {
+            humans[0].teamId = nextTeam;
+            humans[1].teamId = nextTeam;
+            nextTeam++;
+        }
+        else if (humans.Count == 1)
+        {
+            humans[0].teamId = nextTeam;
+            var aiCandidates = alive.Where(p => !p.isHumanSeat).ToList();
+            if (aiCandidates.Count > 0)
+                aiCandidates[SysRandom.Range(0, aiCandidates.Count)].teamId = nextTeam;
+            nextTeam++;
+        }
+
+        var rest = alive.Where(p => p.teamId < 0).ToList();
+        for (int i = rest.Count - 1; i > 0; i--)
+        {
+            int j = SysRandom.Range(0, i + 1);
+            var tmp = rest[i];
+            rest[i] = rest[j];
+            rest[j] = tmp;
+        }
+        for (int i = 0; i < rest.Count; i += 2)
+        {
+            rest[i].teamId = nextTeam;
+            if (i + 1 < rest.Count)
+                rest[i + 1].teamId = nextTeam;
+            nextTeam++;
+        }
+        GameLog.Debug($"团队模式分队伍完成，共{nextTeam}队：" + string.Join("；",
+            alive.GroupBy(p => p.teamId).Select(g => $"队{g.Key}[{string.Join(",", g.Select(p => p.pid))}]")));
     }
   
 
@@ -312,15 +449,64 @@ public class GameManager : MonoBehaviour
         return players[pid];
     }
 
-    /// <summary>本局已绑定存档玩家的 AI 席位 pid（pid>0 且配置 SavePlayerId>0，且未淘汰）；未绑定返回 -1。</summary>
-    public int GetBoundAiSeatPid()
+    /// <summary>本局第二名人类席位 pid（pid>0 且 isHumanSeat，且未淘汰）；无第二名人类返回 -1。</summary>
+    public int GetSecondHumanSeatPid()
     {
         foreach (var p in players)
         {
-            if (p != null && p.pid > 0 && !p.isEliminated && p.playerConfig != null && p.playerConfig.SavePlayerId > 0)
+            if (p != null && p.pid > 0 && p.isHumanSeat && !p.isEliminated)
                 return p.pid;
         }
         return -1;
+    }
+
+    /// <summary>是否人类席位（含托管中的人类席位）</summary>
+    public bool IsHumanSeat(int pid)
+    {
+        if (pid < 0 || pid >= players.Length || players[pid] == null)
+            return false;
+        return players[pid].isHumanSeat;
+    }
+
+    /// <summary>所有人类席位（含已淘汰与托管中）</summary>
+    public List<PlayerInfo> GetHumanSeats()
+    {
+        return players.Where(p => p != null && p.isHumanSeat).ToList();
+    }
+
+    /// <summary>所有人类席位是否已全部淘汰（双人合作需两人都出局才结束）</summary>
+    public bool AllHumansEliminated()
+    {
+        bool any = false;
+        foreach (var p in players)
+        {
+            if (p == null || !p.isHumanSeat)
+                continue;
+            any = true;
+            if (!p.isEliminated)
+                return false;
+        }
+        return any;
+    }
+
+    /// <summary>是否达成胜利结束：存活仅1人，或团队模式下存活玩家全部同队（含两名人类队友存活）</summary>
+    public bool IsVictoryAchieved()
+    {
+        var alive = GetAlivePlayerIds();
+        if (alive.Count <= 1)
+            return true;
+        if (!teamMode)
+            return false;
+        var first = GetPlayer(alive[0]);
+        if (first == null || first.teamId < 0)
+            return false;
+        for (int i = 1; i < alive.Count; i++)
+        {
+            var p = GetPlayer(alive[i]);
+            if (p == null || p.teamId != first.teamId)
+                return false;
+        }
+        return true;
     }
 
     // 存活玩家pid列表（已淘汰玩家不参与商店轮转/战斗匹配，也不再显示在顶部玩家列表）
@@ -335,6 +521,84 @@ public class GameManager : MonoBehaviour
         return list;
     }
 
+    /// <summary>单场战斗结算条目（用于团队均值扣血统一汇总后应用）</summary>
+    public class BattleResultInfo
+    {
+        public int pid;
+        public bool isWin;
+        public int killMark;
+        public bool isPvp = true;
+        /// <summary>≥0 时作为本次扣血值（覆盖默认扣血，胜者也可分担）</summary>
+        public int damageOverride = -1;
+    }
+
+    /// <summary>
+    /// 应用一场战斗的全部玩家结算：默认模式逐个直接按原口径结算；
+    /// 团队模式把同队队友的扣血值求和均分（向上取整），胜者若队友失败也需分担扣血。
+    /// </summary>
+    public void ApplyBattleResults(List<BattleResultInfo> results)
+    {
+        if (results == null || results.Count == 0)
+            return;
+
+        if (!teamMode)
+        {
+            foreach (var r in results)
+            {
+                var p = GetPlayer(r.pid);
+                if (p != null)
+                    p.onBattleResult(r.isWin, r.killMark, r.damageOverride, r.isPvp);
+            }
+            return;
+        }
+
+        int round = Mathf.Clamp(year, 1, 100);
+        int baseDamage = 0;
+        if (GameRoundConfig.HasConfig(round))
+            baseDamage = GameRoundConfig.GetConfig(round).DamageCount;
+        else
+            GameLog.Error($"团队均值扣血：GameRoundConfig 缺少回合{round}配置，扣血为0");
+
+        var groups = new Dictionary<int, List<BattleResultInfo>>();
+        foreach (var r in results)
+        {
+            var p = GetPlayer(r.pid);
+            if (p == null || p.isEliminated)
+                continue;
+            int key = p.teamId >= 0 ? p.teamId : -1000 - p.pid;
+            if (!groups.TryGetValue(key, out var list))
+            {
+                list = new List<BattleResultInfo>();
+                groups[key] = list;
+            }
+            list.Add(r);
+        }
+
+        foreach (var kv in groups)
+        {
+            var list = kv.Value;
+            if (list.Count == 0)
+                continue;
+            int totalDamage = 0;
+            foreach (var r in list)
+            {
+                if (r.damageOverride >= 0)
+                    totalDamage += r.damageOverride;
+                else if (!r.isWin)
+                    totalDamage += baseDamage;
+            }
+            int averaged = Mathf.CeilToInt(totalDamage / (float)list.Count);
+            foreach (var r in list)
+            {
+                var p = GetPlayer(r.pid);
+                if (p != null)
+                    p.onBattleResult(r.isWin, r.killMark, averaged, r.isPvp);
+            }
+            if (totalDamage > 0 && list.Count > 1)
+                GameLog.Debug($"团队均值扣血：队{kv.Key} 总扣血{totalDamage} 均分{list.Count}人→每人{averaged}");
+        }
+    }
+
     /// <summary>
     /// 重算本回合的展示组 / 后台组：
     /// 展示组 = 人类(pid0) + 绑定的第二个玩家座位（存活时固定占位）+ 其余按生命值降序→PvP胜场→金币→pid 补齐到
@@ -343,23 +607,60 @@ public class GameManager : MonoBehaviour
     public void RebuildPlayerGroups()
     {
         var picked = new List<int>();
-        int boundPid = GetBoundAiSeatPid();
+        int secondHumanPid = GetSecondHumanSeatPid();
 
-        // 玩家 1、2 固定占位（只在存活时占位）
+        // 人类 0 号位与第二名人类固定占位（只在存活时占位）
         AddAliveToGroup(picked, 0);
-        AddAliveToGroup(picked, boundPid);
+        AddAliveToGroup(picked, secondHumanPid);
 
-        foreach (var p in players
-            .Where(p => p != null && !p.isEliminated)
-            .OrderByDescending(p => p.mark)
-            .ThenByDescending(p => p.pvpWinCount)
-            .ThenByDescending(p => p.gold)
-            .ThenBy(p => p.pid))
+        if (teamMode)
         {
-            if (picked.Count >= GameConst.DisplaySlotCount)
-                break;
-            if (!picked.Contains(p.pid))
-                picked.Add(p.pid);
+            // 团队模式整队入组，保证队友始终同组（前台真实战斗/后台模拟的口径一致，便于均值扣血）
+            var teams = players
+                .Where(p => p != null && !p.isEliminated)
+                .GroupBy(p => p.teamId >= 0 ? p.teamId : -1000 - p.pid)
+                .Select(g => new
+                {
+                    Members = g.ToList(),
+                    Score = g.Max(p => p.mark),
+                    Wins = g.Max(p => p.pvpWinCount),
+                    Gold = g.Max(p => p.gold),
+                    MinPid = g.Min(p => p.pid),
+                })
+                .OrderByDescending(t => t.Score)
+                .ThenByDescending(t => t.Wins)
+                .ThenByDescending(t => t.Gold)
+                .ThenBy(t => t.MinPid)
+                .ToList();
+            foreach (var team in teams)
+            {
+                bool alreadyAll = team.Members.All(p => picked.Contains(p.pid));
+                if (alreadyAll)
+                    continue;
+                int addCount = team.Members.Count(p => !picked.Contains(p.pid));
+                if (picked.Count + addCount > GameConst.DisplaySlotCount)
+                    continue;
+                foreach (var p in team.Members.OrderBy(p => p.pid))
+                {
+                    if (!picked.Contains(p.pid))
+                        picked.Add(p.pid);
+                }
+            }
+        }
+        else
+        {
+            foreach (var p in players
+                .Where(p => p != null && !p.isEliminated)
+                .OrderByDescending(p => p.mark)
+                .ThenByDescending(p => p.pvpWinCount)
+                .ThenByDescending(p => p.gold)
+                .ThenBy(p => p.pid))
+            {
+                if (picked.Count >= GameConst.DisplaySlotCount)
+                    break;
+                if (!picked.Contains(p.pid))
+                    picked.Add(p.pid);
+            }
         }
 
         displayGroupPids = picked;
@@ -409,7 +710,7 @@ public class GameManager : MonoBehaviour
     public PlayerInfo GetFirstNoAiPlayer()
     {
         foreach(var p in players)
-            if(p.pid > 0 && !p.isAI)
+            if(p.pid > 0 && p.isHumanSeat && !p.isEliminated)
                 return p;
         return null;
     }
@@ -606,6 +907,8 @@ public class GameManager : MonoBehaviour
             string json = File.ReadAllText(savePath);
             SaveData saveData = JsonUtility.FromJson<SaveData>(json);
             year = saveData.year;
+            teamMode = saveData.teamMode;
+            humanPlayerCount = Mathf.Clamp(saveData.humanPlayerCount, 1, 2);
             // 剧本Id：saveVersion<1 是剧本重新编号前的旧存档，按映射把旧 1/2/3/4 转成新 2/3/4/1；更老的存档读出 0，按“剧本1+2+3并集”兼容
             scenarioId = saveData.saveVersion >= CurrentSaveVersion
                 ? saveData.scenarioId
@@ -662,6 +965,22 @@ public class GameManager : MonoBehaviour
                     }
                     HeroIdCompat.FixPlayerData(players[i]);
                     players[i].SetPlayerData();
+                    // 人类席位兼容：0号位或绑定存档玩家配置（旧存档AI席位被玩家接管/交还AI托管的也视为人类席位）
+                    bool humanSeat = i == 0 || (players[i].playerConfig != null && players[i].playerConfig.SavePlayerId > 0);
+                    players[i].isHumanSeat = humanSeat;
+                    if (humanSeat)
+                    {
+                        // 旧存档交还AI托管时 isAI=true：按托管状态恢复
+                        players[i].isTrustee = players[i].isAI;
+                        players[i].isAI = players[i].isTrustee;
+                    }
+                    else
+                    {
+                        players[i].isTrustee = false;
+                        players[i].isAI = true;
+                    }
+                    if (!teamMode)
+                        players[i].teamId = -1;
                     players[i].EnsureSoldierCells();
                     players[i].UpdateView();
                     // 按存档中的生命值/淘汰标记重新同步头像显隐
@@ -678,6 +997,10 @@ public class GameManager : MonoBehaviour
 
                 RefreshPlayerGroupsAndVisibility();
             }
+            humanPlayerCount = Mathf.Clamp(players.Count(p => p != null && p.isHumanSeat), 1, 2);
+            // 团队模式读档：旧存档缺少队伍Id或队伍不完整（AI未两两组队）时重新分配
+            if (teamMode && NeedTeamReassign())
+                AssignTeamsIfNeeded();
 
             // 加载friendRdData
             if (saveData.friendRdData != null)
@@ -784,15 +1107,6 @@ public class GameManager : MonoBehaviour
     {
         finalRanks.Clear();
 
-        // 人类出局瞬间的名次 = 当时存活的其他玩家数 + 1
-        int aliveOthers = 0;
-        foreach (var p in players)
-        {
-            if (p != null && p.pid != 0 && !p.isEliminated)
-                aliveOthers++;
-        }
-        humanFinalRank = aliveOthers + 1;
-
         List<int> ranking;
         try
         {
@@ -806,7 +1120,36 @@ public class GameManager : MonoBehaviour
 
         for (int i = 0; i < ranking.Count; i++)
             finalRanks[ranking[i]] = i + 1;
-        finalRanks[0] = humanFinalRank; // 人类名次以出局瞬间为准
+
+        // 人类名次：仍存活=第1名；已出局=出局瞬间存活人数+1（按出局顺序计算）
+        int aliveNow = GetAlivePlayerIds().Count;
+        var humans = GetHumanSeats();
+        int bestHumanRank = int.MaxValue;
+        foreach (var p in humans)
+        {
+            int rank;
+            if (!p.isEliminated)
+            {
+                rank = 1;
+            }
+            else
+            {
+                int idx = eliminateOrder.IndexOf(p.pid);
+                rank = idx >= 0
+                    ? 1 + (eliminateOrder.Count - 1 - idx) + aliveNow
+                    : aliveNow + 1;
+            }
+            finalRanks[p.pid] = rank;
+            if (rank < bestHumanRank)
+                bestHumanRank = rank;
+        }
+        // 团队模式两名人类队友同队：同队共享同一名次（取较好名次）
+        if (teamMode && humans.Count >= 2 && humans[0].teamId >= 0 && humans[0].teamId == humans[1].teamId)
+        {
+            foreach (var p in humans)
+                finalRanks[p.pid] = bestHumanRank;
+        }
+        humanFinalRank = finalRanks.TryGetValue(0, out int rank0) ? rank0 : 1;
 
         // 调试阵容对局（开发用）不写入设备维度记录，避免污染正式数据
         if (HasDebugLineup())
@@ -845,20 +1188,23 @@ public class GameManager : MonoBehaviour
             if (saveData == null || saveData.players == null || saveData.players.Count == 0)
                 return false;
 
-            bool humanEliminated = false;
+            bool anyHumanAlive = false;
             int aliveCount = 0;
             for (int i = 0; i < saveData.players.Count; i++)
             {
                 bool eliminated;
-                if (!TryReadEliminated(saveData.players[i], out eliminated))
+                bool humanSeat;
+                if (!TryReadPlayerState(saveData.players[i], i, out eliminated, out humanSeat))
                     return false;
                 if (!eliminated)
+                {
                     aliveCount++;
-                if (i == 0 && eliminated)
-                    humanEliminated = true;
+                    if (humanSeat)
+                        anyHumanAlive = true;
+                }
             }
 
-            return humanEliminated || aliveCount <= 1;
+            return !anyHumanAlive || aliveCount <= 1;
         }
         catch (System.Exception e)
         {
@@ -867,22 +1213,47 @@ public class GameManager : MonoBehaviour
         }
     }
 
-    // 从玩家存档串里读 isEliminated；没有该字段（更老的存档）返回 false
-    private bool TryReadEliminated(string playerJson, out bool eliminated)
+    // 从玩家存档串里读 isEliminated 与是否人类席位；没有 isEliminated 字段（更老的存档）返回 false
+    private bool TryReadPlayerState(string playerJson, int index, out bool eliminated, out bool humanSeat)
     {
         eliminated = false;
+        humanSeat = index == 0;
         try
         {
             RawPlayerSave raw = JsonUtility.FromJson<RawPlayerSave>(playerJson);
             if (raw == null || raw.playerData == null)
                 return false;
 
+            bool hasEliminated = false;
+            bool hasHumanSeat = false;
+            int playerId = 0;
             foreach (var pair in raw.playerData)
             {
-                if (pair.key != "isEliminated")
-                    continue;
-                return bool.TryParse(pair.value, out eliminated);
+                if (pair.key == "isEliminated")
+                {
+                    if (!bool.TryParse(pair.value, out eliminated))
+                        return false;
+                    hasEliminated = true;
+                }
+                else if (pair.key == "isHumanSeat")
+                {
+                    bool.TryParse(pair.value, out humanSeat);
+                    hasHumanSeat = true;
+                }
+                else if (pair.key == "playerId")
+                {
+                    int.TryParse(pair.value, out playerId);
+                }
             }
+            if (!hasEliminated)
+                return false;
+            if (!hasHumanSeat)
+            {
+                int mapped = MapLegacyPlayerId(playerId);
+                humanSeat = index == 0 || (PlayerConfig.HasConfig(mapped) && PlayerConfig.GetConfig(mapped).SavePlayerId > 0)
+                    || (PlayerConfig.HasConfig(playerId) && PlayerConfig.GetConfig(playerId).SavePlayerId > 0);
+            }
+            return true;
         }
         catch (System.Exception e)
         {
@@ -907,6 +1278,8 @@ public class GameManager : MonoBehaviour
             saveData.scenarioId = scenarioId;
             saveData.saveVersion = CurrentSaveVersion;
             saveData.ownerPlayerId = currentPlayerId;
+            saveData.teamMode = teamMode;
+            saveData.humanPlayerCount = humanPlayerCount;
 
             // 序列化每个PlayerInfo对象
             foreach (PlayerInfo player in players)

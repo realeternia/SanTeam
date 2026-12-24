@@ -52,6 +52,22 @@ public class SaveLoadPanelControl : MonoBehaviour
     private TMP_Text playerSelectName;
     private int selectedPlayerId = PlayerBook.GetWang(); // 当前新游戏选择的存档玩家（默认旺仔200）
 
+    // 开局模式下拉选择（右下）：单人/多人/多人合作 + 第二名玩家选择
+    private Button scenarioModeBtn;
+    private TMP_Text scenarioModeBtnText;
+    private Transform scenarioModeMenu;
+    private Button scenarioModeBlocker;
+    private Button scenarioModeOptionSingleBtn;
+    private Button scenarioModeOptionMultiBtn;
+    private Button scenarioModeOptionCoopBtn;
+    private bool modeMenuOpen;
+    private Button playerSelect2Btn;
+    private Image playerSelect2Avatar;
+    private TMP_Text playerSelect2Name;
+    private int selectedHumanCount = 1;
+    private bool selectedTeamMode = false;
+    private int selectedPlayerId2 = -1;
+
     private const float ScenarioImageWidth = 432f;  // 剧本图宽（720:320 = 72:32 等比）
     private const float ScenarioImageHeight = 192f; // 剧本图高（432:192 = 72:32）
     private const float ScenarioCardNormalScale = 0.82f;  // 未选中剧本卡片缩放（卡片堆叠显示）
@@ -86,6 +102,16 @@ public class SaveLoadPanelControl : MonoBehaviour
         playerSelectBtn = FindByPath<Button>("ScenarioPanel/ScenarioPlayerSelect");
         playerSelectAvatar = FindByPath<Image>("ScenarioPanel/ScenarioPlayerSelect/Avatar");
         playerSelectName = FindByPath<TMP_Text>("ScenarioPanel/ScenarioPlayerSelect/Name");
+        scenarioModeBtn = FindByPath<Button>("ScenarioPanel/ScenarioModeButton");
+        scenarioModeBtnText = FindByPath<TMP_Text>("ScenarioPanel/ScenarioModeButton/Text (TMP)");
+        scenarioModeMenu = FindByPath<Transform>("ScenarioPanel/ScenarioModeMenu");
+        scenarioModeBlocker = FindByPath<Button>("ScenarioPanel/ScenarioModeMenuBlocker");
+        scenarioModeOptionSingleBtn = FindByPath<Button>("ScenarioPanel/ScenarioModeMenu/ScenarioModeOptionSingle");
+        scenarioModeOptionMultiBtn = FindByPath<Button>("ScenarioPanel/ScenarioModeMenu/ScenarioModeOptionMulti");
+        scenarioModeOptionCoopBtn = FindByPath<Button>("ScenarioPanel/ScenarioModeMenu/ScenarioModeOptionCoop");
+        playerSelect2Btn = FindByPath<Button>("ScenarioPanel/ScenarioPlayerSelect2");
+        playerSelect2Avatar = FindByPath<Image>("ScenarioPanel/ScenarioPlayerSelect2/Avatar");
+        playerSelect2Name = FindByPath<TMP_Text>("ScenarioPanel/ScenarioPlayerSelect2/Name");
     }
 
     // 按固定路径查找节点组件，缺失时记录错误并返回 null
@@ -132,6 +158,7 @@ public class SaveLoadPanelControl : MonoBehaviour
             scenarioConfirmBtn.onClick.AddListener(() =>
             {
                 GameManager.Instance.PlaySound("Sounds/click");
+                SetModeMenuOpen(false);
                 OnScenarioConfirm();
             });
         }
@@ -140,7 +167,39 @@ public class SaveLoadPanelControl : MonoBehaviour
             playerSelectBtn.onClick.AddListener(() =>
             {
                 GameManager.Instance.PlaySound("Sounds/click");
+                SetModeMenuOpen(false);
                 PanelManager.Instance.ShowPlayerSelect(PlayerBook.GetSavePlayerIds(), selectedPlayerId, OnPlayerSelected, null);
+            });
+        }
+        if (scenarioModeBtn != null)
+        {
+            scenarioModeBtn.onClick.AddListener(() =>
+            {
+                GameManager.Instance.PlaySound("Sounds/click");
+                SetModeMenuOpen(!modeMenuOpen);
+            });
+        }
+        if (scenarioModeBlocker != null)
+        {
+            scenarioModeBlocker.onClick.AddListener(() =>
+            {
+                GameManager.Instance.PlaySound("Sounds/click");
+                SetModeMenuOpen(false);
+            });
+        }
+        if (scenarioModeOptionSingleBtn != null)
+            scenarioModeOptionSingleBtn.onClick.AddListener(() => { GameManager.Instance.PlaySound("Sounds/click"); SelectStartMode(1, false); });
+        if (scenarioModeOptionMultiBtn != null)
+            scenarioModeOptionMultiBtn.onClick.AddListener(() => { GameManager.Instance.PlaySound("Sounds/click"); SelectStartMode(2, false); });
+        if (scenarioModeOptionCoopBtn != null)
+            scenarioModeOptionCoopBtn.onClick.AddListener(() => { GameManager.Instance.PlaySound("Sounds/click"); SelectStartMode(2, true); });
+        if (playerSelect2Btn != null)
+        {
+            playerSelect2Btn.onClick.AddListener(() =>
+            {
+                GameManager.Instance.PlaySound("Sounds/click");
+                SetModeMenuOpen(false);
+                OpenPlayer2Select();
             });
         }
 
@@ -414,7 +473,7 @@ public class SaveLoadPanelControl : MonoBehaviour
         loadGamePanel.SetActive(false);
         if (scenarioPanel == null)
         {
-            GameLog.Error("SaveLoadPanelControl 剧本面板节点缺失，请检查 SaveLoadPanel 预制体（可执行菜单 Tools/UI/生成剧本选择面板 Prefab 节点）");
+            GameLog.Error("SaveLoadPanelControl 剧本面板节点缺失，请检查 SaveLoadPanel 预制体");
             return;
         }
 
@@ -423,10 +482,149 @@ public class SaveLoadPanelControl : MonoBehaviour
         BuildScenarioCells();
         SelectScenario(GameConst.DefaultScenarioId);
 
-        // 每次打开剧本面板都恢复默认旺仔，并刷新选择按钮显示
+        // 每次打开剧本面板都恢复默认旺仔与默认模式（单人），并刷新选择按钮显示
         selectedPlayerId = PlayerBook.GetWang();
+        selectedHumanCount = 1;
+        selectedTeamMode = false;
+        selectedPlayerId2 = -1;
+        SetModeMenuOpen(false);
         if (playerSelectBtn != null)
             SelectPlayer(selectedPlayerId);
+        if (selectedPlayerId2 < 0 || selectedPlayerId2 == selectedPlayerId)
+            selectedPlayerId2 = FindDefaultSecondPlayer(selectedPlayerId);
+        RefreshOptionVisuals();
+        RefreshPlayer2View();
+    }
+
+    // 默认第二名人类玩家：除第一名外第一个存档玩家（无则 -1）
+    private int FindDefaultSecondPlayer(int excludeId)
+    {
+        foreach (int id in PlayerBook.GetSavePlayerIds())
+        {
+            if (id != excludeId)
+                return id;
+        }
+        return -1;
+    }
+
+    // 选择开局模式：单人(1人默认)/多人(2人默认)/多人合作(2人团队)
+    private void SelectStartMode(int humanCount, bool team)
+    {
+        humanCount = Mathf.Clamp(humanCount, 1, 2);
+        if (humanCount >= 2)
+        {
+            if (selectedPlayerId2 < 0 || selectedPlayerId2 == selectedPlayerId || !PlayerConfig.HasConfig(selectedPlayerId2))
+                selectedPlayerId2 = FindDefaultSecondPlayer(selectedPlayerId);
+            if (selectedPlayerId2 < 0)
+            {
+                SystemTip.Show("没有可选择的第二名存档玩家");
+                return;
+            }
+        }
+        selectedHumanCount = humanCount;
+        selectedTeamMode = humanCount >= 2 && team;
+        SetModeMenuOpen(false);
+        RefreshOptionVisuals();
+        RefreshPlayer2View();
+    }
+
+    // 模式下拉菜单显隐（打开时显示全屏遮罩，点击遮罩或选择选项后关闭）
+    private void SetModeMenuOpen(bool open)
+    {
+        modeMenuOpen = open;
+        if (scenarioModeMenu != null)
+            scenarioModeMenu.gameObject.SetActive(open);
+        if (scenarioModeBlocker != null)
+            scenarioModeBlocker.gameObject.SetActive(open);
+        if (scenarioModeBtnText != null)
+            scenarioModeBtnText.text = "模式：" + GetStartModeName();
+    }
+
+    private string GetStartModeName()
+    {
+        if (selectedHumanCount < 2)
+            return "单人";
+        return selectedTeamMode ? "多人合作" : "多人";
+    }
+
+    // 刷新模式下拉选项高亮与触发按钮文案
+    private void RefreshOptionVisuals()
+    {
+        bool single = selectedHumanCount == 1;
+        bool multi = selectedHumanCount >= 2 && !selectedTeamMode;
+        bool coop = selectedHumanCount >= 2 && selectedTeamMode;
+        SetOptionButtonSelected(scenarioModeOptionSingleBtn, single);
+        SetOptionButtonSelected(scenarioModeOptionMultiBtn, multi);
+        SetOptionButtonSelected(scenarioModeOptionCoopBtn, coop);
+        if (scenarioModeBtnText != null)
+            scenarioModeBtnText.text = "模式：" + GetStartModeName();
+    }
+
+    private void SetOptionButtonSelected(Button button, bool selected)
+    {
+        if (button == null)
+            return;
+        Image img = (button.targetGraphic != null ? button.targetGraphic : button.GetComponent<Image>()) as Image;
+        if (img != null)
+            img.color = selected ? SysColor.Theme.StartOptionSelected : SysColor.Theme.StartOptionNormal;
+        var label = button.GetComponentInChildren<TMP_Text>();
+        if (label != null)
+            label.color = selected ? SysColor.Theme.StartOptionTextSelected : SysColor.Theme.StartOptionTextNormal;
+    }
+
+    // 刷新第二名玩家选择按钮显隐与信息（多人/多人合作时在玩家1下方出现）
+    private void RefreshPlayer2View()
+    {
+        bool show = selectedHumanCount == 2;
+        if (playerSelect2Btn != null)
+            playerSelect2Btn.gameObject.SetActive(show);
+        if (!show || selectedPlayerId2 < 0 || !PlayerConfig.HasConfig(selectedPlayerId2))
+            return;
+        var cfg = PlayerConfig.GetConfig(selectedPlayerId2);
+        if (playerSelect2Avatar != null)
+        {
+            var sprite = Resources.Load<Sprite>("Textures/" + cfg.Imgpath);
+            if (sprite == null)
+                GameLog.Warn("SaveLoadPanelControl 玩家2头像加载失败: Textures/" + cfg.Imgpath);
+            playerSelect2Avatar.sprite = sprite;
+        }
+        if (playerSelect2Name != null)
+            playerSelect2Name.text = cfg.Name;
+    }
+
+    // 打开第二名玩家选择面板（排除已被玩家1选中的存档玩家）
+    private void OpenPlayer2Select()
+    {
+        var candidates = new List<int>();
+        foreach (int id in PlayerBook.GetSavePlayerIds())
+        {
+            if (id != selectedPlayerId)
+                candidates.Add(id);
+        }
+        if (candidates.Count == 0)
+        {
+            SystemTip.Show("没有可选择的第二名存档玩家");
+            return;
+        }
+        int current = candidates.Contains(selectedPlayerId2) ? selectedPlayerId2 : candidates[0];
+        PanelManager.Instance.ShowPlayerSelect(candidates, current, SelectPlayer2, null);
+    }
+
+    // 选择第二名存档玩家
+    private void SelectPlayer2(int playerId)
+    {
+        if (playerId == selectedPlayerId)
+        {
+            SystemTip.Show("第二名玩家不能与第一名玩家相同");
+            return;
+        }
+        if (!PlayerConfig.HasConfig(playerId) || PlayerConfig.GetConfig(playerId).SavePlayerId <= 0)
+        {
+            GameLog.Warn("SaveLoadPanelControl 玩家2 Id[" + playerId + "]无效或不是存档玩家，忽略选择");
+            return;
+        }
+        selectedPlayerId2 = playerId;
+        RefreshPlayer2View();
     }
 
     // 按剧本配置实例化剧本格子（模板来自预制体 ScenarioCellTemplate）
@@ -564,6 +762,11 @@ public class SaveLoadPanelControl : MonoBehaviour
 
         if (GameManager.Instance != null)
             GameManager.Instance.currentPlayerId = playerId;
+
+        // 玩家1变化后，若玩家2与之相同或失效则重选默认第二名玩家
+        if (selectedPlayerId2 == playerId || (selectedPlayerId2 >= 0 && !PlayerConfig.HasConfig(selectedPlayerId2)))
+            selectedPlayerId2 = FindDefaultSecondPlayer(selectedPlayerId);
+        RefreshPlayer2View();
     }
 
     // 玩家选择面板确认回调（取消时回调为 null，不改变当前选择）
@@ -633,6 +836,17 @@ public class SaveLoadPanelControl : MonoBehaviour
             selectedScenarioId = GameConst.DefaultScenarioId;
         }
 
+        if (selectedHumanCount == 2)
+        {
+            if (selectedPlayerId2 < 0 || selectedPlayerId2 == selectedPlayerId || !PlayerConfig.HasConfig(selectedPlayerId2))
+                selectedPlayerId2 = FindDefaultSecondPlayer(selectedPlayerId);
+            if (selectedPlayerId2 < 0)
+            {
+                SystemTip.Show("没有可选择的第二名存档玩家，请改为单人开局");
+                return;
+            }
+        }
+
         if (scenarioPanel != null)
             scenarioPanel.SetActive(false);
         StartNewGame(selectedScenarioId);
@@ -651,6 +865,10 @@ public class SaveLoadPanelControl : MonoBehaviour
         CardShopManager.RequestResetGameState();
         // 所选剧本决定英雄池（ResetPlayersForNewGame 内按剧本重算），进而影响商店出卡
         GameManager.Instance.scenarioId = scenarioId;
+        // 应用开局选项：人类玩家数、模式（默认/团队）、第二名玩家
+        GameManager.Instance.humanPlayerCount = selectedHumanCount;
+        GameManager.Instance.teamMode = selectedTeamMode;
+        GameManager.Instance.secondHumanPlayerId = selectedHumanCount == 2 ? selectedPlayerId2 : 0;
         // 重置全部玩家，避免上一局的卡片/等级/生命等数据残留到新的一局
         GameManager.Instance.ResetPlayersForNewGame();
         loadGamePanel.SetActive(false);

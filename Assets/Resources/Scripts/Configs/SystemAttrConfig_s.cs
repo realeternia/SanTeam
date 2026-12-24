@@ -101,6 +101,7 @@ namespace CommonConfig
             config[4] = new SystemAttrConfig(4, "pvplose", "PvP负场", "pvplose");
             config[5] = new SystemAttrConfig(5, "pvpwinrate", "PvP胜率", "pvpwinrate");
             config[6] = new SystemAttrConfig(6, "tech", "科技点", "othtech");
+            config[7] = new SystemAttrConfig(7, "pvpmix", "PvP一胜一负", "pvpmix");
 
             RebuildIndex();
 

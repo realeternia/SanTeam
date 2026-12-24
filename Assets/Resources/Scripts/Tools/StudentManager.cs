@@ -491,7 +491,7 @@ public static class StudentManager
             reason = "未绑定玩家";
             return false;
         }
-        if (player.pid != 0 || player.isAI)
+        if (!player.isHumanSeat)
         {
             reason = "仅人类玩家可领取";
             return false;
