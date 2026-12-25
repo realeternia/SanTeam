@@ -26,7 +26,7 @@ public class SkillAidDamageAreaTeamBuff : Skill
         var center = owner.transform.position;
         center.y = owner.transform.position.y;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
         PlayAreaEffect(center);
 

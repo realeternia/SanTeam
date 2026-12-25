@@ -14,7 +14,7 @@ public class SkillBondHitArea : Skill
     {
         if (CheckBurst(defender))
         {
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
 
             var targetPos = defender.transform.position;
             //创建一个hitEffect

@@ -28,5 +28,6 @@ public class BuffVengefulStance : Buff
         if (SysRandom.Value >= GetStr2("stunChance"))
             return;
         BuffManager.AddBuff(defender, owner, skillCfg.Id, CombatConst.StunBuffId, StunTime);
+        owner.Anim.PlayEnhance(AnimEnhance.Proc);
     }
 }

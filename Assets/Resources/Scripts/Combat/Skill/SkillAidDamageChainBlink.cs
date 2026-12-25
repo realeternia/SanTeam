@@ -76,7 +76,7 @@ public class SkillAidDamageChainBlink : Skill
             // 首段闪到目标身前 BlinkBack，之后各段闪到目标身后 BlinkBack
             owner.MoveTo(CalcBlinkPos(current, approach, i > 0), true);
             owner.LockTarget(current);
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim(AnimEnhance.Special);
             PlaySelfEffect();
 
             Strike(current);

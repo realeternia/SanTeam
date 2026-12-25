@@ -23,7 +23,7 @@ public class SkillAidDamageCastingLine : Skill
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim(AnimEnhance.Special);
         PlaySelfEffect();
         PlaySkillEffect(target, skillCfg.HitEffect);
 
@@ -55,7 +55,7 @@ public class SkillAidDamageCastingLine : Skill
                 break;
 
             // 引导期间每跳持续播放施法动作
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
 
             // 当前照射目标死亡/消失时，切换新的前方敌人
             if (cur == null || cur.hp <= 0)

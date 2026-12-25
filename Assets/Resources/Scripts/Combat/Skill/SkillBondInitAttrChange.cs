@@ -36,7 +36,7 @@ public class SkillBondInitAttrChange : Skill
         }
 
         if (!string.IsNullOrEmpty(skillCfg.Action))
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
     }
 
     /// <summary>该单位是否为本羁绊成员（持有同一 Sname 的羁绊技能）</summary>

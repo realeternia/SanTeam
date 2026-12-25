@@ -135,6 +135,7 @@ namespace CommonConfig
             config[31] = new SkillTemplateComponentConfig(31, "射程中", "射程", null, "Range+=40", 2, 3f, "射程 +40（模板默认 40 → 80）", "差值关系：在模板默认射程上叠加，按可触达目标与触发成功率估值", false);
             config[32] = new SkillTemplateComponentConfig(32, "射程大", "射程", null, "Range+=70", 4, 4.5f, "射程 +70（模板默认 40 → 110）", "差值关系：在模板默认射程上叠加，按可触达目标与触发成功率估值", false);
             config[33] = new SkillTemplateComponentConfig(33, "超远射程", "射程", null, "Range+=160", 4, 5f, "射程 +160（冲击波模板 60 → 220，可覆盖整个战场并锁定敌方后排）", "差值关系：在模板默认射程上叠加，覆盖全战场按远距离索敌稳定性估值", false);
+            config[34] = new SkillTemplateComponentConfig(34, "近战射程", "射程", new string[]{"Damage"}, "Range=10", 1, -2f, "技能射程固定为 10（略高于近战职业普攻射程 7），近战伤害技能只能贴近目标施放", "负向项：射程从模板默认 40 缩短到 10，按可触达目标与触发成功率折价", false);
             config[40] = new SkillTemplateComponentConfig(40, "目标增小", "目标数", null, "TargetCount+=2", 2, 1.5f, "目标数 +2（模板默认群体 3 → 5）", "差值关系：在模板默认目标数上叠加", false);
             config[41] = new SkillTemplateComponentConfig(41, "目标增大", "目标数", null, "TargetCount+=5", 3, 3f, "目标数 +5（模板默认群体 3 → 8）", "差值关系：在模板默认目标数上叠加", false);
             config[50] = new SkillTemplateComponentConfig(50, "小范围", "范围档", null, "Area+=15", 1, 2f, "半径 +15（模板默认小范围 20 → 35）", "差值关系：在模板默认半径上叠加，按实际预期命中数估值", false);

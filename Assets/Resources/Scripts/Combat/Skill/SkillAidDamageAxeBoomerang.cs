@@ -68,7 +68,7 @@ public class SkillAidDamageAxeBoomerang : SkillComDamageShockWave
         if (!CheckBurst(null))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
 
         var start = owner.transform.position;

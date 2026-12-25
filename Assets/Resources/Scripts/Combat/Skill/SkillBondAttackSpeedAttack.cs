@@ -13,7 +13,7 @@ public class SkillBondAttackSpeedAttack : Skill
     {
         if (CheckBurst(defender))
         {
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
 
             // Cooldown 参数为冷却百分比（key "cooldown"，1=完全冷却），最大不超过1
             owner.Cooldown(GetStr2("cooldown"));

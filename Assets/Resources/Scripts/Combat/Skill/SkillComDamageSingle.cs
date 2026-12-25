@@ -100,7 +100,10 @@ public class SkillComDamageSingle : Skill
             owner.StartCoroutine(Backstep(target));
 
         // 多段攻击：hitCount>1 时按 hitInterval 秒间隔追加命中（默认1段，保持原有单体技能行为）
-        var hitCount = Mathf.Max(1, (int)GetStr2("hitCount", 1f)) + RollExtraHits();
+        var extraHits = RollExtraHits();
+        var hitCount = Mathf.Max(1, (int)GetStr2("hitCount", 1f)) + extraHits;
+        if (extraHits > 0)
+            owner.Anim.PlayEnhance(AnimEnhance.Proc);
         if (hitCount > 1)
             owner.StartCoroutine(ExtraHits(target, hitCount, Mathf.Max(0f, GetStr2("hitInterval", DefaultHitInterval))));
         return true;
@@ -244,7 +247,7 @@ public class SkillComDamageSingle : Skill
     /// <summary>施法表现：默认施法动作 + 自身特效。</summary>
     protected virtual void PlayCast(Chess target)
     {
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
     }
 

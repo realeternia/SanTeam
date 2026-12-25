@@ -35,7 +35,7 @@ public class SkillAidDamageSingleSummon : Skill
         shadow.maxHp = (int)(owner.maxHp * GetStr2("inheritRate"));
         shadow.hp = shadow.maxHp;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim(AnimEnhance.Special);
         PlaySelfEffect();
         PlaySkillEffect(target, skillCfg.SelfEffect);
         return true;

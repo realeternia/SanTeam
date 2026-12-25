@@ -61,7 +61,7 @@ public class SkillAidDamageLineCharge : Skill
     // 单段冲锋：从 from 沿直线冲到 to，路径上最多命中 TargetCount 名敌人（每人只结算一次）
     private IEnumerator ChargeOnce(Vector3 from, Vector3 to)
     {
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim(AnimEnhance.Special);
         PlaySelfEffect();
 
         var damage = GetSkillDamage();

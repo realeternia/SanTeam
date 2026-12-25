@@ -29,6 +29,8 @@ public class Skill
     public SkillConfig skillCfg;
     private float lastUpdateTime; // 上次更新CD的时间
     public bool isBurst;
+    /// <summary>本次施放起手强化档位（CheckBurst 概率发动时记为 Proc，供 PlayCastAnim 消费一次后清空）</summary>
+    protected AnimEnhance castEnhance = AnimEnhance.None;
 
     /// <summary>
     /// 英雄技能专有色（HeroConfig.EffectColor；alpha=0 表示不染色）。
@@ -310,6 +312,7 @@ public class Skill
         {
             dmg = Math.Max(1, (int)(dmg * (1f + owner.critDamageMulti)));
             WorldManager.Instance.AddBattleText("暴!", target.transform.position, new Vector2(0, 40), Color.red, 3);
+            owner.Anim.PlayEnhance(AnimEnhance.Crit);
         }
         // 法术暴击：携带法暴 Buff 时，法术技能伤害按概率翻倍
         if (skillCfg != null && skillCfg.DamageType == CombatConst.DamageTypeMagic
@@ -318,6 +321,7 @@ public class Skill
         {
             dmg = Math.Max(1, (int)(dmg * magicCrit.Rate));
             WorldManager.Instance.AddBattleText("法暴!", target.transform.position, new Vector2(0, 40), SysColor.BattleText.AmpUp, 3);
+            owner.Anim.PlayEnhance(AnimEnhance.Crit);
         }
         // 随机增伤：每次结算在 randomAmpMin~randomAmpMax 倍之间随机，>100% 时飘红字
         if (HasSkillFlag("randomAmp"))
@@ -421,6 +425,7 @@ public class Skill
         if (!HasSkillFlag("doubleChance") || SysRandom.Value >= GetStr2("doubleChance"))
             return false;
         dmg = Math.Max(1, (int)(dmg * GetStr2("doubleRate", 2f)));
+        owner.Anim.PlayEnhance(AnimEnhance.Proc);
         return true;
     }
 
@@ -437,6 +442,7 @@ public class Skill
         target.OnSkillDamaged(owner, id, extra);
         WorldManager.Instance.AddBattleText("暴击", target.transform.position,
             new Vector2(0, 80), SysColor.BattleText.SkillName, 3);
+        owner.Anim.PlayEnhance(AnimEnhance.Proc);
     }
 
     /// <summary>破盾追加：目标带吸收盾时按 antiShieldRate × 基础伤害追加一次 AntiShield 标签伤害。</summary>
@@ -885,7 +891,20 @@ public class Skill
             RestoreMpBySoldier(); // 士兵回蓝组件：发动后按存活小兵数直接回复MP
             PlayCastSound();
         }
+        // 概率发动（Rate 介于 0~1 且本次触发）：记录起手强化档位（Proc），供 PlayCastAnim 消费
+        castEnhance = isBurst && skillCfg.Rate > 0f && skillCfg.Rate < 1f ? AnimEnhance.Proc : AnimEnhance.None;
         return isBurst;
+    }
+
+    /// <summary>
+    /// 播放施法动作：合并「显式传入的特殊模式」与「CheckBurst 概率发动」取最高档，概率档位消费一次后清空。
+    /// </summary>
+    protected void PlayCastAnim(AnimEnhance enhance = AnimEnhance.None)
+    {
+        var final = enhance > castEnhance ? enhance : castEnhance;
+        castEnhance = AnimEnhance.None;
+        if (owner != null)
+            owner.Anim.Play(skillCfg.Action, final);
     }
 
     /// <summary>

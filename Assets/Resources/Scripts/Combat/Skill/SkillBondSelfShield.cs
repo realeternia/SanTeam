@@ -22,7 +22,7 @@ public class SkillBondSelfShield : Skill
             return false;
         }
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
 
         BuffManager.AddBuff(owner, owner, id, buffIds[0], skillCfg.BuffTime);
         GameLog.Debug($"温良 武将{owner.heroId} 提升护甲 技能id={id} 等级={Level}");

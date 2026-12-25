@@ -40,7 +40,7 @@ public class SkillAidDamageLineVolley : Skill
 
         var count = skillCfg.SummonCount + SysRandom.Range(0, ExtraArrowMax + 1);
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
 
         var damage = GetSkillDamage();

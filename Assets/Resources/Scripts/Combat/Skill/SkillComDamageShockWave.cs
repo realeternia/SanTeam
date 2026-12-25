@@ -28,13 +28,16 @@ public class SkillComDamageShockWave : SkillComDamageSingle
         if (!CheckBurst(null))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
 
         FireWave(target);
 
         // 多段冲击波：hitCount>1 时按 hitInterval 秒间隔追加（默认 1 波，保持原有单体冲击波行为）；extraHitChance 概率追加额外波数
-        var hitCount = Mathf.Max(1, (int)GetStr2("hitCount", 1f)) + RollExtraHits();
+        var extraHits = RollExtraHits();
+        var hitCount = Mathf.Max(1, (int)GetStr2("hitCount", 1f)) + extraHits;
+        if (extraHits > 0)
+            owner.Anim.PlayEnhance(AnimEnhance.Proc);
         if (hitCount > 1)
             owner.StartCoroutine(ExtraWaves(target, hitCount, Mathf.Max(0.05f, GetStr2("hitInterval", 0.3f))));
 

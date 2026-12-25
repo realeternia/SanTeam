@@ -40,7 +40,7 @@ public class SkillAidDamageMissileExplode : SkillComDamageSingle
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
 
         owner.StartCoroutine(FlyAndExplode(target));

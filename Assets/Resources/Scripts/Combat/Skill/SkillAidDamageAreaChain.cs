@@ -30,7 +30,7 @@ public class SkillAidDamageAreaChain : SkillComDamageSingle
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
 
         var origin = owner.transform.position;

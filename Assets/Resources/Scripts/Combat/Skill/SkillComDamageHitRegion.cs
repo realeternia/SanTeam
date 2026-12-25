@@ -28,7 +28,7 @@ public class SkillComDamageHitRegion : SkillComDamageSingle
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
 
         var targetPos = target.transform.position;

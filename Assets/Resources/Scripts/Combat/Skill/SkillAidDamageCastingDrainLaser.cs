@@ -35,7 +35,7 @@ public class SkillAidDamageCastingDrainLaser : Skill
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim(AnimEnhance.Special);
         PlaySelfEffect();
 
         // 非持续施法：不进 StartCasting（不锁移动/普攻），由协程独立维持 5 秒吸取
@@ -70,7 +70,7 @@ public class SkillAidDamageCastingDrainLaser : Skill
             if (target == null || target.hp <= 0)
                 break;
 
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
             // 自身持续闪烁特效：每跳重播一次，覆盖整个吸取过程
             PlaySelfEffect();
 

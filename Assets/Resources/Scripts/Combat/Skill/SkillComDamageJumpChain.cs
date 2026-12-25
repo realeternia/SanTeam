@@ -55,7 +55,7 @@ public class SkillComDamageJumpChain : SkillComDamageSingle
             debuffId = debuffCfg.Id;
         }
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
         owner.StartCoroutine(DamageTicks(first, debuffId, GetJumpDecay()));
         return true;

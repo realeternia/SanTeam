@@ -54,7 +54,7 @@ public class SkillAidDamageSingleJump : Skill
             origin.y = groundY;
             var landPos = CalcLandPos(target, groundY);
 
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim(AnimEnhance.Special);
             PlaySelfEffect();
 
             // 去程：抛物线跳到目标身前（桩协程不展开嵌套枚举器，须手动逐段推进）
@@ -87,7 +87,7 @@ public class SkillAidDamageSingleJump : Skill
                 yield break;
 
             // 回程：跳回起跳点
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim(AnimEnhance.Special);
             PlaySelfEffect();
             var back = JumpTo(origin, JumpHeight, JumpDuration);
             while (back.MoveNext())

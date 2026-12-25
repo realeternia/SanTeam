@@ -21,7 +21,7 @@ public class SkillBondHitFireArea : Skill
     {
         if (CheckBurst(defender))
         {
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
             var targetPos = defender.transform.position;
 
             // 本次需要持续结算伤害的火焰位置（主火 + 蔓延放的火），随协程传递，避免重复触发时互相覆盖
@@ -32,7 +32,10 @@ public class SkillBondHitFireArea : Skill
             {
                 var spreadRate = Mathf.Clamp01(skillCfg.Rate);
                 if (spreadRate > 0 && SysRandom.Value < spreadRate)
+                {
                     SpreadFire(targetPos, posList);
+                    owner.Anim.PlayEnhance(AnimEnhance.Proc);
+                }
             }
             else
             {

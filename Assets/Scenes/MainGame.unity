@@ -3154,18 +3154,17 @@ MonoBehaviour:
   scenarioId: 1
   pendingNewGameSave: 0
   studentRunRewardGranted: 0
+  humanPlayerCount: 1
+  secondHumanPlayerId: 0
+  teamMode: 0
   debugHeroesSide1:
-  - heroId: 108011
+  - heroId: 101011
     level: 1
     buffId: 0
     buffTime: 10
   debugHeroesSide2:
-  - heroId: 108011
+  - heroId: 106010
     level: 2
-    buffId: 0
-    buffTime: 10
-  - heroId: 106001
-    level: 1
     buffId: 0
     buffTime: 10
   debugSoldiersSide1:

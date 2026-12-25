@@ -49,7 +49,7 @@ public class SkillComBuffAura : SkillComBuffSingle
 
         // CheckBurst 会清空 MP，这里恢复为满值作为光环燃料；之后攻击/受击回蓝继续累计
         mp = skillCfg.MpCost;
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         SetAura(true);
         return true;
     }

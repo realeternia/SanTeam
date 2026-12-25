@@ -40,7 +40,7 @@ public class SkillComHealJumpChain : SkillComHealSingle
         if (!CheckBurst(null))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
         owner.StartCoroutine(HealTicks(first, GetJumpDecay()));
         return true;

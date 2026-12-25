@@ -31,7 +31,7 @@ public class SkillAidDamageCastingFrontal : Skill
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim(AnimEnhance.Special);
         PlaySelfEffect();
 
         // 喷火方向：自身指向目标；目标与自身重合时退化为自身朝向
@@ -70,7 +70,7 @@ public class SkillAidDamageCastingFrontal : Skill
             if (owner == null || owner.hp <= 0 || owner.castingSkillId != id)
                 yield break;
 
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
 
             // 矩形命中后按 SelectOnly / SelectFirst 过滤排序（默认敌方，随机保留 TargetCount 名，<=0 不限）
             var hitUnits = SelectTargets(

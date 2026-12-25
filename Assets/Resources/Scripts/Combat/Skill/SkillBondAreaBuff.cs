@@ -39,7 +39,7 @@ public class SkillBondAreaBuff : Skill
         if (units.Count == 0)
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
         PlayAreaEffect(owner.transform.position);
 

@@ -148,7 +148,7 @@ public class SkillComBuffSingle : Skill
     /// <summary>施法表现：默认施法动作 + 自身特效。</summary>
     protected virtual void PlayCast(List<Chess> targets)
     {
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
     }
 

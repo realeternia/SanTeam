@@ -22,7 +22,7 @@ public class SkillAidSummonSingleClone : Skill
         if (copied == null)
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim(AnimEnhance.Special);
         PlaySelfEffect();
 
         var shadow = SummonUnit(SummonPosition(copied), CombatConst.SoldierShadow, HeroConfig.GetConfig(copied.heroId).Icon);

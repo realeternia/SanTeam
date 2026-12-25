@@ -14,7 +14,7 @@ public class SkillBondHitRepeat : Skill
         if(CheckBurst(defender))
         {
             WorldManager.Instance.AddBattleText(damage.ToString() + "!", defender.transform.position, new UnityEngine.Vector2(0, 60), Color.red, 3);
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
             owner.StartCoroutine(DelayAttack(defender, damage));
         }
     }

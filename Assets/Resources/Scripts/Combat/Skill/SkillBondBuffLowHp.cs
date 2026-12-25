@@ -38,7 +38,7 @@ public class SkillBondBuffLowHp : Skill
         if (target == null)
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
 
         if (heal > 0)

@@ -29,7 +29,7 @@ public class SkillAidDamageShockWaveRing : SkillComDamageShockWave
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
         ApplySelfBuff();
 

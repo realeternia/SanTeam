@@ -35,7 +35,7 @@ public class SkillBondAttackedShield : Skill
         }
         int shieldBuffId = buffIds[0];
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
 
         BuffManager.AddBuff(owner, owner, id, shieldBuffId, skillCfg.BuffTime);
         // 吸收盾才需要写入容量；减伤盾「硬」的数值由 BuffShieldValue 直接读 key "shieldReduce"

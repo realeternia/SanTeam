@@ -26,7 +26,7 @@ public class SkillAidDamageSingleDashStealth : Skill
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim(AnimEnhance.Special);
         PlaySelfEffect();
 
         // 先挂隐匿，避免突进后立刻被反打锁定

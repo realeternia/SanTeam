@@ -34,7 +34,7 @@ public class SkillBondAttackShieldPierce : Skill
         if (!CheckBurst(target))
             return;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         if (!string.IsNullOrEmpty(skillCfg.HitEffect))
             effect = skillCfg.HitEffect;
 

@@ -75,6 +75,7 @@
     <Compile Include="Assets\Editor\MiniGamePanelPrefabBuilder.cs" />
     <Compile Include="Assets\Editor\TangramLevelEditorWindow.cs" />
     <Compile Include="Assets\Editor\SnowTreeFix.cs" />
+    <Compile Include="Assets\Editor\SkillActionValidator.cs" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Assets\DOTween\Editor\DOTweenEditor.dll" />

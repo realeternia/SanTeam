@@ -29,7 +29,7 @@ public class SkillAidDamageAreaWall : Skill
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
 
         // 主目标额外陷入「陷阵」Buff（无法移动），Buff 与时长由 SkillConfig.BuffId/BuffTime 配置

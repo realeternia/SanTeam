@@ -40,7 +40,7 @@ public class SkillBondSelfBuff : Skill
         if (!CheckBurst(null))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
         foreach (var buffId in buffIds)
         {

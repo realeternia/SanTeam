@@ -33,7 +33,7 @@ public class SkillAidDamageCastingBarrage : SkillAidDamageLineLaser
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim(AnimEnhance.Special);
         PlaySelfEffect();
 
         // 起手锁定朝向，引导期间每波沿同一方向平铺发射
@@ -57,7 +57,7 @@ public class SkillAidDamageCastingBarrage : SkillAidDamageLineLaser
                 yield break;
 
             // 引导期间每波播放一次施法动作
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
 
             var startPos = owner.transform.position;
             // 同一波的多发导弹共享已命中目标集合：同一波内每个目标只结算一次，避免 4 发飞弹重叠对同一目标叠加 4 次伤害

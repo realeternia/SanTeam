@@ -39,7 +39,7 @@ public class SkillBondBacklineStrike : Skill
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
 
         var damage = GetSkillDamage();

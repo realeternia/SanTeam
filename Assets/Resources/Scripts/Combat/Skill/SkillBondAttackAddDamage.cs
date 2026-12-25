@@ -21,7 +21,7 @@ public class SkillBondAttackAddDamage : Skill
 
         if(CheckBurst(target))
         {
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
 
             damageBase += (int)skillCfg.DamageStrength;
             // key "extraRate" 未配置(=0) 时表示仅加固定伤害、无额外倍率（如道具"追风/骁勇/贯日"）

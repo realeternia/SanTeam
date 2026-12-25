@@ -68,7 +68,7 @@ public class SkillComHealSingle : Skill
     /// <summary>施法表现：默认施法动作 + 自身特效。</summary>
     protected virtual void PlayCast(Chess target)
     {
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
     }
 

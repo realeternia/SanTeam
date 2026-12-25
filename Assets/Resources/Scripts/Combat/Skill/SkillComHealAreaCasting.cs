@@ -20,7 +20,7 @@ public class SkillComHealAreaCasting : SkillComHealSingle
         if (!CheckBurst(null))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim(AnimEnhance.Special);
         PlaySelfEffect();
 
         var center = owner.transform.position;
@@ -45,7 +45,7 @@ public class SkillComHealAreaCasting : SkillComHealSingle
                 yield break;
 
             // 引导期间每跳持续播放施法动作
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
 
             // 领域内友方单位（按 SelectOnly / SelectFirst 选，典型 ally;notFullHp + biggestHpGap），
             // 排除领域召唤物本身；TargetCount 上限由 SelectTargets 截断

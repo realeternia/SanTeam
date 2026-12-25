@@ -28,7 +28,7 @@ public class SkillAidDamageLineLaser : SkillComDamageShockWave
         if (!CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
 
         var startPos = owner.transform.position;

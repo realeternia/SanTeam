@@ -205,6 +205,7 @@ public class Chess : MonoBehaviour
                 material.mainTexture = Resources.Load<Texture>("Textures/Skins/" + chessName);
         }
         material.SetColor("_OutlineColor", c);
+        Anim.Init(c);
 
         var hasSKill = false;
 
@@ -616,7 +617,7 @@ public class Chess : MonoBehaviour
             if (attackPoint >= 1f)
             {
                 // 普攻统一播放 sway 动画（近战出手与远程发射导弹时各播一次）
-                PlayerAnim("sway");
+                Anim.Play("sway");
                 attackPoint = 0;
                 SkillManager.AimTarget(this, targetChess);
                 if (attackRange >= 20)
@@ -649,7 +650,7 @@ public class Chess : MonoBehaviour
     private void EnsureOnGround()
     {
         // 空中位移(飞行/俯冲/跳跃)与强制位移(抛物线冲刺/击退锁定等)期间高度由对应逻辑接管，不干预
-        if (isJumping || noMoveCount > 0 || jumpCoroutine != null)
+        if (isJumping || noMoveCount > 0)
             return;
 
         var groundY = baseY + heightOffset;
@@ -689,6 +690,8 @@ public class Chess : MonoBehaviour
         {
             damageMulti += critDamageMulti;
             WorldManager.Instance.AddBattleText("暴!", transform.position, new UnityEngine.Vector2(0, 40), Color.red, 3);
+            // 普攻暴击：强化播放当前动作（近战命中同帧提速强化，远程命中时叠加强化闪光/缩放）
+            Anim.PlayEnhance(AnimEnhance.Crit);
         }
 
         // 失准：攻击方命中率下降，按 missRate 概率直接落空（不结算伤害，也不触发目标闪避）
@@ -1232,18 +1235,17 @@ public class Chess : MonoBehaviour
         return WorldManager.Instance.MoveTo(this, targetPosition, isForce);
     }
 
-    private Coroutine jumpCoroutine = null;
+    private UnitAnim anim;
 
-    public void PlayerAnim(string name)
+    /// <summary>单位动作播放与强化表现（从 Chess 拆出的独立类，懒加载）</summary>
+    public UnitAnim Anim
     {
-        if (string.IsNullOrEmpty(name))
-            return;
-        if (!presentationVisible)
-            return;
-        var animator = GetComponent<Animator>();
-        if(animator == null)
-            return;
-        animator.Play(name);
+        get
+        {
+            if (anim == null)
+                anim = new UnitAnim(this);
+            return anim;
+        }
     }
 
     /// <summary>
@@ -1256,9 +1258,7 @@ public class Chess : MonoBehaviour
             return;
         presentationVisible = visible;
 
-        var animator = GetComponent<Animator>();
-        if (animator != null)
-            animator.cullingMode = visible ? AnimatorCullingMode.AlwaysAnimate : AnimatorCullingMode.CullCompletely;
+        Anim.SetPresentationVisible(visible);
 
         // 单位身上已挂载的持续/buff特效：场外暂停粒子与拖尾，回到镜头内恢复，避免后台持续模拟
         var particles = GetComponentsInChildren<ParticleSystem>(true);
@@ -1278,61 +1278,6 @@ public class Chess : MonoBehaviour
         var trails = GetComponentsInChildren<TrailRenderer>(true);
         foreach (var trail in trails)
             trail.enabled = visible;
-    }
-
-    public void StartJump(float time)
-    {
-        // 技能脚本已接管空中位移（isJumping）时，动画事件不再叠加跳跃，避免两套位移互相覆盖
-        if (isJumping)
-            return;
-        var height = 15;
-        GameLog.Debug("StartJump " + height + " " + id + " " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff"));
-
-        // 如果已经在跳跃，先打断当前跳跃
-        if (jumpCoroutine != null)
-        {
-            StopCoroutine(jumpCoroutine);
-            jumpCoroutine = null;
-            transform.position = new Vector3(transform.position.x, baseY + heightOffset, transform.position.z); // 恢复到原始位置
-        }
-        
-        jumpCoroutine = StartCoroutine(JumpCoroutine(height, time));
-    }
-
-    public void StopJump()
-    {
-        if (jumpCoroutine != null)
-        {
-            StopCoroutine(jumpCoroutine);
-            jumpCoroutine = null;
-            transform.position = new Vector3(transform.position.x, baseY + heightOffset, transform.position.z); // 恢复到原始位置
-        }
-    }
-
-    IEnumerator JumpCoroutine(int jumpHeight, float jumpDuration)
-    {
-        float elapsedTime = 0f;
-        
-        Vector3 originalPosition = transform.position;
-        while (elapsedTime < jumpDuration)
-        {
-            float progress = elapsedTime / jumpDuration;
-            
-            // 使用抛物线运动：y = 4h * (x - x²) 其中h是最大高度
-            float height = 4f * jumpHeight * (progress - progress * progress) + 7;
-            
-            // 更新位置
-            Vector3 newPosition = originalPosition;
-            newPosition.y += height;
-            transform.position = Vector3.Lerp(originalPosition, newPosition, progress);
-            
-            elapsedTime += Time.deltaTime;
-            yield return null;
-        }
-        
-        // 确保最终回到原始位置
-        transform.position = new Vector3(transform.position.x, baseY + heightOffset, transform.position.z);
-        jumpCoroutine = null;
     }
 
     /// <summary>

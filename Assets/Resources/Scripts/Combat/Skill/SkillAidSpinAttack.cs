@@ -21,7 +21,7 @@ public class SkillAidSpinAttack : Skill
         if (target == null || !CheckBurst(target))
             return false;
 
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim();
         PlaySelfEffect();
         PlayAreaEffect(owner.transform.position);
 

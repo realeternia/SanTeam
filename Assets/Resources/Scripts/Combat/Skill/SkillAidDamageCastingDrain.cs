@@ -43,7 +43,7 @@ public class SkillAidDamageCastingDrain : Skill
     // 起手：往天上飞 → 俯冲到目标身前落地 → 开始引导
     IEnumerator Approach(Chess target)
     {
-        owner.PlayerAnim(skillCfg.Action);
+        PlayCastAnim(AnimEnhance.Special);
         PlaySelfEffect();
 
         var groundY = owner.baseY + owner.heightOffset;
@@ -124,7 +124,7 @@ public class SkillAidDamageCastingDrain : Skill
             if (target == null || target.hp <= 0)
                 yield break;
 
-            owner.PlayerAnim(skillCfg.Action);
+            PlayCastAnim();
             PlaySelfEffect();
 
             // 每个 1 秒结算点给目标上一次眩晕 Buff（已存在则刷新时长），保证持续控制
