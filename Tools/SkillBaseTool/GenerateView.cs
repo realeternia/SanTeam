@@ -135,7 +135,7 @@ namespace SkillBaseTool
             grid.Columns.Add(MakeColumn("脚本", 165));
             grid.Columns.Add(MakeColumn("模板", 110));
             templateColumn = grid.Columns.Count - 1;
-            grid.Columns.Add(MakeColumn("组件", 240));
+            grid.Columns.Add(MakeColumn("组件", 340));
             moduleColumn = grid.Columns.Count - 1;
             grid.Columns.Add(MakeColumn("状态", 90));
 
@@ -259,7 +259,9 @@ namespace SkillBaseTool
                     segments.Add(new Theme.TextSegment(name + "（缺失）", Theme.Danger));
                     continue;
                 }
-                segments.Add(new Theme.TextSegment(name, Theme.QualityColor(comp.Quality)));
+                // 表现效果类组件的名字单独加淡中国红底色
+                segments.Add(new Theme.TextSegment(name, Theme.QualityColor(comp.Quality),
+                    comp.Category == "表现" ? Theme.RowPresent : (Color?)null));
                 segments.Add(new Theme.TextSegment("（" + PriceText(SkillGen.ComponentScore(tpl, comp)) + "）", Theme.Accent));
             }
             return segments;
@@ -559,6 +561,18 @@ namespace SkillBaseTool
                 RefreshGrid();
                 dd.Close();
             };
+
+            // 弹出后按 Esc 关闭（焦点可能落在面板内的列表或按钮上）
+            KeyEventHandler escClose = (s2, e2) =>
+            {
+                if (e2.KeyCode != Keys.Escape)
+                    return;
+                e2.Handled = true;
+                dd.Close();
+            };
+            panel.KeyDown += escClose;
+            foreach (Control c in panel.Controls)
+                c.KeyDown += escClose;
 
             // 贴在列头下沿弹出（GetColumnDisplayRectangle 的数据区顶部在表头下方，直接用表头单元格底边）
             Rectangle header = grid.GetCellDisplayRectangle(col, -1, true);

@@ -378,6 +378,8 @@ public class HitEffectPresentation : MonoBehaviour
         go.transform.localPosition = localOffsetWorld / rootScale;
         go.transform.localScale = Vector3.one / rootScale;
         var ps = go.AddComponent<ParticleSystem>();
+        // AddComponent 后系统会立刻进入播放态，先停止再改 duration 等主模块参数，否则 Unity 会报“播放中不能修改 duration”
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
         var main = ps.main;
         main.scalingMode = ParticleSystemScalingMode.Hierarchy;
         main.loop = false;

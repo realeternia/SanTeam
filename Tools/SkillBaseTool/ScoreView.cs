@@ -15,6 +15,10 @@ namespace SkillBaseTool
         private const string PresentationCategory = "表现";
         /// <summary>左侧编辑区宽度（三栏：目标选取 / 特殊效果 / 表现）。</summary>
         private const int LeftWidth = 1040;
+        /// <summary>组件列表行底色：普通选中 / 已勾选 / 已勾选且选中。</summary>
+        private static readonly Color RowSelectedBg = ColorTranslator.FromHtml("#2B3440");
+        private static readonly Color RowCheckedBg = ColorTranslator.FromHtml("#233A52");
+        private static readonly Color RowCheckedSelectedBg = ColorTranslator.FromHtml("#2E4C69");
 
         private readonly DataStore store;
         private readonly SkillRow skill;
@@ -303,10 +307,14 @@ namespace SkillBaseTool
             if (comp == null)
                 return;
             bool selected = (e.State & DrawItemState.Selected) != 0;
-            using (var bg = new SolidBrush(selected ? ColorTranslator.FromHtml("#2B3440") : Theme.RowBg))
+            bool check = checkedNames.Contains(comp.Name);
+            // 打勾的行整行底色高亮，选中态再亮一档
+            Color rowBg = check
+                ? (selected ? RowCheckedSelectedBg : RowCheckedBg)
+                : (selected ? RowSelectedBg : Theme.RowBg);
+            using (var bg = new SolidBrush(rowBg))
                 e.Graphics.FillRectangle(bg, e.Bounds);
 
-            bool check = checkedNames.Contains(comp.Name);
             Color color = Theme.QualityColor(comp.Quality);
             string leftText = (check ? "☑ " : "☐ ") + comp.Name;
             var leftRect = new Rectangle(e.Bounds.X + 4, e.Bounds.Y, e.Bounds.Width - 146, e.Bounds.Height);

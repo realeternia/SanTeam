@@ -150,3 +150,43 @@ config[34] = new SkillTemplateComponentConfig(34, "近战射程", "射程", new 
 - 复查全表：已无「带 `missile` 但 HitEffect 无 `MissilePath`」的技能。
 - 魏延·奇袭（戟 Q2，`TargetType=self,randomAmp`）虽 `Range=40`，但索敌取自身当前目标、不走射程校验，无需 `missile`。
 - 新英雄张牛角（锤 Q2，撼山 `SkillComDamageShockWave`，Range 60，已有 `missile`/`弹道`）为近战后加英雄，本次未纳入 `近战射程`，待确认是否同步收口。
+
+## 十、模板伤害调档（补偿 -2 分）
+
+近战射程组件 -2 分后，对当前总分 ≤ 8.5 且非大档的 21 个技能升一档模板（模板分 +2、`DamageStrength` 换新档标准曲线），其余 7 个不调。已改 `SkillConfig_s.cs` 共 24 技能 × 5 行 = 120 行。
+
+| 调档 | 英雄 | 变更 |
+|---|---|---|
+| 小 → 中（6→8） | 曹洪、郭汜、刘表、王双、蒋钦、夏侯霸、程普、董旻、马腾 | DS 60/90/150/240/360 → 80/120/200/320/480；CD 1.5→2.0 |
+| 小 → 中（特例） | 曹叡 | DS 42/63/105/168/252 → 56/84/140/224/336（保持原 0.7 比例）；MP90/CD4 不变 |
+| 中 → 大（8→10） | 文钦、马谡、曹彰、廖化、潘璋、淳于琼、朱桓、朱治、乐进 | DS 80/120/200/320/480 → 100/150/250/400/600 |
+| 群近中 → 大（8→10） | 龚都、孙皓 | DS 56/84/140/224/336 → 70/105/175/280/420 |
+| 已大档补组件 | 曹真、关平、裴元绍 | `Modules` 追加 `MP小节省`（+2 分，`MpCost-=2`）；MP 曹真 70→50、关平 100→80、裴元绍 70→50；CD 保持 2.0 |
+
+不调：曹仁·天人守城（9.0）、石苞·镇军（9.0）、刘辟·劫掠（9.0）、李傕·奔袭（10.0）。调档后 28 个技能总分 8.0~10.5，其中曹真/关平/裴元绍恢复 10.0。
+
+## 十一、补充命中表现组件（纯表现，0 分）
+
+28 个近战射程技能中 17 个原本没有任何 `命中*` 表现组件（`HitEffectPresentation` 不会生效）。已按技能主题与全表复用频次补充 `Modules` 及对应 `TargetType` 标记（每技能 5 行，共 85 行）：
+
+| 英雄·技能 | HitEffect | 新增命中表现 |
+|---|---|---|
+| 马腾·腾驾 | GasShootFire | 命中分裂 |
+| 孙皓·暴敛 | StormExplosionRed | 命中冲击波、命中闪光 |
+| 曹叡·压制 | top_down_lightning_dot_blue | 命中闪光 |
+| 刘表·乱政 | top_down_ice_dot | 命中旋转 |
+| 曹彰·突阵 | ExplosionFireballYellow | 命中双生、命中震动 |
+| 廖化·先锋斩 | BulletExplosionSlash | 命中旋转、命中分裂 |
+| 夏侯霸·归汉 | BulletExplosionWhite | 命中闪光、命中垂直双生 |
+| 乐进·御斩 | LaserImpactSpark | 命中分裂、命中闪光 |
+| 王双·崩山 | BulletExplosionRock | 命中震动、命中冲击波 |
+| 曹洪·裂盾 | BulletExplosionGreen | 命中分裂、命中震动 |
+| 潘璋·偷刃 | CartoonThrowingKnife | 命中双生、命中旋转 |
+| 曹真·虎豹 | ShadowExplosionGreen | 命中冲击波、命中垂直双生 |
+| 蒋钦·断流 | LightningExplosionRed | 命中闪光 |
+| 朱治·锐枪 | top_down_ice_dot | 命中垂直双生 |
+| 董旻·护身 | StormExplosion | 命中冲击波 |
+| 龚都·合流 | BulletExplosionSlash | 命中冲击波、命中旋转 |
+| 裴元绍·伏击 | CartoonToolExplosion | 命中震动、命中闪光 |
+
+校验：28 个近战射程技能均有命中表现组件；全表「命中模块 ↔ TargetType 标记」一一对应无错配。

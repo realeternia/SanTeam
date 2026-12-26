@@ -25,6 +25,8 @@ namespace SkillBaseTool
         public static readonly Color RowAlt = ColorTranslator.FromHtml("#1A1F26");
         public static readonly Color RowWarn = ColorTranslator.FromHtml("#2A2418");
         public static readonly Color RowOk = ColorTranslator.FromHtml("#182019");
+        /// <summary>表现效果类组件所在行的底色：淡中国红（中国红叠在深色底上的柔和效果）。</summary>
+        public static readonly Color RowPresent = ColorTranslator.FromHtml("#7A2D26");
 
         /// <summary>品质色：与游戏 SysColor.GetQualityColor 保持一致（1白 / 2绿 / 3浅蓝 / 4淡紫 / 5金）。</summary>
         public static Color QualityColor(int quality)
@@ -110,11 +112,14 @@ namespace SkillBaseTool
         {
             public string Text;
             public Color Color;
+            /// <summary>文字段底色（为空则无底色），用于单独高亮某几个字。</summary>
+            public Color? Background;
 
-            public TextSegment(string text, Color color)
+            public TextSegment(string text, Color color, Color? background = null)
             {
                 Text = text;
                 Color = color;
+                Background = background;
             }
         }
 
@@ -132,7 +137,13 @@ namespace SkillBaseTool
                     break;
                 int remain = rect.Right - x;
                 Size size = TextRenderer.MeasureText(g, seg.Text, font, new Size(int.MaxValue, rect.Height), flags);
-                var target = new Rectangle(x, rect.Y, Math.Min(size.Width, remain), rect.Height);
+                int drawWidth = Math.Min(size.Width, remain);
+                if (seg.Background.HasValue)
+                {
+                    using (var bg = new SolidBrush(seg.Background.Value))
+                        g.FillRectangle(bg, x, rect.Y + 2, drawWidth, rect.Height - 4);
+                }
+                var target = new Rectangle(x, rect.Y, drawWidth, rect.Height);
                 TextRenderer.DrawText(g, seg.Text, font, target, seg.Color,
                     size.Width > remain ? flags | TextFormatFlags.EndEllipsis : flags);
                 x += size.Width;

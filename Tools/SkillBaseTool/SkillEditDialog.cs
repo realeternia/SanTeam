@@ -38,6 +38,8 @@ namespace SkillBaseTool
             btnOk.Click += (s, e) => Confirm();
             btnCancel = MakeButton("取消", 90);
             btnCancel.Click += (s, e) => { DialogResult = DialogResult.Cancel; Close(); };
+            // 弹窗打开后按 Esc 等同点“取消”
+            CancelButton = btnCancel;
 
             bottom.Controls.AddRange(new Control[] { lblHint, btnOk, btnCancel });
             bottom.Resize += (s, e) => LayoutButtons();

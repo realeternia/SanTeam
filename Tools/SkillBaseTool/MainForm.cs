@@ -18,8 +18,8 @@ namespace SkillBaseTool
         {
             Text = "技能模板 / SkillBase 工具";
             StartPosition = FormStartPosition.CenterScreen;
-            Size = new Size(1500, 960);
-            MinimumSize = new Size(1200, 760);
+            Size = new Size(1875, 1200);
+            MinimumSize = new Size(1500, 950);
             BackColor = Theme.Bg;
             ForeColor = Theme.Text;
             Font = Theme.Base;
