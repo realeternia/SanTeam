@@ -109,8 +109,12 @@ public class EffectTestInit : MonoBehaviour
     [Tooltip("一轮飞完回到起点前的停顿（秒）")]
     [System.NonSerialized] public float comparePause = 0.8f;
 
-    // 对比变体标签：原版 + 弹道放大50% / 放大100% / 残影 / 空气扰动 / 左右扭动 / 双生 / 三生 / 双生旋转 / 双生对称扭动
-    private static readonly string[] CompareVariantNames = { "原版", "放大50%", "放大100%", "残影", "空气扰动", "左右扭动", "双生", "三生", "双生旋转", "双生对称扭动" };
+    // 导弹对比变体标签：原版 + 弹道放大50% / 放大100% / 残影 / 空气扰动 / 左右扭动 / 双生 / 三生 / 双生旋转 / 双生对称扭动
+    private static readonly string[] MissileCompareVariantNames = { "原版", "放大50%", "放大100%", "残影", "空气扰动", "左右扭动", "双生", "三生", "双生旋转", "双生对称扭动" };
+    // 命中特效（非导弹）对比变体标签：原版 + 命中放大50% / 冲击波 / 分裂 / 双生 / 垂直双生 / 旋转 / 震动 / 闪光
+    private static readonly string[] HitCompareVariantNames = { "原版", "放大50%", "冲击波", "分裂", "双生", "垂直双生", "旋转", "震动", "闪光" };
+    // 命中特效循环预览的重播间隔（秒）
+    private const float HitCompareLoopInterval = 1.6f;
     // 对比参数默认值：旧场景未序列化这些后加字段时会按 0 加载，启动时用这些默认值兜底，保证 Inspector/代码参数生效
     private const float CompareDefaultLaneSpacing = 18f;
     private const float CompareDefaultStartOffsetX = -70f;
@@ -137,8 +141,10 @@ public class EffectTestInit : MonoBehaviour
     private EffectItem selectedItem;
     // 当前对比中的特效名（对比循环中显示，避免选择变化导致文案错位）
     private string compareItemName = "";
-    // 对比预览的 8 个飞行通道
+    // 对比预览的飞行通道（导弹）或原地爆开通道（命中特效）
     private readonly List<CompareLane> compareLanes = new List<CompareLane>();
+    // 当前对比使用的变体标签（按选定条目是导弹还是命中特效切换）
+    private string[] compareVariantNames = MissileCompareVariantNames;
     // 对比预览飞行协程
     private Coroutine compareCoroutine;
 
@@ -147,8 +153,11 @@ public class EffectTestInit : MonoBehaviour
     {
         public GameObject root;
         public MissilePresentation presentation;
+        public HitEffectPresentation hitPresentation;
         public Vector3 start;
         public Vector3 end;
+        // 命中特效对比：原地爆开，不沿 X 飞行
+        public bool isHit;
     }
 
     private void Start()
@@ -1011,7 +1020,10 @@ public class EffectTestInit : MonoBehaviour
             ? "选定特效：" + selectedItem.name + (selectedItem.isMissile ? "（导弹）" : "（特效）")
             : "选定特效：未选择（左键点击场景中的特效）";
         GUILayout.Label(selectedText, compareTextStyle);
-        if (GUILayout.Button("开始对比表现（10 个变体同向飞行）", compareButtonStyle))
+        string buttonText = selectedItem != null && !selectedItem.isMissile
+            ? "开始对比命中强化（9 个变体原地爆开）"
+            : "开始对比表现（10 个变体同向飞行）";
+        if (GUILayout.Button(buttonText, compareButtonStyle))
             StartCompare();
         if (compareLanes.Count > 0)
             GUILayout.Label("对比中：" + compareItemName, compareTextStyle);
@@ -1090,18 +1102,33 @@ public class EffectTestInit : MonoBehaviour
         if (!string.IsNullOrEmpty(selectedItem.tint) && EffectTintColor.TryParseHex(selectedItem.tint, out var parsedTint))
             tintColor = parsedTint;
 
+        if (selectedItem.isMissile)
+            StartMissileCompare(prefab, tintColor);
+        else
+            StartHitCompare(prefab, tintColor);
+
+        compareItemName = selectedItem.name;
+        compareCoroutine = StartCoroutine(FlyCompareLanes());
+        GameLog.Info("EffectTestInit 开始表现对比：" + selectedItem.name + "，" + compareVariantNames.Length + " 个变体（"
+            + (selectedItem.isMissile ? "导弹同向飞行" : "命中特效原地爆开") + "）");
+    }
+
+    // 导弹对比：原版 + 放大 / 残影 / 空气扰动 / 左右扭动 / 双生 / 三生 / 双生旋转 / 双生对称扭动，同向飞行
+    private void StartMissileCompare(GameObject prefab, Color tintColor)
+    {
+        compareVariantNames = MissileCompareVariantNames;
         var center = gridCenter + compareCenterOffset;
         var flightDir = Vector3.right;
         float startX = center.x + compareStartOffsetX;
         float endX = startX + compareFlyDistance;
-        int count = CompareVariantNames.Length;
+        int count = compareVariantNames.Length;
         for (int i = 0; i < count; i++)
         {
             float z = center.z + (i - (count - 1) * 0.5f) * compareLaneSpacing;
             Vector3 start = new Vector3(startX, center.y, z);
             Vector3 end = new Vector3(endX, center.y, z);
 
-            var root = new GameObject("Compare_" + CompareVariantNames[i]);
+            var root = new GameObject("Compare_" + compareVariantNames[i]);
             root.transform.SetParent(transform, false);
             root.transform.position = start;
             root.transform.rotation = Quaternion.LookRotation(flightDir);
@@ -1160,10 +1187,71 @@ public class EffectTestInit : MonoBehaviour
             }
             compareLanes.Add(lane);
         }
+    }
 
-        compareItemName = selectedItem.name;
-        compareCoroutine = StartCoroutine(FlyCompareLanes());
-        GameLog.Info("EffectTestInit 开始表现对比：" + selectedItem.name + "，" + CompareVariantNames.Length + " 个变体同向飞行");
+    // 命中特效对比：原版 + 命中放大 / 冲击波 / 分裂 / 双生 / 垂直双生 / 旋转 / 震动 / 闪光，原地循环爆开
+    private void StartHitCompare(GameObject prefab, Color tintColor)
+    {
+        compareVariantNames = HitCompareVariantNames;
+        var center = gridCenter + compareCenterOffset;
+        int count = compareVariantNames.Length;
+        for (int i = 0; i < count; i++)
+        {
+            float z = center.z + (i - (count - 1) * 0.5f) * compareLaneSpacing;
+            Vector3 start = new Vector3(center.x, center.y, z);
+
+            var root = new GameObject("CompareHit_" + compareVariantNames[i]);
+            root.transform.SetParent(transform, false);
+            root.transform.position = start;
+            root.transform.rotation = Quaternion.identity;
+            root.transform.localScale = Vector3.one;
+
+            float scaleRate = 1f;
+            if (i == 1)
+                scaleRate = 1.5f;
+            float worldScale = selectedItem.scale * scaleRate;
+
+            var visual = CreateItem(selectedItem.path, start, worldScale, selectedItem.tint);
+            if (visual != null)
+            {
+                visual.transform.SetParent(root.transform, false);
+                visual.transform.localPosition = Vector3.zero;
+                visual.transform.localRotation = prefab.transform.rotation;
+                visual.transform.localScale = Vector3.one * worldScale;
+            }
+
+            var lane = new CompareLane { root = root, start = start, end = start, isHit = true };
+            if (i >= 2)
+            {
+                var presentation = root.AddComponent<HitEffectPresentation>();
+                lane.hitPresentation = presentation;
+                switch (i)
+                {
+                    case 2:
+                        presentation.SetupShockwave(visual, worldScale, tintColor);
+                        break;
+                    case 3:
+                        presentation.SetupSplit(visual, worldScale);
+                        break;
+                    case 4:
+                        presentation.SetupMultiModels(visual, worldScale, 2);
+                        break;
+                    case 5:
+                        presentation.SetupVerticalTwin(visual, worldScale);
+                        break;
+                    case 6:
+                        presentation.SetupSpin(visual);
+                        break;
+                    case 7:
+                        presentation.SetupShake(visual, worldScale);
+                        break;
+                    default:
+                        presentation.SetupFlash(visual, worldScale, tintColor);
+                        break;
+                }
+            }
+            compareLanes.Add(lane);
+        }
     }
 
     // 清理上一次的对比变体
@@ -1182,9 +1270,19 @@ public class EffectTestInit : MonoBehaviour
         compareLanes.Clear();
     }
 
-    // 5 个对比变体同步沿 +X 直线飞行，飞完停顿后回到起点循环
+    // 导弹对比变体同步沿 +X 直线飞行，飞完停顿后回到起点循环；命中特效对比变体原地循环爆开
     private IEnumerator FlyCompareLanes()
     {
+        if (compareLanes.Count > 0 && compareLanes[0].isHit)
+        {
+            while (true)
+            {
+                RestartHitCompareLanes();
+                yield return new WaitForSeconds(HitCompareLoopInterval);
+                if (compareLanes.Count == 0)
+                    yield break;
+            }
+        }
         while (true)
         {
             float elapsed = 0f;
@@ -1215,6 +1313,20 @@ public class EffectTestInit : MonoBehaviour
         }
     }
 
+    // 重启所有命中特效对比变体的爆开表现（残影等延迟由 HitEffectPresentation 驱动）
+    private void RestartHitCompareLanes()
+    {
+        foreach (var lane in compareLanes)
+        {
+            if (lane.root == null)
+                continue;
+            if (lane.hitPresentation != null)
+                lane.hitPresentation.Restart();
+            else
+                RestartParticles(lane.root);
+        }
+    }
+
     // 在对比变体上方绘制名称标签，便于区分各效果
     private void DrawCompareLabels()
     {
@@ -1226,10 +1338,10 @@ public class EffectTestInit : MonoBehaviour
             var root = compareLanes[i].root;
             if (root == null)
                 continue;
-            Vector3 sp = cam.WorldToScreenPoint(root.transform.position + Vector3.up * 8f);
-            if (sp.z <= 0f)
+            Vector3 spot = cam.WorldToScreenPoint(root.transform.position + Vector3.up * 8f);
+            if (spot.z <= 0f)
                 continue;
-            GUI.Label(new Rect(sp.x - 150f, Screen.height - sp.y - 46f, 300f, 46f), CompareVariantNames[i], compareLaneLabelStyle);
+            GUI.Label(new Rect(spot.x - 150f, Screen.height - spot.y - 46f, 300f, 46f), compareVariantNames[i], compareLaneLabelStyle);
         }
     }
 

@@ -6,11 +6,15 @@ using System.Windows.Forms;
 
 namespace SkillBaseTool
 {
-    /// <summary>技能编辑面板（弹窗内使用）：模板 / 目标选取 / 特殊效果 分栏勾选，右侧竖列已选模块与价格。</summary>
+    /// <summary>技能编辑面板（弹窗内使用）：模板 / 目标选取 / 特殊效果 / 表现 分栏勾选，右侧竖列已选模块与价格。</summary>
     public sealed class ScoreView : UserControl
     {
         /// <summary>目标筛选类组件的分类名（单独成栏）。</summary>
         private const string TargetCategory = "目标筛选";
+        /// <summary>纯表现类组件（弹道/命中特效强化，不计分）的分类名（单独成栏）。</summary>
+        private const string PresentationCategory = "表现";
+        /// <summary>左侧编辑区宽度（三栏：目标选取 / 特殊效果 / 表现）。</summary>
+        private const int LeftWidth = 1040;
 
         private readonly DataStore store;
         private readonly SkillRow skill;
@@ -19,8 +23,10 @@ namespace SkillBaseTool
         private ComboBox cboTemplate;
         private TextBox txtSearchSelect;
         private TextBox txtSearchEffect;
+        private TextBox txtSearchPresent;
         private ListBox clbSelect;
         private ListBox clbEffect;
+        private ListBox clbPresent;
         private ListBox clbDetail;
         private Label lblSkillInfo;
         private Label lblTotal;
@@ -68,7 +74,7 @@ namespace SkillBaseTool
 
         private void BuildUi()
         {
-            var left = new Panel { Dock = DockStyle.Left, Width = 820, BackColor = Theme.Card, Padding = new Padding(12) };
+            var left = new Panel { Dock = DockStyle.Left, Width = LeftWidth, BackColor = Theme.Card, Padding = new Padding(12) };
 
             var leftTop = new Panel { Dock = DockStyle.Top, Height = 124, BackColor = Theme.Card };
             lblSkillInfo = new Label
@@ -78,7 +84,7 @@ namespace SkillBaseTool
                 ForeColor = Theme.Text,
                 AutoSize = false,
                 Location = new Point(0, 0),
-                Size = new Size(780, 20),
+                Size = new Size(LeftWidth - 40, 20),
             };
 
             var lblTpl = new Label
@@ -97,7 +103,7 @@ namespace SkillBaseTool
                 ForeColor = Theme.Text,
                 Font = Theme.Base,
                 Location = new Point(0, 48),
-                Size = new Size(780, 26),
+                Size = new Size(LeftWidth - 40, 26),
                 DrawMode = DrawMode.OwnerDrawFixed,
                 ItemHeight = 22,
             };
@@ -109,18 +115,21 @@ namespace SkillBaseTool
             var panes = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
-                ColumnCount = 2,
+                ColumnCount = 3,
                 RowCount = 1,
                 BackColor = Theme.Card,
                 Padding = new Padding(0),
             };
-            panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
-            panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50f));
+            panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 24f));
+            panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42f));
+            panes.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 34f));
             panes.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
             panes.Controls.Add(BuildPane("目标选取", "目标筛选组件（勾选后写入 Modules；×N=已被 N 个技能引用）",
                 out clbSelect, out txtSearchSelect), 0, 0);
             panes.Controls.Add(BuildPane("特殊效果", "状态 / 增伤 / 士兵 / 特殊机制 / 数值与节奏组件（×N=已被 N 个技能引用）",
                 out clbEffect, out txtSearchEffect), 1, 0);
+            panes.Controls.Add(BuildPane("表现", "弹道 / 命中特效强化等纯表现组件（不计分、不影响结算；×N=引用数）",
+                out clbPresent, out txtSearchPresent), 2, 0);
 
             var leftBottom = new Panel { Dock = DockStyle.Bottom, Height = 70, BackColor = Theme.Card };
             lblTotal = new Label
@@ -137,7 +146,7 @@ namespace SkillBaseTool
                 Font = Theme.Small,
                 ForeColor = Theme.Muted,
                 Location = new Point(0, 44),
-                Size = new Size(780, 18),
+                Size = new Size(LeftWidth - 40, 18),
             };
             leftBottom.Controls.AddRange(new Control[] { lblTotal, lblParts });
 
@@ -370,16 +379,19 @@ namespace SkillBaseTool
             ApplyFilter();
             clbSelect.Invalidate();
             clbEffect.Invalidate();
+            clbPresent.Invalidate();
             Recalc();
         }
 
-        /// <summary>按各自搜索词刷新两栏列表（目标筛选 vs 其余组件）。</summary>
+        /// <summary>按各自搜索词刷新三栏列表（目标筛选 / 特殊效果 / 表现）。</summary>
         private void ApplyFilter()
         {
             FillList(clbSelect, txtSearchSelect.Text, c => c.Category == TargetCategory);
-            FillList(clbEffect, txtSearchEffect.Text, c => c.Category != TargetCategory);
+            FillList(clbEffect, txtSearchEffect.Text, c => c.Category != TargetCategory && c.Category != PresentationCategory);
+            FillList(clbPresent, txtSearchPresent.Text, c => c.Category == PresentationCategory);
             clbSelect.Invalidate();
             clbEffect.Invalidate();
+            clbPresent.Invalidate();
         }
 
         private void FillList(ListBox list, string keyword, Func<ComponentRow, bool> inPane)

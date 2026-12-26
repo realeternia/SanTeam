@@ -1151,7 +1151,11 @@ public class Skill
     /// <summary>播放命中/目标特效并套用英雄专有色（技能内统一走本方法，勿直接调 EffectManager.PlaySkillEffect）</summary>
     protected GameObject PlaySkillEffect(Chess target, string effect, float time = 1.3f)
     {
-        return EffectManager.PlaySkillEffect(target, effect, time, effectTint);
+        var go = EffectManager.PlaySkillEffect(target, effect, time, effectTint);
+        // 非导弹命中特效：套用命中强化表现（导弹的强化由 Missile.ApplyPresentationComponents 处理）
+        if (go != null && !string.IsNullOrEmpty(skillCfg.HitEffect) && effect == skillCfg.HitEffect && !HasSkillFlag("missile"))
+            HitEffectPresentation.Apply(go, skillCfg, effectTint);
+        return go;
     }
 
     /// <summary>播放常驻自身特效并套用英雄专有色</summary>
