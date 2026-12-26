@@ -128,3 +128,25 @@ config[34] = new SkillTemplateComponentConfig(34, "近战射程", "射程", new 
 - 韩当、王昶保持 `Range=40`、组件未变。
 - 战斗中近战技能在中心距约 20m 内触发，普攻仍需约 17m；远程技能射程不变。
 - 弹道移除后的文钦、潘璋、淳于琼走直接伤害结算，伤害与 Buff（减防等）正常生效。
+
+## 九、补充：远程单体技能补弹道（2026-12-26）
+
+代码中只有 `SkillComDamageSingle` 与 `SkillComDamageJumpChain` 读取 `missile` 标记，其余范围/持续场/冲击波/弹射脚本自带表现、不依赖该标记。排查所有 `Range≥20` 的单体/跳跃弹射技能，发现 5 个远程但缺 `missile` 的技能（实际会远程瞬间命中、无飞弹）：
+
+| 英雄 (Id) | 职业 | 剧本品质 | 技能名 | 脚本 | Range | 处理 |
+|---|---|---|---|---|---:|---|
+| 陈泰 (技能 2020111~2020115) | 马 | 4:Q3 | 扬鞭 | SkillComDamageSingle | 40 | `Modules` 追加 `弹道`，`TargetType` 追加 `missile`，`SummonSpeed=20` |
+| 张梁 (108003 技能 2020621~2020625) | 士 | 1:Q3 | 黄天 | SkillComDamageSingle | 40 | 同上 |
+| 孟获 (101024 技能 2021406~2021410) | 锤 | 4:Q3 | 蛮勇 | SkillComDamageSingle | 40 | 同上（保留 `missingHp`） |
+| 王允 (技能 2021931~2021935) | 相 | 1:Q3 | 连环 | SkillComDamageSingle | 40 | 同上（保留 `morale`） |
+| 法正 (技能 2021006~2021010) | 棋 | 2:Q2,3:Q3 | 明断 | SkillComDamageJumpChain | 30 | `TargetType` 追加 `missile`（与钟繇·飞白、管亥·围城一致） |
+
+说明：
+
+- `Missile.ResolveMissilePath` 优先取 `EffectConfig.MissilePath`，缺失回退 `EffPath`。补 `missile` 后排查发现只有孟获（`CartoonToolExplosion`）、王允（`FlashExplosionPurple`）的 HitEffect 本身带 `MissilePath`；陈泰、张梁、法正的原特效无 `MissilePath`，已按方案 1 换成带弹道资源的特效：
+  - 陈泰·扬鞭：`SwordHitWhiteCritical` → `SwordSlashMiniWhite`（MissilePath `Missile/Par_RedSwordBeam`，同丁奉·奋威）
+  - 张梁·黄天：`SwordHitRedCritical` → `LightningExplosionYellow`（MissilePath `Missile/LightningExplosionYellow`）
+  - 法正·明断：`top_down_lightning_dot_blue` → `LightningExplosionBlue`（MissilePath `Missile/LightningExplosionBlue`）
+- 复查全表：已无「带 `missile` 但 HitEffect 无 `MissilePath`」的技能。
+- 魏延·奇袭（戟 Q2，`TargetType=self,randomAmp`）虽 `Range=40`，但索敌取自身当前目标、不走射程校验，无需 `missile`。
+- 新英雄张牛角（锤 Q2，撼山 `SkillComDamageShockWave`，Range 60，已有 `missile`/`弹道`）为近战后加英雄，本次未纳入 `近战射程`，待确认是否同步收口。

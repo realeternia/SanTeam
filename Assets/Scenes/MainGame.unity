@@ -3158,13 +3158,17 @@ MonoBehaviour:
   secondHumanPlayerId: 0
   teamMode: 0
   debugHeroesSide1:
-  - heroId: 101011
+  - heroId: 104010
     level: 1
     buffId: 0
     buffTime: 10
   debugHeroesSide2:
-  - heroId: 106010
+  - heroId: 108003
     level: 2
+    buffId: 0
+    buffTime: 10
+  - heroId: 104011
+    level: 1
     buffId: 0
     buffTime: 10
   debugSoldiersSide1:

@@ -71,7 +71,7 @@ namespace DesignCoder
         private readonly Dictionary<string, string> scriptTextCache = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         // EffectConfig.Name -> Area（特效字段 Area 校验用，EffectConfig 修改/切换时失效重建）
         private Dictionary<string, string> effectAreaMap;
-        // EffectConfig.Name -> MissilePath（弹道标记与 HitEffect 匹配校验用，EffectConfig 修改/切换时失效重建）
+        // EffectConfig.Name -> MissilePath（missile 组件与 HitEffect 导弹路径匹配校验用，EffectConfig 修改/切换时失效重建）
         private Dictionary<string, string> effectMissileMap;
         private readonly Dictionary<string, bool> effectRefCache = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
         // SkillTemplateConfig.Name -> Script（SkillConfig 表脚本/模板一致性校验用，切换配置表时失效重建）
@@ -1315,6 +1315,16 @@ namespace DesignCoder
             return value == null ? "" : value.ToString().Trim();
         }
 
+        // 读取数据行数值列（允许 float 的 f 后缀），解析失败返回 0
+        private float GetRowFloat(int rowIdx, string columnName)
+        {
+            string text = GetRowCellText(rowIdx, columnName).TrimEnd('f', 'F');
+            if (text.Length == 0) return 0f;
+            float value;
+            return float.TryParse(text, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out value) ? value : 0f;
+        }
+
         // 必有命中特效的技能类型：这些类型的目标/受击单位都要有命中表现，HitEffect 不得为空。
         // 自增（目标是自身，由 SelfEffect 表现）、光环（每 tick 刷 Buff，逐跳播命中特效会闪烁）
         // 以及职业/连接/道具类技能不在此列。
@@ -1411,7 +1421,7 @@ namespace DesignCoder
             return map;
         }
 
-        // 技能是否带 missile 标记（SkillConfig.TargetType 逗号分隔的多项标记）
+        // 技能是否带 missile 组件（SkillConfig.TargetType 逗号分隔的多项标记）
         private bool RowHasMissileFlag(int rowIdx)
         {
             string targetType = GetRowCellText(rowIdx, "TargetType");
@@ -1423,23 +1433,25 @@ namespace DesignCoder
             return false;
         }
 
-        // 弹道校验：技能带 missile 标记时，HitEffect 对应的 EffectConfig 必须配置 MissilePath（导弹特效类型）
+        // 弹道校验：技能是否带 missile 组件，必须与 HitEffect 对应的 EffectConfig 是否配置 MissilePath 一致。
+        // 有组件却用了没有 MissilePath 的特效，或没组件却用了带 MissilePath 的特效（远程未配组件、近战 range<10 误用导弹特效）都提示
         private bool IsMissileHitEffectMismatch(int rowIdx, string fieldName, string effectName)
         {
+            if (currentConfig == null || currentConfig.ClassName != "SkillConfig") return false;
             if (fieldName != "HitEffect") return false;
-            if (!RowHasMissileFlag(rowIdx)) return false;
 
             Dictionary<string, string> missileMap = GetEffectMissileMap();
             if (missileMap == null || missileMap.Count == 0) return false;   // EffectConfig 未加载时不误报
 
+            bool hasFlag = RowHasMissileFlag(rowIdx);
             string name = (effectName ?? "").Trim();
             string missilePath;
-            if (name.Length == 0) return true;                                // 弹道技能没配 HitEffect
-            if (!missileMap.TryGetValue(name, out missilePath)) return true;   // 未登记的特效也提示
-            return string.IsNullOrWhiteSpace(missilePath);
+            bool effectHasMissile = name.Length > 0 && missileMap.TryGetValue(name, out missilePath)
+                && !string.IsNullOrWhiteSpace(missilePath);
+            return hasFlag != effectHasMissile;
         }
 
-        // 粉色提示的原因说明（鼠标悬停时显示）
+        // 淡红色提示的原因说明（鼠标悬停时显示）
         private string GetEffectAreaMismatchReason(int rowIdx, string fieldName, string effectName)
         {
             string expected = GetExpectedEffectArea(rowIdx, fieldName);
@@ -1452,18 +1464,30 @@ namespace DesignCoder
             return "特效「" + effectName + "」Area=" + (area ?? "") + "，与字段 " + fieldName + " 期望的「" + expected + "」分类不一致";
         }
 
+        // 黄色提示的原因说明（鼠标悬停时显示）
         private string GetMissileHitEffectMismatchReason(int rowIdx, string effectName)
         {
             string name = (effectName ?? "").Trim();
-            if (name.Length == 0)
-                return "技能带 missile 标记，但 HitEffect 为空：导弹没有可用的命中特效配置";
+            if (RowHasMissileFlag(rowIdx))
+            {
+                if (name.Length == 0)
+                    return "技能带 missile 组件，但 HitEffect 为空：导弹没有可用的命中特效配置";
 
-            Dictionary<string, string> missileMap = GetEffectMissileMap();
-            if (!missileMap.ContainsKey(name))
-                return "技能带 missile 标记，但特效「" + name + "」未在 EffectConfig 登记";
+                Dictionary<string, string> missileMap = GetEffectMissileMap();
+                if (!missileMap.ContainsKey(name))
+                    return "技能带 missile 组件，但特效「" + name + "」未在 EffectConfig 登记";
 
-            return "技能带 missile 标记（TargetType 含 missile），但特效「" + name + "」的 MissilePath 为空："
-                + "导弹飞行物会回退成该命中特效本体。请给 EffectConfig 配置导弹特效，或去掉技能的 missile 标记";
+                return "技能带 missile 组件（TargetType 含 missile），但特效「" + name + "」的 MissilePath 为空："
+                    + "导弹飞行物会回退成该命中特效本体。请给 EffectConfig 配置导弹特效，或去掉技能的 missile 组件";
+            }
+
+            float range = GetRowFloat(rowIdx, "Range");
+            if (range < 10f)
+                return "近战技能（Range=" + range.ToString("0.##") + " < 10）使用了带导弹路径的特效「" + name
+                    + "」：近战技能不应使用导弹特效，请换用 MissilePath 为空的普通目标特效";
+
+            return "远程技能未带 missile 组件（TargetType 不含 missile），却使用了带导弹路径的特效「" + name
+                + "」：请给技能加 missile 组件（弹道），或换用 MissilePath 为空的普通目标特效";
         }
 
         // 特效字段格子：左侧显示特效名字符串，右侧画“选”按钮，点击后打开截图选择面板
@@ -1478,7 +1502,7 @@ namespace DesignCoder
             string text = e.Value != null ? e.Value.ToString() : "";
             // Area 与字段/技能类型不匹配 → 淡红色背景提示
             bool areaMismatch = IsEffectAreaMismatch(e.RowIndex, fieldName, text);
-            // 技能带 missile 标记但 HitEffect 不是导弹特效类型 → 粉红色背景提示
+            // 技能 missile 组件与 HitEffect 的导弹路径不一致（含远程没配组件却用导弹特效、近战 range<10 误用导弹特效）→ 黄色背景提示
             bool missileMismatch = IsMissileHitEffectMismatch(e.RowIndex, fieldName, text);
             // 本该有命中特效的技能 HitEffect 为空 → 红色背景提示（漏配）
             bool hitMissing = IsHitEffectMissing(e.RowIndex, fieldName, text);
@@ -1491,9 +1515,9 @@ namespace DesignCoder
             Color fgColor;
             if (missileMismatch)
             {
-                // 粉红色：弹道技能的 HitEffect 未配置导弹路径（悬停可看原因）
-                bgColor = Color.FromArgb(255, 155, 205);
-                fgColor = Color.FromArgb(85, 20, 60);
+                // 黄色：技能 missile 组件与 HitEffect 的导弹路径不一致（悬停可看原因）
+                bgColor = Color.FromArgb(255, 215, 70);
+                fgColor = Color.FromArgb(60, 45, 0);
             }
             else if (hitMissing)
             {
@@ -2777,7 +2801,7 @@ namespace DesignCoder
             }
         }
 
-        // 粉色/淡红色警告格子的悬停原因说明
+        // 黄色/淡红色警告格子的悬停原因说明
         private void dataGridView1_CellToolTipTextNeeded(object sender, DataGridViewCellToolTipTextNeededEventArgs e)
         {
             if (isLoading || e.RowIndex < HeaderRowCount || e.ColumnIndex < 0) return;

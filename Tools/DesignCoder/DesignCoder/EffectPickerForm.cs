@@ -22,9 +22,10 @@ namespace DesignCoder
     /// <summary>
     /// 特效截图选择面板：分“导弹 / 自身 / 目标型 / 范围型 / 光环 / Buff”六个页签，按行列显示 EffectScreenshots 目录下的特效截图。
     /// 导弹看截图文件名 _Missile 后缀，其余按 EffectConfig.Area（自身/目标/范围/光环/Buff）分页签。
-    /// 负面特效红框、正面特效绿框，伤害类黄框，选中项紫色呼吸边框；缩略图左上显示资源路径，右下显示 EffectConfig 的 Area，
+    /// 负面特效红框、正面特效绿框，伤害类黄框，选中项紫色呼吸边框；缩略图左上显示资源路径，
     /// 右上显示引用计数（导弹取 SkillConfig.HitEffect，Buff 取 BuffConfig.BuffEffect，其余取技能特效字段），
-    /// 左下黄色标签显示 JobConfig/SoldierConfig.HitEffect 的额外命中数；导弹与目标型页签中带黄标的条目排在最前。
+    /// 左下黄色标签显示 JobConfig/SoldierConfig.HitEffect 的额外命中数；目标型页签中 EffectConfig 配置了 MissilePath 的条目右下显示 missile 角标；
+    /// 导弹与目标型页签中带黄标的条目排在最前。
     /// 顶部提供字符串筛选框，按特效名/配置值/资源路径实时过滤各页签条目并刷新页签计数。
     /// 缩略图下方特效名按可用宽度自适应缩小字号，尽量完整显示。
     /// 双击缩略图或点“确定”返回选中的特效名（EffectConfig.Name，即技能配置里存的值）。
@@ -362,6 +363,7 @@ namespace DesignCoder
                 item.DisplayName = baseName;
                 item.PathName = resPath;
                 item.Area = area;
+                item.IsMissileEffect = !isMissile && !string.IsNullOrWhiteSpace(GetConfigValue(cfg, "MissilePath"));
                 item.BorderColor = GetBorderColor(type);
                 item.TypeOrder = GetTypeOrder(type);
                 item.Seq = itemControls.Count;
@@ -404,7 +406,7 @@ namespace DesignCoder
                 return;
             }
 
-            tipLabel.Text = string.Format("共 {0} 个特效（循环播放帧动画；红框=负面，绿框=正面，黄框=伤害；选中为紫色呼吸边框；“用N”=导弹取技能HitEffect、Buff取Buff表、其余取技能特效；黄标=职业/小兵HitEffect）　　当前值：{1}",
+            tipLabel.Text = string.Format("共 {0} 个特效（循环播放帧动画；红框=负面，绿框=正面，黄框=伤害；选中为紫色呼吸边框；“用N”=导弹取技能HitEffect、Buff取Buff表、其余取技能特效；黄标=职业/小兵HitEffect；missile=目标型带导弹路径）　　当前值：{1}",
                 itemControls.Count, string.IsNullOrEmpty(currentValue) ? "（空）" : currentValue);
 
             SelectDefault();
@@ -831,7 +833,8 @@ namespace DesignCoder
             public string Value;        // 写回配置的值（EffectConfig.Name）
             public string DisplayName;  // 截图文件名（帧动画为去掉 _00 序号后的基名）
             public string PathName;     // 左上显示的资源路径
-            public string Area;         // 右下显示的 Area
+            public string Area;         // EffectConfig.Area（用于分页签）
+            public bool IsMissileEffect; // EffectConfig.MissilePath 非空（目标型页签右下显示 missile 角标）
             public Color BorderColor;
             public int TypeOrder;       // 排序权重：伤害 0 / 正面 1 / 负面 2
             public int Seq;             // 原名称顺序，用于同类型内保持稳定排序
@@ -966,7 +969,7 @@ namespace DesignCoder
                 }
                 DrawOverlayText(g, Item.PathName, topRect, ContentAlignment.MiddleLeft, false);
 
-                // 底部：左侧黄色额外计数（Job/Soldier 命中），右侧 EffectConfig.Area
+                // 底部：左侧黄色额外计数（Job/Soldier 命中），右侧目标型带导弹路径的条目显示 missile 角标
                 var bottomRect = new Rectangle(imgRect.X + 1, imgRect.Bottom - 19, imgRect.Width - 2, 18);
                 if (Item.ExtraUsage > 0)
                 {
@@ -976,8 +979,9 @@ namespace DesignCoder
                     bottomRect.X += BadgeWidth + 1;
                     bottomRect.Width -= BadgeWidth + 1;
                 }
-                if (!string.IsNullOrEmpty(Item.Area))
-                    DrawOverlayText(g, Item.Area, bottomRect, ContentAlignment.MiddleRight, false);
+                if (Item.TabIndex == TabTarget && Item.IsMissileEffect)
+                    DrawOverlayText(g, "missile", bottomRect, ContentAlignment.MiddleRight, false,
+                        Color.FromArgb(190, 55, 95, 160), Color.White);
 
                 // 底部：截图文件名（使用按宽度自适应缩小后的字体）
                 var nameRect = new Rectangle(2, imgRect.Bottom + 2, Width - 4, NameHeight - 2);
