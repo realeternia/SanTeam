@@ -15,7 +15,8 @@ public static class GameConst
     public const int PlayerCount = 16;
     /// <summary>
     /// 顶栏展示组人数上限（= 前台真实战斗组 = 共享商店组）：
-    /// 玩家 1、2 固定占位，其余按排名补齐；展示组之外的玩家后台模拟结算
+    /// 玩家 1、2 固定占位；PVP 回合由全部存活玩家打散后尽量平均分出前台组（前台取多的一半，上限本值），
+    /// PVE 回合其余按排名补齐；展示组之外的玩家后台模拟结算
     /// </summary>
     public const int DisplaySlotCount = 8;
 

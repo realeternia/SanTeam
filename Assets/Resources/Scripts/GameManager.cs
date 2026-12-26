@@ -132,7 +132,8 @@ public class GameManager : MonoBehaviour
     [System.NonSerialized] public List<int> eliminateOrder = new List<int>();
 
     /// <summary>
-    /// 本回合展示组（顶栏 / 前台真实战斗 / 共享商店共用）：玩家 1、2 固定占位，其余按生命值降序→PvP胜场→金币→pid 补齐到 8 人
+    /// 本回合展示组（顶栏 / 前台真实战斗 / 共享商店共用）：玩家 1、2 固定占位；
+    /// PVP 回合由全部存活玩家打散后尽量平均分出（前台取多的一半，上限 8 人），PVE 回合其余按生命值降序→PvP胜场→金币→pid 补齐到 8 人
     /// </summary>
     [System.NonSerialized] public List<int> displayGroupPids = new List<int>();
     /// <summary>本回合后台组（展示组之外的存活玩家）：商店走单人模拟，战斗走战力+羁绊数值模拟</summary>
@@ -248,7 +249,7 @@ public class GameManager : MonoBehaviour
         }
 
         PreparePlayers(false);
-        RefreshPlayerGroupsAndVisibility();
+        RefreshRoundPlayerGroups(IsUpcomingRoundPve());
 
         GameLog.Debug("GameManager Start");
     }
@@ -272,7 +273,7 @@ public class GameManager : MonoBehaviour
         HeroScenario.SetCurrent(scenarioId); // 按当前剧本重算英雄面板/技能强度
 
         PreparePlayers(true);
-        RefreshPlayerGroupsAndVisibility();
+        RefreshRoundPlayerGroups(IsUpcomingRoundPve());
 
         GameLog.Debug("已重置全部玩家为新游戏初始状态");
     }
@@ -600,77 +601,170 @@ public class GameManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 重算本回合的展示组 / 后台组：
-    /// 展示组 = 人类(pid0) + 绑定的第二个玩家座位（存活时固定占位）+ 其余按生命值降序→PvP胜场→金币→pid 补齐到
-    /// <see cref="GameConst.DisplaySlotCount"/> 人；其余存活玩家进后台组（存活≤8 时后台组为空，只开前台）。
+    /// 重算本回合的展示组 / 后台组（本回合已构建过时直接复用，避免同一回合内随机分组反复变化）；
+    /// 未按回合构建时（调试开局/读档直接刷新）按当前回合配置推断是否为 PVE 回合。
     /// </summary>
     public void RebuildPlayerGroups()
     {
+        if (playerGroupsBuilt)
+            return;
+        int round = Mathf.Clamp(year <= 0 ? 1 : year, 1, 100);
+        var roundCfg = GameRoundConfig.HasConfig(round) ? GameRoundConfig.GetConfig(round) : null;
+        RebuildPlayerGroups(roundCfg != null && roundCfg.RoundType == 1);
+    }
+
+    /// <summary>
+    /// 回合开始时强制重算展示组 / 后台组：
+    /// · PVE 回合：展示组 = 人类(pid0) + 绑定的第二个玩家座位（存活时固定占位）+ 其余按生命值降序→PvP胜场→金币→pid 补齐到
+    ///   <see cref="GameConst.DisplaySlotCount"/> 人，其余存活玩家进后台组（存活≤8 时后台组为空，只开前台）；
+    /// · PVP 回合：全部存活玩家打散后尽量平均地分到展示组/后台组（如 16 人 8+8、14 人 7+7、9 人 5+4，展示组不超过
+    ///   <see cref="GameConst.DisplaySlotCount"/> 人），人类席位固定展示组；团队模式按整队打散分配。
+    /// </summary>
+    public void RebuildPlayerGroupsForRound(bool isPveRound)
+    {
+        playerGroupsBuilt = false;
+        RebuildPlayerGroups(isPveRound);
+    }
+
+    private void RebuildPlayerGroups(bool isPveRound)
+    {
+        var alive = players
+            .Where(p => p != null && !p.isEliminated)
+            .Select(p => p.pid)
+            .ToList();
         var picked = new List<int>();
         int secondHumanPid = GetSecondHumanSeatPid();
 
-        // 人类 0 号位与第二名人类固定占位（只在存活时占位）
-        AddAliveToGroup(picked, 0);
-        AddAliveToGroup(picked, secondHumanPid);
-
-        if (teamMode)
+        if (isPveRound || alive.Count <= GameConst.DisplaySlotCount)
         {
-            // 团队模式整队入组，保证队友始终同组（前台真实战斗/后台模拟的口径一致，便于均值扣血）
-            var teams = players
-                .Where(p => p != null && !p.isEliminated)
-                .GroupBy(p => p.teamId >= 0 ? p.teamId : -1000 - p.pid)
-                .Select(g => new
-                {
-                    Members = g.ToList(),
-                    Score = g.Max(p => p.mark),
-                    Wins = g.Max(p => p.pvpWinCount),
-                    Gold = g.Max(p => p.gold),
-                    MinPid = g.Min(p => p.pid),
-                })
-                .OrderByDescending(t => t.Score)
-                .ThenByDescending(t => t.Wins)
-                .ThenByDescending(t => t.Gold)
-                .ThenBy(t => t.MinPid)
-                .ToList();
-            foreach (var team in teams)
+            // 人类 0 号位与第二名人类固定占位（只在存活时占位）
+            AddAliveToGroup(picked, 0);
+            AddAliveToGroup(picked, secondHumanPid);
+
+            if (teamMode)
             {
-                bool alreadyAll = team.Members.All(p => picked.Contains(p.pid));
-                if (alreadyAll)
-                    continue;
-                int addCount = team.Members.Count(p => !picked.Contains(p.pid));
-                if (picked.Count + addCount > GameConst.DisplaySlotCount)
-                    continue;
-                foreach (var p in team.Members.OrderBy(p => p.pid))
+                // 团队模式整队入组，保证队友始终同组（前台真实战斗/后台模拟的口径一致，便于均值扣血）
+                var teams = players
+                    .Where(p => p != null && !p.isEliminated)
+                    .GroupBy(p => p.teamId >= 0 ? p.teamId : -1000 - p.pid)
+                    .Select(g => new
+                    {
+                        Members = g.ToList(),
+                        Score = g.Max(p => p.mark),
+                        Wins = g.Max(p => p.pvpWinCount),
+                        Gold = g.Max(p => p.gold),
+                        MinPid = g.Min(p => p.pid),
+                    })
+                    .OrderByDescending(t => t.Score)
+                    .ThenByDescending(t => t.Wins)
+                    .ThenByDescending(t => t.Gold)
+                    .ThenBy(t => t.MinPid)
+                    .ToList();
+                foreach (var team in teams)
                 {
+                    bool alreadyAll = team.Members.All(p => picked.Contains(p.pid));
+                    if (alreadyAll)
+                        continue;
+                    int addCount = team.Members.Count(p => !picked.Contains(p.pid));
+                    if (picked.Count + addCount > GameConst.DisplaySlotCount)
+                        continue;
+                    foreach (var p in team.Members.OrderBy(p => p.pid))
+                    {
+                        if (!picked.Contains(p.pid))
+                            picked.Add(p.pid);
+                    }
+                }
+            }
+            else
+            {
+                foreach (var p in players
+                    .Where(p => p != null && !p.isEliminated)
+                    .OrderByDescending(p => p.mark)
+                    .ThenByDescending(p => p.pvpWinCount)
+                    .ThenByDescending(p => p.gold)
+                    .ThenBy(p => p.pid))
+                {
+                    if (picked.Count >= GameConst.DisplaySlotCount)
+                        break;
                     if (!picked.Contains(p.pid))
                         picked.Add(p.pid);
                 }
             }
         }
+        else if (teamMode)
+        {
+            // 团队模式 PVP：整队打散后尽量平均分到前台/后台（前台最多 4 队/8 人），人类所在队伍固定前台
+            var teamGroups = alive
+                .GroupBy(pid => players[pid].teamId >= 0 ? players[pid].teamId : -1000 - pid)
+                .Select(g => g.ToList())
+                .ToList();
+            var humanPids = new List<int>();
+            AddAliveToGroup(humanPids, 0);
+            AddAliveToGroup(humanPids, secondHumanPid);
+
+            var humanTeams = teamGroups.Where(g => g.Any(pid => humanPids.Contains(pid))).ToList();
+            var otherTeams = teamGroups.Where(g => !g.Any(pid => humanPids.Contains(pid))).ToList();
+            for (int i = otherTeams.Count - 1; i > 0; i--)
+            {
+                int j = SysRandom.Range(0, i + 1);
+                var tmp = otherTeams[i];
+                otherTeams[i] = otherTeams[j];
+                otherTeams[j] = tmp;
+            }
+
+            int frontTeamTarget = Mathf.Min(GameConst.DisplaySlotCount / 2, (teamGroups.Count + 1) / 2);
+            int frontTeams = 0;
+            foreach (var g in humanTeams)
+            {
+                if (picked.Count + g.Count > GameConst.DisplaySlotCount)
+                    continue;
+                picked.AddRange(g);
+                frontTeams++;
+            }
+            foreach (var g in otherTeams)
+            {
+                if (frontTeams >= frontTeamTarget || picked.Count + g.Count > GameConst.DisplaySlotCount)
+                    break;
+                picked.AddRange(g);
+                frontTeams++;
+            }
+        }
         else
         {
-            foreach (var p in players
-                .Where(p => p != null && !p.isEliminated)
-                .OrderByDescending(p => p.mark)
-                .ThenByDescending(p => p.pvpWinCount)
-                .ThenByDescending(p => p.gold)
-                .ThenBy(p => p.pid))
-            {
-                if (picked.Count >= GameConst.DisplaySlotCount)
-                    break;
-                if (!picked.Contains(p.pid))
-                    picked.Add(p.pid);
-            }
+            // PVP 回合：全部存活玩家打散后尽量平均分到前台/后台（前台取多的一半，上限 DisplaySlotCount），人类席位固定前台
+            int frontCount = Mathf.Min(GameConst.DisplaySlotCount, (alive.Count + 1) / 2);
+            AddAliveToGroup(picked, 0);
+            AddAliveToGroup(picked, secondHumanPid);
+            var rest = alive.Where(pid => !picked.Contains(pid)).ToList();
+            ShufflePids(rest);
+            for (int i = 0; i < rest.Count && picked.Count < frontCount; i++)
+                picked.Add(rest[i]);
         }
 
         displayGroupPids = picked;
-        backgroundGroupPids = players
-            .Where(p => p != null && !p.isEliminated && !picked.Contains(p.pid))
-            .Select(p => p.pid)
-            .ToList();
+        backgroundGroupPids = alive.Where(pid => !picked.Contains(pid)).ToList();
         playerGroupsBuilt = true;
 
         GameLog.Debug("玩家分组：展示组[" + string.Join(",", displayGroupPids) + "] 后台组[" + string.Join(",", backgroundGroupPids) + "]");
+    }
+
+    private void ShufflePids(List<int> list)
+    {
+        for (int i = list.Count - 1; i > 0; i--)
+        {
+            int j = SysRandom.Range(0, i + 1);
+            int tmp = list[i];
+            list[i] = list[j];
+            list[j] = tmp;
+        }
+    }
+
+    // 即将开始的战斗回合是否为 PVE 回合（商店阶段 year 尚未自增，下一场战斗对应 year+1 回合）
+    private bool IsUpcomingRoundPve()
+    {
+        int round = Mathf.Clamp(year + 1, 1, 100);
+        var cfg = GameRoundConfig.HasConfig(round) ? GameRoundConfig.GetConfig(round) : null;
+        return cfg != null && cfg.RoundType == 1;
     }
 
     private void AddAliveToGroup(List<int> group, int pid)
@@ -696,10 +790,22 @@ public class GameManager : MonoBehaviour
         return playerGroupsBuilt && backgroundGroupPids.Contains(pid);
     }
 
-    /// <summary>重算展示组/后台组，并按分组与淘汰状态刷新头像显隐</summary>
+    /// <summary>重算展示组/后台组（本回合已构建时复用），并按分组与淘汰状态刷新头像显隐</summary>
     public void RefreshPlayerGroupsAndVisibility()
     {
         RebuildPlayerGroups();
+        ApplyPlayerGroupVisibility();
+    }
+
+    /// <summary>回合开始时强制按本回合类型重算展示组/后台组，并按分组与淘汰状态刷新头像显隐</summary>
+    public void RefreshRoundPlayerGroups(bool isPveRound)
+    {
+        RebuildPlayerGroupsForRound(isPveRound);
+        ApplyPlayerGroupVisibility();
+    }
+
+    private void ApplyPlayerGroupVisibility()
+    {
         foreach (var p in players)
         {
             if (p != null)
@@ -995,7 +1101,7 @@ public class GameManager : MonoBehaviour
                     players[i].ApplyEliminatedState();
                 }
 
-                RefreshPlayerGroupsAndVisibility();
+                RefreshRoundPlayerGroups(IsUpcomingRoundPve());
             }
             humanPlayerCount = Mathf.Clamp(players.Count(p => p != null && p.isHumanSeat), 1, 2);
             // 团队模式读档：旧存档缺少队伍Id或队伍不完整（AI未两两组队）时重新分配

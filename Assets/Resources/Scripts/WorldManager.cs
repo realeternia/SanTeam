@@ -169,7 +169,7 @@ public class WorldManager : MonoBehaviour
         hasWin = false; // 本场重置胜负标记（阵亡处理里不再重置，见 OnUnitDying）
         battleVersion++;
         currentMatch = null; // 重置号位分配，本场重新随机
-        // 开战前重算展示组（前台真实战斗）/后台组（数值模拟）：商店阶段已算过，这里兜底（如调试开局、读档直接进战斗）
+        // 开战前重算展示组（前台真实战斗）/后台组（数值模拟）：商店阶段已按本回合规则算过，这里复用同一分组，仅未构建时兜底（如调试开局、读档直接进战斗）
         GameManager.Instance.RebuildPlayerGroups();
         var roundCfg = GameRoundConfig.GetConfig(Math.Min(100, GameManager.Instance.year));
         isPveRound = roundCfg.RoundType == 1;
@@ -840,7 +840,8 @@ public class WorldManager : MonoBehaviour
         oddPlayerSide = 0;
         oddMonsterSide = 0;
 
-        // 前台真实战斗只匹配本回合展示组（最多8人）；展示组之外的存活玩家走后台数值模拟
+        // 前台真实战斗只匹配本回合展示组（最多8人；PVP 回合为全部存活玩家打散均分出的前台组，人类席位固定在内）；
+        // 展示组之外的存活玩家走后台数值模拟
         var alive = GameManager.Instance.displayGroupPids
             .Where(pid => pid >= 0 && pid < GameManager.Instance.players.Length
                           && GameManager.Instance.GetPlayer(pid) != null

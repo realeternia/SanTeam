@@ -511,6 +511,7 @@ public class CardShopManager : MonoBehaviour
 
         TurnOrder = GameManager.Instance.displayGroupPids
             .Select(pid => GameManager.Instance.GetPlayer(pid))
+            .Where(p => p != null && !p.isEliminated)
             .OrderBy(p => p.mark)
             .ThenBy(p => p.gold)
             .ThenBy(p => p.pid)
@@ -778,8 +779,12 @@ public class CardShopManager : MonoBehaviour
         // 新商店阶段：AI 购买默认后台结算（是否需要展示过程由商店模式按是否有待选牌的人类决定）
         AiPresentationVisible = false;
 
-        // 进入商店前先重算展示组/后台组并同步头像显隐：已淘汰或不在展示组的玩家一律隐藏
-        GameManager.Instance.RefreshPlayerGroupsAndVisibility();
+        var shopOpenIndex = GameManager.Instance.year; //第几场比赛
+        ShopCfg = GameRoundConfig.GetConfig(Math.Min(100, shopOpenIndex + 1));
+
+        // 进入商店前按本回合类型强制重算展示组/后台组并同步头像显隐：
+        // PVP 回合全部存活玩家打散均分前后台（人类席位固定前台），PVE 回合按排名取前台组；已淘汰或不在展示组的玩家一律隐藏
+        GameManager.Instance.RefreshRoundPlayerGroups(ShopCfg != null && ShopCfg.RoundType == 1);
 
         // 新商店阶段：把刷牌权重表重置为全 1（每张卡首次全随机），权重不参与存档，读档后同样回到全 1
         HeroSelectionTool.ResetShopWeights();
@@ -806,8 +811,6 @@ public class CardShopManager : MonoBehaviour
             }
         }
 
-        var shopOpenIndex = GameManager.Instance.year; //第几场比赛
-        ShopCfg = GameRoundConfig.GetConfig(Math.Min(100, shopOpenIndex + 1));
         var roundGold = ShopCfg.RoundGold;
         foreach (var player in GameManager.Instance.players)
         {
