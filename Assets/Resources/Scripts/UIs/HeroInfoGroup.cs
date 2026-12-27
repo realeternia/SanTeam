@@ -46,7 +46,12 @@ public class HeroInfoGroup : MonoBehaviour
     private readonly int[] soldierIconIds = new int[ColumnCount]; // 每栏当前小兵 cell 已加载的兵种 Id，0=未加载
     private readonly int[] soldierTotalMax = new int[ColumnCount]; // 每栏本场小兵总数峰值（单位阵亡出列后仍保留总数）
     private const float SortCheckInterval = 0.25f;
-    private readonly int[] columnDeadMask = new int[ColumnCount]; // 每栏阵亡 cell 位掩码，用于检测阵亡变化后重排序
+    // 紧凑卡片一栏最多显示 6 个 cell：优先最强的 5 个存活英雄 + 存活小兵，小兵阵亡后第 6 格让给英雄
+    private const int CompactMaxCells = 6;
+    private readonly long[] columnSignatures = new long[ColumnCount]; // 每栏显示状态签名（阵亡/强度/小兵变化），变化后重排
+    private readonly List<HeroInfo> layoutBuffer = new List<HeroInfo>();
+    private readonly List<HeroInfo> aliveHeroBuffer = new List<HeroInfo>();
+    private readonly List<HeroInfo> deadHeroBuffer = new List<HeroInfo>();
     private float sortCheckTimer;
     private int activeColumnCount = 2;
     private bool collapsed;
@@ -61,7 +66,7 @@ public class HeroInfoGroup : MonoBehaviour
         ValidateBindings();
     }
 
-    // 定时检测各栏阵亡状态变化，变化时重排（存活的移到前面）
+    // 定时检测各栏阵亡/强度变化，变化时重排（存活的移到前面，紧凑栏位由未显示且存活的强者顶上）
     void Update()
     {
         sortCheckTimer += Time.unscaledDeltaTime;
@@ -75,20 +80,32 @@ public class HeroInfoGroup : MonoBehaviour
     {
         for (int col = 0; col < ColumnCount; col++)
         {
-            var list = columnHeroes[col];
-            if (list.Count <= 1)
+            long signature = ComputeColumnSignature(col);
+            if (signature == columnSignatures[col])
                 continue;
-            int mask = 0;
-            for (int i = 0; i < list.Count; i++)
-            {
-                if (list[i] != null && list[i].IsDead)
-                    mask |= 1 << i;
-            }
-            if (mask == columnDeadMask[col])
-                continue;
-            columnDeadMask[col] = mask;
+            columnSignatures[col] = signature;
             LayoutColumn(col);
         }
+    }
+
+    // 本栏显示状态签名：英雄数量、各英雄阵亡/强度、小兵阵亡状态与总数峰值
+    private long ComputeColumnSignature(int col)
+    {
+        long signature = 17;
+        var list = columnHeroes[col];
+        signature = signature * 31 + list.Count;
+        for (int i = 0; i < list.Count; i++)
+        {
+            var info = list[i];
+            if (info == null)
+                continue;
+            signature = signature * 31 + (info.IsDead ? 1 : 0);
+            signature = signature * 31 + info.StrengthScore;
+        }
+        var soldier = soldierCells[col];
+        signature = signature * 31 + (soldier != null && soldier.IsDead ? 1 : 0);
+        signature = signature * 31 + soldierTotalMax[col];
+        return signature;
     }
 
     private void BindToggle()
@@ -160,7 +177,7 @@ public class HeroInfoGroup : MonoBehaviour
             soldierCells[i] = null;
             soldierIconIds[i] = 0;
             soldierTotalMax[i] = 0;
-            columnDeadMask[i] = 0;
+            columnSignatures[i] = 0;
             if (rowsRoots == null || i >= rowsRoots.Length || rowsRoots[i] == null)
                 continue;
             foreach (Transform child in rowsRoots[i])
@@ -229,26 +246,57 @@ public class HeroInfoGroup : MonoBehaviour
     }
 
     // 栏内 cell 从左到右排列（英雄在前、小兵汇总 cell 在最后）：每个栏位独立判断，
-    // 常规 cell 宽 96 放不下该栏全部 cell 时，本栏整体切换为紧凑 cell（宽 50）；仍放不下时再按可用宽度收窄
+    // 常规 cell 宽 152 放不下该栏全部 cell 时，本栏整体切换为紧凑 cell（宽 64）；
+    // 紧凑时一栏最多显示 6 个 cell：优先最强的 5 个存活英雄 + 存活小兵，小兵阵亡后第 6 格让给英雄，
+    // 未显示的存活英雄在已显示单位阵亡后按强度顶上来
     private void LayoutColumn(int column)
     {
         if (column < 0 || column >= ColumnCount)
             return;
         var list = columnHeroes[column];
         var soldier = soldierCells[column];
-        int n = list.Count + (soldier != null ? 1 : 0);
-        if (n <= 0)
+        int totalN = list.Count + (soldier != null ? 1 : 0);
+        if (totalN <= 0)
             return;
         float sectionWidth = rowsRoots != null && column < rowsRoots.Length && rowsRoots[column] != null && rowsRoots[column].rect.width > 1f
             ? rowsRoots[column].rect.width
             : ReferenceBarWidth / activeColumnCount - 16f;
-        bool compact = n * CellWidth + CellGap * (n - 1) > sectionWidth;
+        bool compact = totalN * CellWidth + CellGap * (totalN - 1) > sectionWidth;
+
+        layoutBuffer.Clear();
+        if (compact)
+            BuildCompactVisibleCells(column, layoutBuffer);
+        else
+            BuildAllCellsInOrder(column, layoutBuffer);
+
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] != null)
+                list[i].SetVisible(false);
+        }
+        if (soldier != null)
+            soldier.SetVisible(false);
+
+        int n = layoutBuffer.Count;
+        if (n <= 0)
+            return;
         float cellWidth = compact ? CompactCellWidth : CellWidth;
         float fitWidth = (sectionWidth - CellGap * (n - 1)) / n;
         cellWidth = Mathf.Max(Mathf.Min(cellWidth, fitWidth), 1f);
 
-        int index = 0;
-        // 英雄 cell 按存活状态分两轮排布：存活的靠前，阵亡的移到后面，组内保持原顺序
+        for (int i = 0; i < n; i++)
+        {
+            var info = layoutBuffer[i];
+            info.SetVisible(true);
+            info.SetCompact(compact);
+            ApplyCellRect(info, i, cellWidth);
+        }
+    }
+
+    // 常规布局：全部 cell 都显示，存活英雄靠前、阵亡英雄移到后面（组内保持原顺序），小兵固定最后
+    private void BuildAllCellsInOrder(int column, List<HeroInfo> visible)
+    {
+        var list = columnHeroes[column];
         for (int pass = 0; pass < 2; pass++)
         {
             bool wantDead = pass == 1;
@@ -257,16 +305,47 @@ public class HeroInfoGroup : MonoBehaviour
                 var info = list[i];
                 if (info == null || info.IsDead != wantDead)
                     continue;
-                info.SetCompact(compact);
-                ApplyCellRect(info, index++, cellWidth);
+                visible.Add(info);
             }
         }
-        // 小兵汇总 cell 固定排在最后
+        var soldier = soldierCells[column];
         if (soldier != null)
+            visible.Add(soldier);
+    }
+
+    // 紧凑布局：最多 6 格，存活英雄按强度降序优先（存活小兵占 1 格时为 5 个，小兵阵亡/无小兵时为 6 个）；
+    // 存活单位不足时用阵亡英雄按强度降序补位，仍不足才补小兵 cell
+    private void BuildCompactVisibleCells(int column, List<HeroInfo> visible)
+    {
+        var list = columnHeroes[column];
+        var soldier = soldierCells[column];
+        bool soldierAlive = soldier != null && soldierTotalMax[column] > 0 && !soldier.IsDead;
+        int heroSlots = CompactMaxCells - (soldierAlive ? 1 : 0);
+        aliveHeroBuffer.Clear();
+        deadHeroBuffer.Clear();
+        for (int i = 0; i < list.Count; i++)
         {
-            soldier.SetCompact(compact);
-            ApplyCellRect(soldier, index++, cellWidth);
+            var info = list[i];
+            if (info == null)
+                continue;
+            InsertByStrength(info.IsDead ? deadHeroBuffer : aliveHeroBuffer, info);
         }
+        for (int i = 0; i < aliveHeroBuffer.Count && visible.Count < heroSlots; i++)
+            visible.Add(aliveHeroBuffer[i]);
+        for (int i = 0; i < deadHeroBuffer.Count && visible.Count < heroSlots; i++)
+            visible.Add(deadHeroBuffer[i]);
+        if (soldier != null && (soldierAlive || visible.Count < CompactMaxCells))
+            visible.Add(soldier);
+    }
+
+    // 按强度降序插入（强度相同保持原顺序）
+    private static void InsertByStrength(List<HeroInfo> sorted, HeroInfo info)
+    {
+        int score = info.StrengthScore;
+        int index = sorted.Count;
+        while (index > 0 && sorted[index - 1].StrengthScore < score)
+            index--;
+        sorted.Insert(index, info);
     }
 
     private static void ApplyCellRect(HeroInfo info, int index, float cellWidth)

@@ -21,18 +21,31 @@ public class HeroInfo : MonoBehaviour
     public Image compactHpFill;
     public TMP_Text compactGradeTxt;
 
+    // 阵亡后整格压暗：底色加深 + 整格透明度降低
+    private const float DeadCellAlpha = 0.6f;
+    private static readonly Color DeadCellBgColor = new Color(0.02f, 0.02f, 0.02f, 0.9f);
+
     private int curAtk;
     private int curHp;
     private int curMaxHp;
     private bool isSoldier;
+    private int strengthScore;
+    private CanvasGroup cellGroup;
+    private Image cellBg;
+    private Color normalBgColor = Color.white;
     private Color nameColor = Color.white;
     private readonly Color levelColor = new Color(0.9f, 0.9f, 0.9f, 1f);
     private string nameStr = string.Empty;
     private string levelStr = string.Empty;
 
-    // Start is called before the first frame update
-    void Start()
+    void Awake()
     {
+        cellGroup = GetComponent<CanvasGroup>();
+        if (cellGroup == null)
+            cellGroup = gameObject.AddComponent<CanvasGroup>();
+        cellBg = GetComponent<Image>();
+        if (cellBg != null)
+            normalBgColor = cellBg.color;
         if (errorImg != null)
             errorImg.gameObject.SetActive(false);
     }
@@ -44,6 +57,19 @@ public class HeroInfo : MonoBehaviour
             normalRoot.SetActive(!compact);
         if (compactRoot != null)
             compactRoot.SetActive(compact);
+    }
+
+    // 显示/隐藏整个 cell（紧凑栏位只显示筛选出的 cell，未显示的仍在后台刷新数据）
+    public void SetVisible(bool visible)
+    {
+        if (gameObject.activeSelf != visible)
+            gameObject.SetActive(visible);
+    }
+
+    // 强度分：攻击/生命评级档位之和，用于紧凑栏位优先显示最强英雄
+    public int StrengthScore
+    {
+        get { return strengthScore; }
     }
 
     // 英雄/小兵等级文本（常规组与紧凑组同时设置，显示为「名字 等级」一行，如「于禁 1」）
@@ -140,6 +166,7 @@ public class HeroInfo : MonoBehaviour
         if (compactHpFill != null)
             compactHpFill.rectTransform.anchorMax = new Vector2(clampRate, 1f);
         bool dead = hpRate <= 0;
+        ApplyDeadVisual(dead);
         if (errorImg != null)
             errorImg.gameObject.SetActive(dead);
         RefreshNameText();
@@ -177,6 +204,7 @@ public class HeroInfo : MonoBehaviour
         }
         string atkGrade = BattleGrade.GetAtkGrade(curAtk);
         string hpGrade = BattleGrade.GetHpGrade(curMaxHp);
+        strengthScore = BattleGrade.GetTierIndex(atkGrade) + BattleGrade.GetTierIndex(hpGrade);
         if (heroGradeTxt != null)
         {
             heroGradeTxt.text = SysColor.ColorText("攻" + atkGrade, GetGradeColor(atkGrade))
@@ -187,6 +215,15 @@ public class HeroInfo : MonoBehaviour
             compactGradeTxt.text = SysColor.ColorText(atkGrade, GetGradeColor(atkGrade))
                 + "/" + SysColor.ColorText(hpGrade, GetGradeColor(hpGrade));
         }
+    }
+
+    // 阵亡后整个 cell 再压暗一点（底色加深 + 整格降低透明度）
+    private void ApplyDeadVisual(bool dead)
+    {
+        if (cellGroup != null)
+            cellGroup.alpha = dead ? DeadCellAlpha : 1f;
+        if (cellBg != null)
+            cellBg.color = dead ? DeadCellBgColor : normalBgColor;
     }
 
     private static Color GetGradeColor(string grade)

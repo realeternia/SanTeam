@@ -102,7 +102,8 @@ public class WorldManager : MonoBehaviour
     private HeroInfoGroup battleInfoBar; // 战场底部信息栏（Prefabs/BattleInfoBar 实例）
     private readonly int[] infoColumnSides = new int[4]; // 信息栏各栏对应阵营，0=空
     private int infoColumnCount; // 当前启用栏数：2=单屏（己方|对手），4=分屏（左半屏己方|对手+右半屏己方|对手）
-    private bool infoSplitMode; // 信息栏是否为分屏四栏
+    private bool infoSplitMode; // 信息栏是否为四栏（分屏或团队战斗双玩家）
+    private bool infoTeamBattleMode; // 信息栏是否为团队战斗四栏：玩家1|对手1 + 玩家2|对手2（玩家栏固定，只切对手）
     private int singleFocusSide; // 单屏时当前观看/己方阵营
     private int leftFocusSide; // 分屏左半屏当前观看阵营
     private int rightFocusSide; // 分屏右半屏当前观看阵营
@@ -852,6 +853,13 @@ public class WorldManager : MonoBehaviour
             return;
         }
 
+        if (infoTeamBattleMode)
+        {
+            // 团队战斗信息栏：两名玩家的栏位固定不切，点击头像只把镜头移到该玩家所在战场
+            FocusCameraOnSide(Camera.main, side, true);
+            return;
+        }
+
         if (infoSplitMode && battleCameras != null && battleCameras.Length >= 2)
         {
             // 分屏：按点击玩家所属配对组决定切换左半屏还是右半屏；都不属于时优先切左半屏
@@ -932,10 +940,16 @@ public class WorldManager : MonoBehaviour
     }
 
     // 仅分屏模式下，第二屏（右半屏）的战斗分出胜负（己方或对手全灭）时自动切到下一场仍在进行的战斗；第一屏（左半屏）保持不变
+    // 团队战斗信息栏：只切对手栏，玩家两栏固定不切
     private void UpdateBattleInfoAutoSwitch()
     {
         if (!IsBattleActive || battleInfoBar == null)
             return;
+        if (infoTeamBattleMode)
+        {
+            UpdateTeamBattleOpponentAutoSwitch();
+            return;
+        }
         if (!infoSplitMode)
             return;
         if (!IsPairOngoing(rightFocusSide))
@@ -944,6 +958,68 @@ public class WorldManager : MonoBehaviour
             if (next > 0)
                 FocusHalf(false, next);
         }
+    }
+
+    // 团队战斗信息栏：某一半屏显示的对手团灭后，把该对手栏换成另一个仍在交战的对手；玩家栏保持不变
+    private void UpdateTeamBattleOpponentAutoSwitch()
+    {
+        if (infoColumnSides[1] > 0 && aliveUnitCount[infoColumnSides[1]] <= 0)
+        {
+            int next = FindNextTeamOpponentSide(leftFocusSide, infoColumnSides[3]);
+            if (next > 0 && next != infoColumnSides[1])
+                SetTeamBattleOpponent(1, next);
+        }
+        if (infoColumnSides[3] > 0 && aliveUnitCount[infoColumnSides[3]] <= 0)
+        {
+            int next = FindNextTeamOpponentSide(rightFocusSide, infoColumnSides[1]);
+            if (next > 0 && next != infoColumnSides[3])
+                SetTeamBattleOpponent(3, next);
+        }
+    }
+
+    // 两队混战中某号位是否与玩家号位互为敌人（与 IsEnemy 的 rule1 分支同一口径：奇偶号位互为敌人，7/8号位单挑野怪只认彼此）
+    private bool IsTeamBattleOpponentSide(int playerSide, int candidateSide)
+    {
+        if (playerSide < 1 || candidateSide < 1 || playerSide == candidateSide)
+            return false;
+        if (oddMonsterSide > 0)
+        {
+            if (playerSide == oddPlayerSide || playerSide == oddMonsterSide)
+                return (playerSide == oddPlayerSide && candidateSide == oddMonsterSide)
+                    || (playerSide == oddMonsterSide && candidateSide == oddPlayerSide);
+            if (candidateSide == oddPlayerSide || candidateSide == oddMonsterSide)
+                return false;
+        }
+        return (playerSide % 2) != (candidateSide % 2);
+    }
+
+    // 团队战斗信息栏：为某玩家号位找另一个仍存活的对手（优先避开另一半屏已显示的对手）；PVE 每名玩家只对应自己的怪物号位，不切换
+    private int FindNextTeamOpponentSide(int playerSide, int excludeSide)
+    {
+        if (isPveRound || playerSide < 1)
+            return 0;
+        for (int pass = 0; pass < 2; pass++)
+        {
+            for (int side = 1; side <= 8; side++)
+            {
+                if (pass == 0 && side == excludeSide)
+                    continue;
+                if (!IsTeamBattleOpponentSide(playerSide, side))
+                    continue;
+                if (aliveUnitCount[side] > 0)
+                    return side;
+            }
+        }
+        return 0;
+    }
+
+    // 只替换团队战斗信息栏的对手栏（玩家栏保持不变）并重建英雄行
+    private void SetTeamBattleOpponent(int column, int opponentSide)
+    {
+        if (column < 0 || column >= infoColumnCount || opponentSide < 1)
+            return;
+        infoColumnSides[column] = opponentSide;
+        RebuildBattleInfoColumns();
     }
 
     private int[] GetMatch()
@@ -1805,6 +1881,26 @@ public class WorldManager : MonoBehaviour
         return true;
     }
 
+    // 团队战斗信息栏：双玩家模式 + 两队混战地图（Rule=1）时启用四栏（玩家1|对手1 + 玩家2|对手2）
+    private bool WillUseTeamBattleInfo(out PlayerInfo p0, out PlayerInfo p1)
+    {
+        p0 = null;
+        p1 = null;
+        if (!IsDualPlayerMode || mapInfo == null || GameManager.Instance == null)
+            return false;
+        if (!MapConfig.HasConfig(mapInfo.Mapid) || MapConfig.GetConfig(mapInfo.Mapid).Rule != 1)
+            return false;
+        p0 = GameManager.Instance.GetPlayer(0);
+        p1 = GameManager.Instance.GetFirstNoAiPlayer();
+        if (p0 == null || p1 == null)
+            return false;
+        if (!p0.isHumanSeat || !p1.isHumanSeat || p0.isEliminated || p1.isEliminated)
+            return false;
+        if (p0.battleSide < 1 || p1.battleSide < 1)
+            return false;
+        return true;
+    }
+
     // 配对组编号：按号位除以2同组（1/2、3/4…；PVE怪物9~16与对应玩家1~8同组）
     private int GetPairIndex(int side)
     {
@@ -1860,9 +1956,13 @@ public class WorldManager : MonoBehaviour
         battleInfoBar.Reset();
         System.Array.Clear(infoColumnSides, 0, infoColumnSides.Length);
 
-        if (WillUseSplitScreen(out var p0, out var p1))
+        // 四栏：分屏双人（1v1地图）或团队战斗双玩家（两队混战地图）；团队战斗对手默认取号位/2同组的配对对手，团灭后自动换其他对手
+        bool splitScreen = WillUseSplitScreen(out var p0, out var p1);
+        bool teamBattle = !splitScreen && WillUseTeamBattleInfo(out p0, out p1);
+        if (splitScreen || teamBattle)
         {
             infoSplitMode = true;
+            infoTeamBattleMode = teamBattle;
             infoColumnCount = 4;
             leftFocusSide = p0.battleSide;
             rightFocusSide = p1.battleSide;
@@ -1876,6 +1976,7 @@ public class WorldManager : MonoBehaviour
         else
         {
             infoSplitMode = false;
+            infoTeamBattleMode = false;
             infoColumnCount = 2;
             singleFocusSide = GetSingleFocusSide();
             leftFocusSide = singleFocusSide;
