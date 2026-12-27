@@ -32,8 +32,7 @@ public class SkillBondDeathGroupHeal : Skill
             // 按 键 atkUp 比例提升目标 atk
             chess.atk += (int)(chess.atk * GetStr2("atkUp"));
 
-            if (chess.heroInfo != null)
-                chess.heroInfo.SetAttr(chess.ap, chess.atk);
+            chess.RefreshHeroAttr();
         }
     }
 

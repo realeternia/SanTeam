@@ -300,6 +300,36 @@ public static class SysColor
         // 其余档位直接使用 Color.red / Color.yellow / Color.green
     }
 
+    // 战场信息栏评级色（S/A/B/C/D）
+    public static class Grade
+    {
+        public static readonly Color S = new Color(1f, 0.3f, 0.2f, 1f);
+        public static readonly Color A = new Color(1f, 0.55f, 0.1f, 1f);
+        public static readonly Color B = new Color(1f, 0.85f, 0.2f, 1f);
+        public static readonly Color C = new Color(0.5f, 0.85f, 0.4f, 1f);
+        public static readonly Color D = new Color(0.65f, 0.65f, 0.65f, 1f);
+
+        /// <summary>完整档位配色，顺序与 BattleGrade 档位一致：D, D+, C, C+, B, B+, A, A+, S, S+, SS, SS+, SSS, EX, EX+</summary>
+        public static readonly Color[] Tiers =
+        {
+            new Color(0.65f, 0.65f, 0.65f, 1f), // D
+            new Color(0.73f, 0.73f, 0.73f, 1f), // D+
+            new Color(0.5f, 0.85f, 0.4f, 1f),   // C
+            new Color(0.6f, 0.9f, 0.5f, 1f),    // C+
+            new Color(1f, 0.85f, 0.2f, 1f),     // B
+            new Color(1f, 0.89f, 0.4f, 1f),     // B+
+            new Color(1f, 0.55f, 0.1f, 1f),     // A
+            new Color(1f, 0.66f, 0.28f, 1f),    // A+
+            new Color(1f, 0.3f, 0.2f, 1f),      // S
+            new Color(1f, 0.42f, 0.33f, 1f),    // S+
+            new Color(0.88f, 0.14f, 0.37f, 1f), // SS
+            new Color(1f, 0.24f, 0.48f, 1f),    // SS+
+            new Color(1f, 0.84f, 0f, 1f),       // SSS
+            new Color(0f, 0.9f, 1f, 1f),        // EX
+            new Color(1f, 0.24f, 0.94f, 1f),    // EX+
+        };
+    }
+
     // 卡片相关颜色
     public static class Card
     {
@@ -324,6 +354,22 @@ public static class SysColor
     public static class Player
     {
         public static readonly Color DeadBg = new Color(0.1f, 0.1f, 0.1f, 0.8f); // 淘汰玩家头像底色（闪烁终止色）
+        public static readonly Color ColumnBgNeutral = new Color(0.047f, 0.047f, 0.047f, 0.88f); // 战场信息栏栏位默认底色（无玩家颜色时）
+
+        private const float ColumnBgSatScale = 0.45f; // 栏位底色饱和度缩放（压低玩家色饱和度）
+        private const float ColumnBgValue = 0.3f;     // 栏位底色明度（压暗，避免抢前景文字）
+        private const float ColumnBgAlpha = 0.88f;    // 栏位底色透明度
+
+        /// <summary>按玩家颜色生成战场信息栏栏位底色：保留色相，压低饱和度并压暗</summary>
+        public static Color GetColumnBg(Color playerColor)
+        {
+            Color.RGBToHSV(playerColor, out float h, out float s, out float v);
+            if (s <= 0.01f)
+                return ColumnBgNeutral;
+            Color c = Color.HSVToRGB(h, s * ColumnBgSatScale, ColumnBgValue);
+            c.a = ColumnBgAlpha;
+            return c;
+        }
     }
 
     // 背包世界页签（科技/战绩仪表盘）配色

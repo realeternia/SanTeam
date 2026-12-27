@@ -209,8 +209,7 @@ public static class JobLinkManager
                 var add = (int)value;
                 unit.maxHp += add;
                 unit.hp += add;
-                if (unit.heroInfo != null)
-                    unit.heroInfo.SetHpRate(unit.hp, unit.maxHp);
+                unit.RefreshHeroHpInfo();
                 break;
             }
             case "crit":

@@ -209,6 +209,16 @@ public class TooltipHero : BaseTooltip
         return baseVal + " + " + SysColor.ColorText(Mathf.RoundToInt(bonusRate * 100) + "%", SysColor.UI.NextLv);
     }
 
+    // 攻击/生命数值后追加评级（与战场信息栏同一套 D~EX+ 刻度）
+    private static string GradeSuffix(int value, bool isAtk)
+    {
+        string grade = isAtk ? BattleGrade.GetAtkGrade(value) : BattleGrade.GetHpGrade(value);
+        int index = BattleGrade.GetTierIndex(grade);
+        var tiers = SysColor.Grade.Tiers;
+        Color color = index >= 0 && index < tiers.Length ? tiers[index] : SysColor.Grade.D;
+        return " <color=#" + ColorUtility.ToHtmlStringRGB(color) + ">" + grade + "</color>";
+    }
+
     // 排列技能/好友行：锚定 tooltip 左上角，每行固定高度100，按行宽水平居中，自上而下排列；返回累加后的Y
     private float LayoutRow(TooltipHeroSkill row, float currentY, float width)
     {
@@ -276,12 +286,12 @@ public class TooltipHero : BaseTooltip
         string[] attrKeys = new string[] { "atk", "atkspeed", "ap", "mpRegen", "hp", "hpRegen", "armor", "magicres", "movespeed", "range" };
         string[] attrVals = new string[]
         {
-            AppendEquip(attr.Atk, eAtk),
+            AppendEquip(attr.Atk, eAtk) + GradeSuffix(attr.Atk + eAtk, true),
             AppendEquipSpeed(heroCfg.AtkSpeed, eAtkSpeedRate + attr.AttackSpeedRate),
             AppendEquip(attr.Ap, eAp),
             // 消耗品加成（attrAddons，如万民书 armor+1/magicres+1）与装备加成一起以淡绿附加显示
             AppendEquipPercent(heroCfg.MpRegen, (int)(eMpRegen + attr.MpRegen)),
-            AppendEquip(attr.Hp, eHp),
+            AppendEquip(attr.Hp, eHp) + GradeSuffix(attr.Hp + eHp, false),
             AppendEquip(heroCfg.HpRegen, (int)(eHpRegen + attr.HpRegen)),
             AppendEquip(heroCfg.Armor, eArmor + attr.Armor),
             AppendEquip(heroCfg.MagicRes, eMagicRes + attr.MagicRes),

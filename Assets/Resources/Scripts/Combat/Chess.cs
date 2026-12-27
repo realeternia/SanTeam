@@ -44,7 +44,8 @@ public class Chess : MonoBehaviour
     public float dodgeRate; //闪避
     public float missRate; //命中率下降（普攻落空概率，0.75=75%落空）
     public float critRate; //暴击
-    public float critDamageMulti = 0.8f; //暴击伤害倍率
+    private const float BaseCritDamageMulti = 0.8f; //暴击伤害倍率基础值
+    public float critDamageMulti = BaseCritDamageMulti; //暴击伤害倍率
     public float healRate; //治疗强化系数（0.1=治疗效果+10%）
     public float healedRate; //受治疗系数（可为负，-0.1=受到的治疗-10%，减疗）
     public float auroEffectRate = 1f; //光环效果加成系数（1=无加成，鼓等光环效果值乘算）
@@ -130,7 +131,8 @@ public class Chess : MonoBehaviour
     public float attackSpeedRate; //攻速比例加成（0.1=+10%，最终攻速=attackSpeed×(1+attackSpeedRate)）
     private float lastAttackTime = 0f;
 
-    public HeroInfo heroInfo;
+    // 战场信息栏中的英雄行：同一英雄在分屏镜像时可能同时出现在两栏
+    public List<HeroInfo> heroInfos = new List<HeroInfo>();
 
     public List<Skill> skills = new List<Skill>();
 
@@ -295,8 +297,7 @@ public class Chess : MonoBehaviour
         // 记录士兵初始生命基准：职业生命系数结算始终以它为基数（士兵无其他生命来源，此值即为战斗前最终生命）
         soldierBaseMaxHp = maxHp;
         hp = maxHp;
-        if (heroInfo != null) // 英雄
-            heroInfo.SetHpRate(hp, maxHp);
+        RefreshHeroHpInfo(); // 英雄
         
         attackPoint = SysRandom.Range(0f, 1f); // 随机获得初始气力
         // attackSpeed 已在 SpawnUnitsForRegion/SpawnHerosForRegion 中按配置设置（攻速值/30），此处不能覆盖
@@ -455,6 +456,7 @@ public class Chess : MonoBehaviour
         mpRegen = heroConfig.MpRegen + attr.MpRegen;
         attackSpeedRate = attr.AttackSpeedRate;
         critRate = attr.CritRate;
+        critDamageMulti = BaseCritDamageMulti + attr.CritDamageMulti;
 
         // 装备升级机制已移除：装备属性固定，不再按持有数量计算等级；最多3件装备属性累加
         var equipIds = player != null ? player.GetItemIdsOnHero(heroId) : new List<int>();
@@ -474,6 +476,7 @@ public class Chess : MonoBehaviour
                 magicRes += equipAttr.MagicRes;
                 attackSpeedRate += equipAttr.AttackSpeedRate;
                 critRate += equipAttr.CritRate;
+                critDamageMulti += equipAttr.CritDamageMulti;
                 mpRegen += equipAttr.MpRegen;
                 moveSpeed += equipAttr.MoveSpeed;
 
@@ -492,15 +495,33 @@ public class Chess : MonoBehaviour
 
         hp = maxHp;
 
-        if (heroInfo != null)
-            heroInfo.SetAttr(ap, atk);
+        RefreshHeroAttr();
+    }
+
+    public void AddHeroInfo(HeroInfo info)
+    {
+        if (info != null)
+            heroInfos.Add(info);
+    }
+
+    // 刷新英雄血条显示
+    public void RefreshHeroHpInfo()
+    {
+        foreach (var info in heroInfos)
+        {
+            if (info != null)
+                info.SetHpRate(hp, maxHp);
+        }
     }
 
     // 刷新英雄属性显示(连线加成在战斗开始时应用后调用)
     public void RefreshHeroAttr()
     {
-        if (heroInfo != null)
-            heroInfo.SetAttr(ap, atk);
+        foreach (var info in heroInfos)
+        {
+            if (info != null)
+                info.SetAttr(atk, armor, magicRes);
+        }
     }
 
     public void UpdateAttr(int ap, int atk)
@@ -509,8 +530,7 @@ public class Chess : MonoBehaviour
             this.ap = ap;
         if (atk > 0)
             this.atk = atk;
-        if (heroInfo != null)
-            heroInfo.SetAttr(this.ap, this.atk);
+        RefreshHeroAttr();
     }
 
     /// <summary>锁定指定目标(技能用)：设置当前目标并重新开始索敌计时</summary>
@@ -841,8 +861,7 @@ public class Chess : MonoBehaviour
 
     public void OnHpChanged()
     {
-        if (heroInfo != null) // 英雄
-            heroInfo.SetHpRate(hp, maxHp);
+        RefreshHeroHpInfo(); // 英雄
         if (hp <= 0)
         {
             Ondying();
@@ -1183,8 +1202,7 @@ public class Chess : MonoBehaviour
                 atk += value;
                 break;
         }
-        if(heroInfo != null)
-            heroInfo.SetAttr(ap, atk);
+        RefreshHeroAttr();
     }
 
     public float HpRate{ get { return (float)hp / maxHp; } }

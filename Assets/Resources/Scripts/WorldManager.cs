@@ -98,7 +98,17 @@ public class WorldManager : MonoBehaviour
     private const float DummySpawnSpacing = 20f;
     private List<Tuple<Chess, GameManager.DebugHeroEntry>> debugBuffTargets = new List<Tuple<Chess, GameManager.DebugHeroEntry>>();
    
-    public HeroInfoGroup heroInfoGroup;
+    public HeroInfoGroup heroInfoGroup; // 旧阵容面板（场景 PanelSide1，已停用，仅用于关闭旧节点）
+    private HeroInfoGroup battleInfoBar; // 战场底部信息栏（Prefabs/BattleInfoBar 实例）
+    private readonly int[] infoColumnSides = new int[4]; // 信息栏各栏对应阵营，0=空
+    private int infoColumnCount; // 当前启用栏数：2=单屏（己方|对手），4=分屏（左半屏己方|对手+右半屏己方|对手）
+    private bool infoSplitMode; // 信息栏是否为分屏四栏
+    private int singleFocusSide; // 单屏时当前观看/己方阵营
+    private int leftFocusSide; // 分屏左半屏当前观看阵营
+    private int rightFocusSide; // 分屏右半屏当前观看阵营
+    private float soldierBarTimer; // 小兵总血条刷新计时
+    private const float SoldierBarRefreshInterval = 0.1f;
+    private const string BattleInfoBarPrefabPath = "Prefabs/BattleInfoBar";
     public BattleDefeatTip battleDefeatTip;
     public Button buttonRestart;
     public TMP_Text textRestart;
@@ -133,8 +143,46 @@ public class WorldManager : MonoBehaviour
             ShowBattleResult();
         });
 
+        InitBattleInfoBar();
         CaptureDefaultCamera();
         StartCoroutine(DebugBattleBeginCheck());
+    }
+
+    // 初始化战场底部信息栏：停用旧版左上/右上阵容面板，实例化底部属性栏预制体
+    private void InitBattleInfoBar()
+    {
+        if (heroInfoGroup != null)
+        {
+            if (heroInfoGroup.heroInfoRectSide2 != null)
+                heroInfoGroup.heroInfoRectSide2.SetActive(false);
+            heroInfoGroup.gameObject.SetActive(false);
+        }
+
+        var canvas = HudNode != null ? HudNode.GetComponentInParent<Canvas>() : null;
+        if (canvas == null)
+        {
+            GameLog.Error("战场信息栏初始化失败：找不到 Canvas");
+            return;
+        }
+        var prefab = Resources.Load<GameObject>(BattleInfoBarPrefabPath);
+        if (prefab == null)
+        {
+            GameLog.Error("战场信息栏初始化失败：缺少预制体 " + BattleInfoBarPrefabPath);
+            return;
+        }
+        var go = Instantiate(prefab, canvas.transform, false);
+        go.name = "BattleInfoBar";
+        battleInfoBar = go.GetComponent<HeroInfoGroup>();
+        if (battleInfoBar == null)
+        {
+            GameLog.Error("战场信息栏初始化失败：预制体缺少 HeroInfoGroup 组件");
+            Destroy(go);
+            return;
+        }
+        // 层级：压在世界层(HUD)之上、结算面板/顶栏之下
+        if (HudNode != null && HudNode.transform.parent == canvas.transform)
+            go.transform.SetSiblingIndex(HudNode.transform.GetSiblingIndex() + 1);
+        go.SetActive(false);
     }
 
     IEnumerator DebugBattleBeginCheck()
@@ -301,6 +349,10 @@ public class WorldManager : MonoBehaviour
         // 调试阵容·开局Buff：等技能结算完毕后统一挂载（时长从开战时刻起算）
         ApplyDebugBuffs();
 
+        // 属性/羁绊/开局Buff全部结算后，注入评级基准并刷新小兵总血条
+        ApplyBattleInfoBaselines();
+        UpdateBattleInfoSoldierBars();
+
         // 双玩家模式（玩家接管了AI）：战斗改为左右分屏，左右各看一名人类玩家的战场
         SetupBattleCameras();
 
@@ -355,6 +407,11 @@ public class WorldManager : MonoBehaviour
         isBattleActive = false;
         ResetRemainingBattleSpeed(); // 战斗结束恢复时间流速（剩余战斗加速可能已生效）
         DisableDualCameraView();
+        if (battleInfoBar != null)
+        {
+            battleInfoBar.Reset();
+            battleInfoBar.gameObject.SetActive(false);
+        }
         
         foreach (Transform child in Units.transform)
         {
@@ -493,35 +550,19 @@ public class WorldManager : MonoBehaviour
     private void SetupBattleCameras()
     {
         DisableDualCameraView();
-        if (!IsSplitScreenEnabled())
+        if (!WillUseSplitScreen(out var p0, out var p1))
         {
+            // 未启用分屏：单镜头聚焦仍存活的人类席位（双人合作中有玩家已出局也会走到这里）
             FocusSinglePlayerBattleCamera();
             return;
         }
 
         var main = Camera.main;
-        var p0 = GameManager.Instance.GetPlayer(0);
-        var p1 = GameManager.Instance.GetFirstNoAiPlayer();
-        if (main == null || p0 == null || p1 == null)
-            return;
-        if (!p0.isHumanSeat || !p1.isHumanSeat || p0.isEliminated || p1.isEliminated)
-        {
-            // 双人合作中有玩家已出局：退回单镜头并聚焦仍存活的人类席位
-            FocusSinglePlayerBattleCamera();
-            return;
-        }
-        if (!TryGetSideCenter(p0.battleSide, out _) || !TryGetSideCenter(p1.battleSide, out _))
+        if (main == null)
             return;
 
         // 两名人类玩家正好在同一场1v1里互相对战：左右布局不拆屏；上下布局仍分屏（玩家2上、玩家1下）
         bool vertical = MapConfig.GetConfig(mapInfo.Mapid).SplitDirection == 1;
-        bool samePair = (p0.battleSide + 1) / 2 == (p1.battleSide + 1) / 2;
-        if (samePair && !vertical)
-        {
-            GameLog.Debug($"双玩家分屏跳过：pid{p0.pid} 与 pid{p1.pid} 在同一场1v1中互相对战");
-            return;
-        }
-
         dualRightPid = p1.pid;
 
         if (vertical)
@@ -792,26 +833,11 @@ public class WorldManager : MonoBehaviour
         return GetFocusPoint(side);
     }
 
-    // 点击玩家头像：把相机平滑平移到该玩家的战斗区域（保持俯角与高度，仅平移）
+    // 点击玩家头像：把相机平滑平移到该玩家的战斗区域，并同步切换底部信息栏的对手栏
     public void FocusPlayer(int pid)
     {
-        if (!IsBattleActive)
+        if (!IsBattleActive || mapInfo == null || GameManager.Instance == null)
             return;
-        // 双玩家分屏模式不支持点击头像切镜头
-        if (battleCameras != null)
-            return;
-        if (mapInfo == null || GameManager.Instance == null)
-            return;
-        // 仅配置允许的地图支持头像切镜头（目前仅1v1独立配对地图）
-        if (!MapConfig.HasConfig(mapInfo.Mapid) || !MapConfig.GetConfig(mapInfo.Mapid).AllowAvatarCameraSwitch)
-            return;
-
-        var cam = Camera.main;
-        if (cam == null)
-        {
-            GameLog.Warn("切镜头失败：找不到主相机");
-            return;
-        }
 
         var player = GameManager.Instance.GetPlayer(pid);
         if (player == null || player.battleSide < 1)
@@ -819,13 +845,105 @@ public class WorldManager : MonoBehaviour
             GameLog.Warn($"切镜头跳过：玩家{pid}本场没有参战");
             return;
         }
-        if (!TryGetSideCenter(player.battleSide, out _))
+        int side = player.battleSide;
+        if (!TryGetSideCenter(side, out _))
         {
-            GameLog.Warn($"切镜头跳过：{player.battleSide}号位没有地图中心点");
+            GameLog.Warn($"切镜头跳过：{side}号位没有地图中心点");
             return;
         }
 
-        FocusCameraOnSide(cam, player.battleSide, true);
+        if (infoSplitMode && battleCameras != null && battleCameras.Length >= 2)
+        {
+            // 分屏：按点击玩家所属配对组决定切换左半屏还是右半屏；都不属于时优先切左半屏
+            if (GetPairIndex(side) == GetPairIndex(rightFocusSide) && GetPairIndex(side) != GetPairIndex(leftFocusSide))
+                FocusHalf(false, side);
+            else
+                FocusHalf(true, side);
+            return;
+        }
+
+        FocusSingleSide(side);
+    }
+
+    // 单屏切换观看阵营：更新左栏(己方)/右栏(对手)并移动主相机
+    private void FocusSingleSide(int side)
+    {
+        if (side < 1)
+            return;
+        singleFocusSide = side;
+        infoColumnSides[0] = side;
+        infoColumnSides[1] = GetOpponentSide(side);
+        RebuildBattleInfoColumns();
+        FocusCameraOnSide(Camera.main, side, true);
+    }
+
+    // 分屏切换某一半屏的观看阵营：更新该半屏两栏并移动对应相机
+    private void FocusHalf(bool isLeft, int side)
+    {
+        if (side < 1)
+            return;
+        int baseCol = isLeft ? 0 : 2;
+        if (isLeft)
+            leftFocusSide = side;
+        else
+            rightFocusSide = side;
+        infoColumnSides[baseCol] = side;
+        infoColumnSides[baseCol + 1] = GetOpponentSide(side);
+        RebuildBattleInfoColumns();
+        var cam = isLeft ? Camera.main : dualRightCamera;
+        if (cam != null)
+            FocusCameraOnSide(cam, side, true);
+    }
+
+    // 配对组是否仍在交战：双方都还有存活单位
+    private bool IsPairOngoing(int side)
+    {
+        if (side < 1 || side >= aliveUnitCount.Length)
+            return false;
+        int opp = GetOpponentSide(side);
+        if (opp < 1 || opp >= aliveUnitCount.Length)
+            return false;
+        return aliveUnitCount[side] > 0 && aliveUnitCount[opp] > 0;
+    }
+
+    // 找下一场仍在交战的配对（排除当前配对与另一半屏已占用的配对）；以配对奇数侧代表该组
+    private int FindNextOngoingPairSide(int excludeSide, int otherHalfSide)
+    {
+        int excludePair = GetPairIndex(excludeSide);
+        int otherPair = GetPairIndex(otherHalfSide);
+        for (int pass = 0; pass < 2; pass++)
+        {
+            int seenMask = 0;
+            for (int side = 1; side <= 8; side++)
+            {
+                int pair = GetPairIndex(side);
+                if (pair < 0 || pair == excludePair)
+                    continue;
+                if ((seenMask & (1 << pair)) != 0)
+                    continue;
+                seenMask |= 1 << pair;
+                if (pass == 0 && pair == otherPair)
+                    continue;
+                if (IsPairOngoing(side))
+                    return side;
+            }
+        }
+        return 0;
+    }
+
+    // 仅分屏模式下，第二屏（右半屏）的战斗分出胜负（己方或对手全灭）时自动切到下一场仍在进行的战斗；第一屏（左半屏）保持不变
+    private void UpdateBattleInfoAutoSwitch()
+    {
+        if (!IsBattleActive || battleInfoBar == null)
+            return;
+        if (!infoSplitMode)
+            return;
+        if (!IsPairOngoing(rightFocusSide))
+        {
+            int next = FindNextOngoingPairSide(rightFocusSide, leftFocusSide);
+            if (next > 0)
+                FocusHalf(false, next);
+        }
     }
 
     private int[] GetMatch()
@@ -1331,7 +1449,6 @@ public class WorldManager : MonoBehaviour
         }
         wallGrids.Clear();
         pathBlockedGrids.Clear();
-        heroInfoGroup.Reset();
 
         // 生成墙
         for (int i = 0; i < mapInfo.WallNode.transform.childCount; i++)
@@ -1376,6 +1493,7 @@ public class WorldManager : MonoBehaviour
                     if (match[i] >= 0)
                         GameManager.Instance.GetPlayer(match[i]).battleSide = i + 1;
                 }
+                SetupBattleInfoBar();
 
                 for (int side = 1; side <= 8; side++)
                 {
@@ -1407,6 +1525,7 @@ public class WorldManager : MonoBehaviour
                     if (match[i] >= 0)
                         GameManager.Instance.GetPlayer(match[i]).battleSide = i + 1;
                 }
+                SetupBattleInfoBar();
                 for (int side = 1; side <= 8; side++)
                 {
                     int pid = match[side - 1];
@@ -1455,6 +1574,7 @@ public class WorldManager : MonoBehaviour
             GameManager.Instance.GetPlayer(1).battleSide = 2;
             GameManager.Instance.GetPlayer(0).likeCount = 2;
             GameManager.Instance.GetPlayer(1).likeCount = 2;
+            SetupBattleInfoBar();
             var center1 = mapInfo.SideCenters != null && mapInfo.SideCenters.Length > 0 ? mapInfo.SideCenters[0] : null;
             var center2 = mapInfo.SideCenters != null && mapInfo.SideCenters.Length > 1 ? mapInfo.SideCenters[1] : null;
 
@@ -1660,23 +1780,215 @@ public class WorldManager : MonoBehaviour
         }
     }
 
-    // 生成一个势力的英雄：按布阵面板英雄摆放位置生成（索引=格子，跳过非英雄格）
-    // 头像/阵容面板归属：分屏双人模式下左面板显示pid0阵容、右面板显示被控AI玩家阵容；
-    // 非分屏保持原来的1号位/2号位双方展示。
-    private int GetHeroInfoPanelSide(PlayerInfo p, int battleSide)
+    // 判断本场是否真的启用双人分屏（与 SetupBattleCameras 保持同一判定，供信息栏分栏使用）
+    private bool WillUseSplitScreen(out PlayerInfo p0, out PlayerInfo p1)
     {
-        if (p == null)
-            return 0;
-        if (IsSplitScreenEnabled())
+        p0 = null;
+        p1 = null;
+        if (!IsSplitScreenEnabled())
+            return false;
+        p0 = GameManager.Instance.GetPlayer(0);
+        p1 = GameManager.Instance.GetFirstNoAiPlayer();
+        if (p0 == null || p1 == null)
+            return false;
+        if (!p0.isHumanSeat || !p1.isHumanSeat || p0.isEliminated || p1.isEliminated)
+            return false;
+        if (!TryGetSideCenter(p0.battleSide, out _) || !TryGetSideCenter(p1.battleSide, out _))
+            return false;
+        bool vertical = MapConfig.GetConfig(mapInfo.Mapid).SplitDirection == 1;
+        bool samePair = GetPairIndex(p0.battleSide) == GetPairIndex(p1.battleSide);
+        if (samePair && !vertical)
         {
-            if (p.pid == 0)
-                return 1;
-            var second = GameManager.Instance.GetFirstNoAiPlayer();
-            if (second != null && second.pid == p.pid)
-                return 2;
-            return 0;
+            GameLog.Debug($"双玩家分屏跳过：pid{p0.pid} 与 pid{p1.pid} 在同一场1v1中互相对战");
+            return false;
         }
-        return battleSide <= 2 ? battleSide : 0;
+        return true;
+    }
+
+    // 配对组编号：按号位除以2同组（1/2、3/4…；PVE怪物9~16与对应玩家1~8同组）
+    private int GetPairIndex(int side)
+    {
+        if (side < 1)
+            return -1;
+        if (side > PveMonsterSideOffset)
+            side -= PveMonsterSideOffset;
+        return (side - 1) / 2;
+    }
+
+    // 取某阵营本场匹配到的对手阵营：PVE为玩家号位±8，PVP按号位/2同组配对（1↔2、3↔4…）
+    private int GetOpponentSide(int side)
+    {
+        if (side < 1)
+            return 0;
+        if (isPveRound)
+        {
+            if (side <= PveMonsterSideOffset)
+                return side + PveMonsterSideOffset;
+            return side - PveMonsterSideOffset;
+        }
+        if (side > PveMonsterSideOffset)
+            return side - PveMonsterSideOffset;
+        return side % 2 == 1 ? side + 1 : side - 1;
+    }
+
+    // 单屏默认展示阵营：优先 pid0（人类主玩家），否则第一个存活人类席位
+    private int GetSingleFocusSide()
+    {
+        if (GameManager.Instance != null)
+        {
+            var p = GameManager.Instance.GetPlayer(0);
+            if (p != null && p.isHumanSeat && !p.isEliminated && p.battleSide >= 1)
+                return p.battleSide;
+            foreach (var seat in GameManager.Instance.players)
+            {
+                if (seat != null && seat.isHumanSeat && !seat.isEliminated && seat.battleSide >= 1)
+                    return seat.battleSide;
+            }
+        }
+        return 1;
+    }
+
+    // 按本场是否分屏配置底部信息栏：单屏左己方右对手；分屏四栏=左半屏(己方|对手)+右半屏(己方|对手)
+    private void SetupBattleInfoBar()
+    {
+        if (battleInfoBar == null)
+        {
+            GameLog.Error("战场信息栏配置失败：信息栏实例为空");
+            return;
+        }
+        battleInfoBar.gameObject.SetActive(true);
+        battleInfoBar.Reset();
+        System.Array.Clear(infoColumnSides, 0, infoColumnSides.Length);
+
+        if (WillUseSplitScreen(out var p0, out var p1))
+        {
+            infoSplitMode = true;
+            infoColumnCount = 4;
+            leftFocusSide = p0.battleSide;
+            rightFocusSide = p1.battleSide;
+            singleFocusSide = leftFocusSide;
+            infoColumnSides[0] = leftFocusSide;
+            infoColumnSides[1] = GetOpponentSide(leftFocusSide);
+            infoColumnSides[2] = rightFocusSide;
+            infoColumnSides[3] = GetOpponentSide(rightFocusSide);
+            battleInfoBar.Configure(4);
+        }
+        else
+        {
+            infoSplitMode = false;
+            infoColumnCount = 2;
+            singleFocusSide = GetSingleFocusSide();
+            leftFocusSide = singleFocusSide;
+            rightFocusSide = 0;
+            infoColumnSides[0] = singleFocusSide;
+            infoColumnSides[1] = GetOpponentSide(singleFocusSide);
+            battleInfoBar.Configure(2);
+        }
+        ApplyBattleInfoColumnColors();
+    }
+
+    // 按栏位所属玩家的颜色给信息栏各栏底色上色（压低饱和度，方便区分武将归属）
+    private void ApplyBattleInfoColumnColors()
+    {
+        if (battleInfoBar == null)
+            return;
+        for (int col = 0; col < infoColumnCount; col++)
+        {
+            var player = FindPlayerBySide(infoColumnSides[col]);
+            Color color = player != null
+                ? SysColor.Player.GetColumnBg(player.lineColor)
+                : SysColor.Player.ColumnBgNeutral;
+            battleInfoBar.SetColumnBgColor(col, color);
+        }
+    }
+
+    // 按当前栏位阵营重建全部英雄行（切镜头/切观战目标时调用）
+    private void RebuildBattleInfoColumns()
+    {
+        if (battleInfoBar == null)
+            return;
+        ApplyBattleInfoColumnColors();
+        battleInfoBar.ResetRows();
+        foreach (var chess in chessList)
+        {
+            if (chess != null)
+                chess.heroInfos.Clear();
+        }
+        PopulateBattleInfoRows();
+        ApplyBattleInfoBaselines();
+    }
+
+    // 遍历英雄单位为信息栏各栏创建英雄行，并回填当前属性与血量
+    private void PopulateBattleInfoRows()
+    {
+        if (battleInfoBar == null)
+            return;
+        foreach (var chess in chessList)
+        {
+            if (chess == null || !chess.isHero || chess.isShadow || chess.heroId <= 0)
+                continue;
+            for (int col = 0; col < infoColumnCount; col++)
+            {
+                if (infoColumnSides[col] != chess.side)
+                    continue;
+                var heroInfo = battleInfoBar.AddHero(col, chess.heroId, chess.level);
+                chess.AddHeroInfo(heroInfo);
+            }
+        }
+        foreach (var chess in chessList)
+        {
+            if (chess == null || !chess.isHero || chess.isShadow)
+                continue;
+            chess.RefreshHeroAttr();
+            chess.RefreshHeroHpInfo();
+        }
+    }
+
+    // 为每个配对组（己方+对手两栏）计算平均攻击/平均生命，作为英雄评级基准
+    private void ApplyBattleInfoBaselines()
+    {
+        if (battleInfoBar == null)
+            return;
+        // 先回填最新属性/血量（职业连锁/羁绊/开局Buff可能已改动攻防与生命上限）
+        foreach (var chess in chessList)
+        {
+            if (chess == null || !chess.isHero || chess.isShadow)
+                continue;
+            chess.RefreshHeroAttr();
+            chess.RefreshHeroHpInfo();
+        }
+    }
+
+    // 刷新各栏小兵汇总 cell：只统计非英雄、非影分身的单位
+    private void UpdateBattleInfoSoldierBars()
+    {
+        if (battleInfoBar == null || !battleInfoBar.gameObject.activeSelf)
+            return;
+        for (int col = 0; col < infoColumnCount; col++)
+        {
+            int side = infoColumnSides[col];
+            int curHp = 0;
+            int maxHp = 0;
+            int alive = 0;
+            int total = 0;
+            int soldierId = 0;
+            if (side > 0)
+            {
+                foreach (var chess in chessList)
+                {
+                    if (chess == null || chess.isHero || chess.isShadow || chess.side != side)
+                        continue;
+                    total++;
+                    if (chess.hp > 0)
+                        alive++;
+                    if (soldierId <= 0)
+                        soldierId = chess.soldierId;
+                    maxHp += chess.maxHp;
+                    curHp += Mathf.Max(0, chess.hp);
+                }
+            }
+            battleInfoBar.SetSoldierData(col, alive, total, curHp, maxHp, soldierId);
+        }
     }
 
     private void SpawnHerosForSide(PlayerInfo p, Transform center, List<System.Tuple<int, int>> cards, int side)
@@ -2072,11 +2384,16 @@ public class WorldManager : MonoBehaviour
             chessComponent.missileSpeed = jobCfg != null ? jobCfg.MissileSpeed : 0;
             chessComponent.missileHight = jobCfg != null ? jobCfg.MissileHight : 0f;
 
-            int panelSide = GetHeroInfoPanelSide(p, side);
-            if (panelSide > 0)
+            // 战场信息栏：同一英雄可能同时出现在多个栏（分屏同场互打时左右半屏镜像）
+            if (battleInfoBar != null)
             {
-                var heroInfo = heroInfoGroup.AddHero(panelSide, (int)heroConfig.Id, heroData.Item2);
-                chessComponent.heroInfo = heroInfo;
+                for (int col = 0; col < infoColumnCount; col++)
+                {
+                    if (infoColumnSides[col] != side)
+                        continue;
+                    var heroInfo = battleInfoBar.AddHero(col, (int)heroConfig.Id, heroData.Item2);
+                    chessComponent.AddHeroInfo(heroInfo);
+                }
             }
             chessComponent.playerId = p.pid;
             chessComponent.CheckInitAttr(p, heroData.Item2);
@@ -2184,6 +2501,15 @@ public class WorldManager : MonoBehaviour
 
             // 按玩家战斗刷新表现层可见性：场外战斗不再创建飘字/特效/动画/音效等
             RefreshPresentationVisibility();
+
+            // 底部信息栏：小兵总血条定时刷新；当前观看的战斗结束后自动切到下一场仍在进行的战斗
+            soldierBarTimer += 0.05f;
+            if (soldierBarTimer >= SoldierBarRefreshInterval)
+            {
+                soldierBarTimer = 0f;
+                UpdateBattleInfoSoldierBars();
+                UpdateBattleInfoAutoSwitch();
+            }
 
             // 玩家自己的战斗（分屏双人时为两场）全部分出胜负后，剩余其他战斗加速进行
             UpdateRemainingBattleSpeed();

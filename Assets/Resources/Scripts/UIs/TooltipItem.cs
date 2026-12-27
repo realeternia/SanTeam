@@ -202,7 +202,7 @@ public class TooltipItem : BaseTooltip
             vals.Add(value.ToString("0.##") + "%");
             return;
         }
-        bool isPercent = key == "atkspeed" || key == "crit";
+        bool isPercent = key == "atkspeed" || key == "crit" || key == "critDamageMulti";
         vals.Add(isPercent ? Mathf.RoundToInt(value * 100) + "%" : value.ToString("0.##"));
     }
 }

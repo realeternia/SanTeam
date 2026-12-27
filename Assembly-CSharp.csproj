@@ -128,6 +128,7 @@
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffTimeDamage.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffLifeLink.cs" />
     <Compile Include="Assets\Resources\Scripts\Tools\SysColor.cs" />
+    <Compile Include="Assets\Resources\Scripts\Tools\BattleGrade.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\BagControl.cs" />
     <Compile Include="Assets\Resources\Scripts\CardShopManager.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageSingleJump.cs" />
@@ -211,6 +212,14 @@
     <Compile Include="Assets\Resources\Scripts\Configs\ItemConfig_s.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\FatigueManager.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillEquipInitShieldValue.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillEquipInitBuff.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillEquipInitMpFill.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillEquipAttackDebuff.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillEquipAttackMpBurn.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillEquipOmniVamp.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillEquipAttackSelfBuff.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillEquipInitSoldierBuff.cs" />
+    <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffSkillCrit.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillComHealAreaCasting.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffLock.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillAidDamageAreaWall.cs" />

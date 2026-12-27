@@ -218,6 +218,11 @@ namespace CommonConfig
             config[301012] = new BuffConfig(301012, "混乱", "惑", "不受控制，攻击最近的友方单位", false, true, true, false, false, 3, "BuffChaos", "", "", "", "", "Character_status_fight", "", "");
             config[301013] = new BuffConfig(301013, "中毒", "毒", "每秒持续损失生命", false, true, false, true, true, 1, "BuffTimeDamage", "dot", "", "", "", "PoisonExplosionSoft", "", "");
             config[301014] = new BuffConfig(301014, "失准", "盲", "攻击命中率降低75%，普攻有75%概率落空", false, true, false, false, false, 4, "BuffMissRate", "missRate", "", "", "", "Misses", "", "");
+            config[301015] = new BuffConfig(301015, "器破", "器破", "降低目标护甲（刷新不叠加）", false, true, false, true, true, 4, "BuffArmorDown", "armorDown", "", "", "", "MissesBlue", "", "");
+            config[301016] = new BuffConfig(301016, "器慑", "器慑", "降低目标攻击力（刷新不叠加）", false, true, false, true, true, 4, "BuffAtkDown", "atkDown", "", "", "", "Misses", "", "");
+            config[301017] = new BuffConfig(301017, "器毒", "器毒", "每秒持续损失生命（刷新不叠加）", false, true, false, true, true, 4, "BuffTimeDamage", "dot", "", "", "", "PoisonExplosionSoft", "", "");
+            config[301018] = new BuffConfig(301018, "器伤", "器伤", "降低目标受到的治疗效果（刷新不叠加）", false, true, false, true, true, 4, "BuffHealDown", "healDown", "", "", "", "MissesGreen", "", "");
+            config[301019] = new BuffConfig(301019, "技暴", "技暴", "技能伤害可暴击", true, true, false, false, false, 4, "BuffSkillCrit", "", "", "", "", "RisingArrowGreen", "", "");
             config[301102] = new BuffConfig(301102, "连锁", "锁", "被攻击时，向范围内同样带连锁的友军传递同比例伤害", false, true, false, false, false, 4, "BuffLock", "", "chain", "", "", "StunnedLock", "", "");
 
             RebuildIndex();

@@ -307,8 +307,10 @@ public class Skill
                 dmg = Math.Max(1, (int)(dmg * (1f + soldierCount * soldierRate)));
         }
         // 暴击率加成：技能伤害按「施法者暴击率 + critRateBonus」判定暴击，不依赖弹道形态
+        // 携带「技暴」Buff 时技能也可暴击（按施法者暴击率判定）
         var critRateBonus = GetStr2("critRateBonus");
-        if (critRateBonus > 0f && SysRandom.Value < owner.critRate + critRateBonus)
+        bool skillCritEnabled = critRateBonus > 0f || owner.GetBuff(CombatConst.SkillCritBuffId) != null;
+        if (skillCritEnabled && SysRandom.Value < owner.critRate + critRateBonus)
         {
             dmg = Math.Max(1, (int)(dmg * (1f + owner.critDamageMulti)));
             WorldManager.Instance.AddBattleText("暴!", target.transform.position, new Vector2(0, 40), Color.red, 3);
