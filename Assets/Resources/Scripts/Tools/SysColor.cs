@@ -326,6 +326,23 @@ public static class SysColor
         public static readonly Color DeadBg = new Color(0.1f, 0.1f, 0.1f, 0.8f); // 淘汰玩家头像底色（闪烁终止色）
     }
 
+    // 背包世界页签（科技/战绩仪表盘）配色
+    public static class World
+    {
+        public static readonly Color Accent = new Color(1f, 0.843f, 0f, 1f);           // 标题/重点数值-金
+        public static readonly Color ValueText = Color.white;                            // 指标数值-白
+        public static readonly Color LabelText = new Color(0.75f, 0.75f, 0.75f, 1f);    // 指标标签-灰
+        public static readonly Color HintText = new Color(0.6f, 0.6f, 0.6f, 1f);        // 底部来源提示-暗灰
+        public static readonly Color ProgressFill = new Color(1f, 0.843f, 0f, 1f);      // 科技等级进度条-金
+        public static readonly Color Win = new Color(0.35f, 0.85f, 0.4f, 1f);           // 胜场数值-绿
+        public static readonly Color Lose = new Color(0.95f, 0.4f, 0.35f, 1f);          // 负场数值-红
+        public static readonly Color RankFirst = new Color(1f, 0.843f, 0f, 1f);         // 第1名-金
+        public static readonly Color RankSecond = new Color(0.78f, 0.8f, 0.84f, 1f);    // 第2名-银
+        public static readonly Color RankThird = new Color(0.85f, 0.55f, 0.3f, 1f);     // 第3名-铜
+        public static readonly Color RankOther = new Color(0.7f, 0.7f, 0.7f, 1f);       // 其他名次-灰
+        public static readonly Color RankBadgeBg = new Color(0.16f, 0.16f, 0.18f, 1f);  // 名次徽章底色
+    }
+
     // 华容道小游戏配色
     public static class Huarong
     {

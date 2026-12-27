@@ -25,12 +25,19 @@ public class IconLoader : MonoBehaviour
     {
         if (string.IsNullOrEmpty(iconName))
             return null;
+        return LoadSpriteByPath("Textures/Icons/" + iconName);
+    }
+
+    // 按完整资源路径加载 Sprite（Sprite 导入优先，否则回退 Texture2D 运行时生成）
+    private static Sprite LoadSpriteByPath(string path)
+    {
+        if (string.IsNullOrEmpty(path))
+            return null;
 
         Sprite cached;
-        if (spriteCache.TryGetValue(iconName, out cached) && cached != null)
+        if (spriteCache.TryGetValue(path, out cached) && cached != null)
             return cached;
 
-        string path = "Textures/Icons/" + iconName;
         Sprite sprite = Resources.Load<Sprite>(path);
         if (sprite == null)
         {
@@ -42,7 +49,7 @@ public class IconLoader : MonoBehaviour
             }
             sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f));
         }
-        spriteCache[iconName] = sprite;
+        spriteCache[path] = sprite;
         return sprite;
     }
 
@@ -57,7 +64,7 @@ public class IconLoader : MonoBehaviour
         if (string.IsNullOrEmpty(path))
             return;
 
-        Sprite sprite = Resources.Load<Sprite>(path);
+        Sprite sprite = LoadSpriteByPath(path);
         if (sprite == null)
             return;
 

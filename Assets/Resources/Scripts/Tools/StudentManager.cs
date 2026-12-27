@@ -114,6 +114,39 @@ public static class StudentManager
         return Mathf.Clamp(GetTechLevel(), 1, PlayerInfo.StudentEquipClaimSlots);
     }
 
+    /// <summary>科技等级进度：当前等级内已投入点数、升到下一级还需点数</summary>
+    public static void GetTechLevelProgress(out int investedInLevel, out int needNext)
+    {
+        int invested = GetTotalInvested();
+        investedInLevel = invested % PointsPerTechLevel;
+        needNext = PointsPerTechLevel - investedInLevel;
+    }
+
+    /// <summary>已点亮天赋节点数（含默认已学会的起点节点）</summary>
+    public static int GetUnlockedTalentCount()
+    {
+        EnsureLoaded();
+        int count = 0;
+        foreach (var cfg in StudentTalentConfig.ConfigList)
+        {
+            if (cfg != null && IsUnlocked(cfg.Id))
+                count++;
+        }
+        return count;
+    }
+
+    /// <summary>天赋节点总数（含起点节点）</summary>
+    public static int GetTalentCount()
+    {
+        int count = 0;
+        foreach (var cfg in StudentTalentConfig.ConfigList)
+        {
+            if (cfg != null)
+                count++;
+        }
+        return count;
+    }
+
     /// <summary>是否已学会（中心起点节点默认已学会）</summary>
     public static bool IsUnlocked(int talentId)
     {
@@ -839,6 +872,20 @@ public static class StudentManager
     {
         EnsureLoaded();
         return data.HuarongCleared != null && data.HuarongCleared.Contains(levelId);
+    }
+
+    /// <summary>七巧板已首通题目数</summary>
+    public static int GetTangramClearedCount()
+    {
+        EnsureLoaded();
+        return data.TangramCleared != null ? data.TangramCleared.Count : 0;
+    }
+
+    /// <summary>华容道已首通关卡数</summary>
+    public static int GetHuarongClearedCount()
+    {
+        EnsureLoaded();
+        return data.HuarongCleared != null ? data.HuarongCleared.Count : 0;
     }
 
     private static string TodayKey()
