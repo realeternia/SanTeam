@@ -637,10 +637,20 @@ namespace UnityEngine
 
     public enum AnimatorCullingMode { AlwaysAnimate = 0, CullUpdateTransforms = 1, CullCompletely = 2 }
 
+    // 动画状态桩：无头环境不做动画采样，长度/进度均为 0
+    public struct AnimatorStateInfo
+    {
+        public float normalizedTime;
+        public float length;
+        public bool IsName(string name) { return false; }
+    }
+
     public class Animator : Behaviour
     {
         public AnimatorCullingMode cullingMode { get; set; }
+        public float speed { get; set; } = 1f;
         public void Play(string stateName) { }
+        public AnimatorStateInfo GetCurrentAnimatorStateInfo(int layerIndex) { return default(AnimatorStateInfo); }
     }
 
     public class RectTransformUtility

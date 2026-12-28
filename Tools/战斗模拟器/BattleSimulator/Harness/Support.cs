@@ -34,7 +34,7 @@ namespace System.Buffers
 public class HeroInfo
 {
     public void SetHpRate(int hp, int maxHp) { }
-    public void SetAttr(int ap, int atk) { }
+    public void SetAttr(int atk, int armor, int magicRes) { }
 }
 
 // 血条 HUD：仅 CreateHUD 使用

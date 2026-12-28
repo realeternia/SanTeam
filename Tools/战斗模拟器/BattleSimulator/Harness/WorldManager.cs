@@ -344,7 +344,7 @@ public class WorldManager : MonoBehaviour
         chessComponent.missileHight = jobCfg != null ? jobCfg.MissileHight : 0f;
 
         if (side <= 2)
-            chessComponent.heroInfo = new HeroInfo();
+            chessComponent.AddHeroInfo(new HeroInfo());
         chessComponent.playerId = p != null ? p.pid : 0;
         chessComponent.CheckInitAttr(p, heroData.Item2);
         chessComponent.Init(p != null ? p.pid : 0, posId, p != null ? p.lineColor : Color.red);

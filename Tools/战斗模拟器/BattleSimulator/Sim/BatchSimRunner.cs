@@ -6,10 +6,12 @@
 // ============================================================
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text;
 using CommonConfig;
+using UnityEngine;
 
 public static class BatchSimRunner
 {
@@ -26,12 +28,18 @@ public static class BatchSimRunner
     private const int ItemIdMin = 400000;
     private const int ItemIdMax = 401000;
 
+    // 品质等级比例：以 q1 等级为基准，q1=5 时 q2~q5 的期望等级为 3.8/3.2/2.8/2.4
+    private static readonly float[] QualityLevelRatios = { 5f, 3.8f, 3.2f, 2.8f, 2.4f };
+    // 品质1卡单价（与 HeroSelectionTool.GetPrice 的“品质×2”一致），用于由总价推算 q1 基准等级
+    private const int Quality1Price = 2;
+
     public class Options
     {
         public int HeroCount = 6;       // 每侧武将数量（近战/远程各半，奇数补 1 个随机）
         public int SoldierCount = 4;    // 每侧小兵数量（全部近战士兵，占最前排）
         public int SoldierLevel = 6;    // 小兵等级（1~30，决定小兵攻防加成）
-        public int TotalPrice = 50;      // 总价(金币)：每张卡按自身价格折算可购张数→卡牌等级(最高5级)
+        public int TotalPrice = 50;      // 总价(金币)：按 q1 单价折算累计卡数定基准等级，其余品质按等级比例折算
+        public int ScenarioId = 1;      // 剧本Id（1~4）：英雄池与品质均取该剧本
         public bool EnableFaction;      // 国家加成
         public bool EnableFriend;       // 好友加成
         public bool EnableJob;          // 职业加成
@@ -170,9 +178,30 @@ public static class BatchSimRunner
     }
 
     // 执行批量模拟，返回报告文件路径；onProgress(已完成轮数, 总轮数)
+    // 按剧本临时切换 HeroScenario（英雄面板/专属技能强度/品质均随剧本重算），结束后恢复原剧本
     public static string Run(Options opt, Action<int, int> onProgress)
     {
-        var heroIds = HeroLineup.AllHeroIds();
+        int scenarioId = opt.ScenarioId;
+        if (!HeroScenario.IsValidScenarioId(scenarioId))
+        {
+            GameLog.Warn("BatchSimRunner: 剧本Id[" + scenarioId + "]无效，回退为剧本1");
+            scenarioId = 1;
+        }
+        int prevScenario = HeroScenario.CurrentId;
+        HeroScenario.SetCurrent(scenarioId);
+        try
+        {
+            return RunInScenario(opt, onProgress, scenarioId);
+        }
+        finally
+        {
+            HeroScenario.SetCurrent(prevScenario);
+        }
+    }
+
+    private static string RunInScenario(Options opt, Action<int, int> onProgress, int scenarioId)
+    {
+        var heroIds = HeroLineup.AllHeroIds(scenarioId);
         var itemIds = ItemConfig.ConfigList
             .Where(c => c.Id >= ItemIdMin && c.Id < ItemIdMax)
             .Select(c => (int)c.Id)
@@ -209,10 +238,10 @@ public static class BatchSimRunner
             // 其余按近战/远程各半补齐；同一英雄不会同场出现在双方
             var used = new HashSet<int>();
             HeroLineup.GroupDef groupA, groupB;
-            var teamA = HeroLineup.PickGroupLineup(heroCount, enabledTypes, used, out groupA)
-                .Select(id => (id, LevelForPrice(id, opt.TotalPrice))).ToList();
-            var teamB = HeroLineup.PickGroupLineup(heroCount, enabledTypes, used, out groupB)
-                .Select(id => (id, LevelForPrice(id, opt.TotalPrice))).ToList();
+            var teamA = HeroLineup.PickGroupLineup(heroCount, enabledTypes, used, out groupA, scenarioId)
+                .Select(id => (id, RollLevel(id, opt.TotalPrice))).ToList();
+            var teamB = HeroLineup.PickGroupLineup(heroCount, enabledTypes, used, out groupB, scenarioId)
+                .Select(id => (id, RollLevel(id, opt.TotalPrice))).ToList();
 
             var battle = new BattleSim
             {
@@ -289,7 +318,7 @@ public static class BatchSimRunner
         var heroRows = Sort(heroStats.Values);
         var itemRows = Sort(itemStats.Values);
         var jobRows = AggregateByJob(heroRows);
-        string report = BuildReport(opt, rounds, winA, winB, draw, heroRows, itemRows, jobRows, groupStats, roundTimes, timeouts);
+        string report = BuildReport(opt, scenarioId, rounds, winA, winB, draw, heroRows, itemRows, jobRows, groupStats, roundTimes, timeouts);
 
         string dir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "sim_reports");
         Directory.CreateDirectory(dir);
@@ -379,7 +408,7 @@ public static class BatchSimRunner
         return Sort(map.Values);
     }
 
-    private static string BuildReport(Options opt, int rounds, int winA, int winB, int draw,
+    private static string BuildReport(Options opt, int scenarioId, int rounds, int winA, int winB, int draw,
         List<StatRow> heroRows, List<StatRow> itemRows, List<StatRow> jobRows,
         Dictionary<string, StatRow> groupStats, List<float> roundTimes, int timeouts)
     {
@@ -387,10 +416,13 @@ public static class BatchSimRunner
         sb.AppendLine("==================================================");
         sb.AppendLine("战斗模拟器 · 批量模拟报告");
         sb.AppendLine("生成时间: " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+        sb.AppendLine("剧本: " + scenarioId + " " + HeroScenario.GetScenarioName(scenarioId));
         sb.AppendLine("每侧武将数量: " + opt.HeroCount + "    每侧小兵数量: " + opt.SoldierCount
             + "（近战）    小兵等级: " + opt.SoldierLevel);
         sb.AppendLine("总价: " + opt.TotalPrice
-            + " 金币（每张卡按自身价格折算可购张数，再查累计卡数曲线 1/4/8/13/20 得等级，最高5级）");
+            + " 金币（q1 按 " + Quality1Price + " 金/张折算累计卡数 1/4/8/13/20 定基准等级；"
+            + "其余品质按 " + string.Join("/", QualityLevelRatios.Select(v => v.ToString("0.#", CultureInfo.InvariantCulture)))
+            + " 比例折算期望等级，小数按加权随机取整）");
         sb.AppendLine("国家加成: " + OnOff(opt.EnableFaction)
             + "    好友加成: " + OnOff(opt.EnableFriend)
             + "    职业加成: " + OnOff(opt.EnableJob));
@@ -534,7 +566,7 @@ public static class BatchSimRunner
             sb.AppendLine(string.Format("{0,4}  {1,8}  {2,-10}  {3,-6}  {4,4}  {5,4}  {6,6}  {7,6}  {8,6}  {9,6}  {10,8:P1}  {11,10:N0}  {12,12:N0}",
                 rank++, r.Id, r.Name, string.IsNullOrEmpty(r.Job) ? "-" : r.Job,
                 r.Quality > 0 ? r.Quality.ToString() : "-",
-                LevelForPrice(r.Id, totalPrice),
+                ExpectedLevel(r.Id, totalPrice).ToString("0.00"),
                 r.Appear, r.Win, r.Loss, r.Draw, r.Rate, r.AvgHeroDamage, r.AvgMagicDamage));
         }
     }
@@ -639,22 +671,30 @@ public static class BatchSimRunner
         return jobCfg != null ? jobCfg.Name : cfg.Job;
     }
 
-    // 卡片等级：以总价(金币)为预算，按卡自身价格折算可购张数，再走累计卡数曲线(1/4/8/13/20)得等级，最高5级
-    private static int LevelForPrice(int heroId, int totalPrice)
+    // q1 基准等级：以总价按品质1单价折算可购张数，再走累计卡数曲线(1/4/8/13/20)得等级，最高5级
+    private static int BaseLevelForPrice(int totalPrice)
     {
-        int price = HeroPrice(heroId);
-        if (price <= 0)
-            return 1;
-        int copies = Math.Max(1, totalPrice / price);   // 价格高于预算时至少按 Lv1 出场
+        int copies = Math.Max(1, totalPrice / Quality1Price);
         return HeroSelectionTool.GetCardLevel(copies, true);
     }
 
-    // 卡片价格：按当前剧本品质动态计算（2/4/6/8 金；取不到按0）
-    private static int HeroPrice(int heroId)
+    // 期望等级（可带小数）：q1 基准等级 × 该品质等级比例（以 q1=5 为基准），限制在 1~5
+    private static float ExpectedLevel(int heroId, int totalPrice)
     {
-        if (!HeroConfig.HasConfig(heroId))
-            return 0;
-        return HeroSelectionTool.GetPrice(HeroConfig.GetConfig(heroId));
+        int quality = Mathf.Clamp(HeroQuality(heroId), 1, QualityLevelRatios.Length);
+        float level = BaseLevelForPrice(totalPrice) * QualityLevelRatios[quality - 1] / 5f;
+        return Mathf.Clamp(level, 1f, 5f);
+    }
+
+    // 实际等级：期望等级的小数部分按加权随机进位（如 3.2 → 20% 4级、80% 3级）
+    private static int RollLevel(int heroId, int totalPrice)
+    {
+        float expected = ExpectedLevel(heroId, totalPrice);
+        int lv = (int)Math.Floor(expected);
+        float frac = expected - lv;
+        if (frac > 0f && SysRandom.Value < frac)
+            lv++;
+        return Mathf.Clamp(lv, 1, 5);
     }
 
     private static string ItemName(int itemId)

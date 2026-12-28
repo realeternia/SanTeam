@@ -44,35 +44,36 @@ public static class HeroLineup
         return list;
     }
 
-    // 全部英雄卡 id（去重）
-    public static List<int> AllHeroIds()
+    // 全部英雄卡 id（去重）；scenarioId >= 0 时仅返回该剧本出场英雄（0 = 老存档 1+2+3 并集），< 0 时不限剧本
+    public static List<int> AllHeroIds(int scenarioId = -1)
     {
         return HeroConfig.ConfigList
-            .Where(h => ConfigManager.IsHeroCard((int)h.Id))
+            .Where(h => ConfigManager.IsHeroCard((int)h.Id)
+                && (scenarioId < 0 || HeroScenario.IsAvailable((int)h.Id, scenarioId)))
             .Select(h => (int)h.Id)
             .Distinct()
             .ToList();
     }
 
-    // 近战英雄池（HeroConfig.Range <= 20）
-    public static List<int> MeleeHeroIds()
+    // 近战英雄池（HeroConfig.Range <= 20）；scenarioId 含义同 AllHeroIds
+    public static List<int> MeleeHeroIds(int scenarioId = -1)
     {
-        return AllHeroIds()
+        return AllHeroIds(scenarioId)
             .Where(id => HeroSelectionTool.IsMeleeHero(HeroConfig.GetConfig(id)))
             .ToList();
     }
 
-    // 远程英雄池（HeroConfig.Range > 20）
-    public static List<int> RangedHeroIds()
+    // 远程英雄池（HeroConfig.Range > 20）；scenarioId 含义同 AllHeroIds
+    public static List<int> RangedHeroIds(int scenarioId = -1)
     {
-        return AllHeroIds()
+        return AllHeroIds(scenarioId)
             .Where(id => HeroSelectionTool.IsRangedHero(HeroConfig.GetConfig(id)))
             .ToList();
     }
 
     // 随机抽 count 名武将：近战/远程各占一半，奇数时多出的 1 个从全体随机
     // 抽中结果写入 used，保证同一场双方不出现相同武将
-    public static List<int> PickByRole(int count, HashSet<int> used)
+    public static List<int> PickByRole(int count, HashSet<int> used, int scenarioId = -1)
     {
         if (used == null)
             used = new HashSet<int>();
@@ -81,11 +82,11 @@ public static class HeroLineup
         int randomCount = count - meleeCount - rangedCount;
 
         var result = new List<int>();
-        DrawRandom(result, MeleeHeroIds(), meleeCount, used);
-        DrawRandom(result, RangedHeroIds(), rangedCount, used);
-        DrawRandom(result, AllHeroIds(), randomCount, used);
+        DrawRandom(result, MeleeHeroIds(scenarioId), meleeCount, used);
+        DrawRandom(result, RangedHeroIds(scenarioId), rangedCount, used);
+        DrawRandom(result, AllHeroIds(scenarioId), randomCount, used);
         // 池子不足时用全体补齐，保证数量
-        DrawRandom(result, AllHeroIds(), count - result.Count, used);
+        DrawRandom(result, AllHeroIds(scenarioId), count - result.Count, used);
         return result;
     }
 
@@ -110,7 +111,7 @@ public static class HeroLineup
     // 半随机成组阵容：先从"已开启且仍有可用成员"的类型里随机挑 1 种，再从该类型里随机挑 1 个组，
     // 组内取 count/2 人（成组），其余按近战/远程各半补齐（不强求）；used 保证同场双方不重复。
     // chosen 返回本侧选中的组（供成组胜率统计）；未开启任何类型时 chosen=null，退化为普通远近随机。
-    public static List<int> PickGroupLineup(int count, IList<string> enabledTypes, HashSet<int> used, out GroupDef chosen)
+    public static List<int> PickGroupLineup(int count, IList<string> enabledTypes, HashSet<int> used, out GroupDef chosen, int scenarioId = -1)
     {
         chosen = null;
         if (used == null)
@@ -127,7 +128,7 @@ public static class HeroLineup
             foreach (var type in enabledTypes.Distinct())
             {
                 var list = new List<GroupCandidate>();
-                foreach (var g in GroupsOf(type))
+                foreach (var g in GroupsOf(type, scenarioId))
                 {
                     var avail = g.Heroes.Where(h => !used.Contains(h)).ToList();
                     if (avail.Count > 0)
@@ -167,30 +168,30 @@ public static class HeroLineup
         int remain = count - result.Count;
         if (remain > 0)
         {
-            DrawRandom(result, MeleeHeroIds(), remain / 2, used);
-            DrawRandom(result, RangedHeroIds(), remain / 2, used);
-            DrawRandom(result, AllHeroIds(), count - result.Count, used);
+            DrawRandom(result, MeleeHeroIds(scenarioId), remain / 2, used);
+            DrawRandom(result, RangedHeroIds(scenarioId), remain / 2, used);
+            DrawRandom(result, AllHeroIds(scenarioId), count - result.Count, used);
         }
         return result;
     }
 
-    // 按类型取全部组
-    public static List<GroupDef> GroupsOf(string type)
+    // 按类型取全部组；scenarioId 含义同 AllHeroIds
+    public static List<GroupDef> GroupsOf(string type, int scenarioId = -1)
     {
         if (type == GroupTypeFaction)
-            return FactionGroups();
+            return FactionGroups(scenarioId);
         if (type == GroupTypeFriend)
-            return FriendGroups();
+            return FriendGroups(scenarioId);
         if (type == GroupTypeJob)
-            return JobGroups();
+            return JobGroups(scenarioId);
         return new List<GroupDef>();
     }
 
     // 国家（阵营）组：HeroConfig.Side 分组，组名取 ForceConfig.Name
-    private static List<GroupDef> FactionGroups()
+    private static List<GroupDef> FactionGroups(int scenarioId)
     {
         var map = new Dictionary<int, List<int>>();
-        foreach (var id in AllHeroIds())
+        foreach (var id in AllHeroIds(scenarioId))
         {
             var cfg = HeroConfig.GetConfig(id);
             if (cfg == null)
@@ -219,9 +220,9 @@ public static class HeroLineup
     }
 
     // 好友组：HeroFriendConfig.Heros（过滤掉非英雄卡）
-    private static List<GroupDef> FriendGroups()
+    private static List<GroupDef> FriendGroups(int scenarioId)
     {
-        var valid = new HashSet<int>(AllHeroIds());
+        var valid = new HashSet<int>(AllHeroIds(scenarioId));
         var result = new List<GroupDef>();
         foreach (var cfg in HeroFriendConfig.ConfigList)
         {
@@ -242,10 +243,10 @@ public static class HeroLineup
     }
 
     // 职业组：HeroConfig.Job（职业缩写）分组，组名取 JobConfig.Name
-    private static List<GroupDef> JobGroups()
+    private static List<GroupDef> JobGroups(int scenarioId)
     {
         var map = new Dictionary<string, List<int>>();
-        foreach (var id in AllHeroIds())
+        foreach (var id in AllHeroIds(scenarioId))
         {
             var cfg = HeroConfig.GetConfig(id);
             if (cfg == null || string.IsNullOrEmpty(cfg.Job))
@@ -279,9 +280,9 @@ public static class HeroLineup
     }
 
     // 随机选默认阵容：按座次偏移挑 count 个不同英雄（近战/远程各半，确定性可复现）
-    public static List<int> PickRandomLineup(int seat, int count = 6)
+    public static List<int> PickRandomLineup(int seat, int count = 6, int scenarioId = -1)
     {
-        var all = AllHeroIds();
+        var all = AllHeroIds(scenarioId);
         if (all.Count == 0)
             return new List<int>();
         int meleeCount = count / 2;
@@ -289,8 +290,8 @@ public static class HeroLineup
         int randomCount = count - meleeCount - rangedCount;
 
         var lineup = new List<int>();
-        AddByOffset(lineup, MeleeHeroIds(), meleeCount, seat * 37 + 13);
-        AddByOffset(lineup, RangedHeroIds(), rangedCount, seat * 53 + 7);
+        AddByOffset(lineup, MeleeHeroIds(scenarioId), meleeCount, seat * 37 + 13);
+        AddByOffset(lineup, RangedHeroIds(scenarioId), rangedCount, seat * 53 + 7);
         AddByOffset(lineup, all, randomCount, seat * 29 + 3);
         AddByOffset(lineup, all, count - lineup.Count, seat * 17 + 5);
         return lineup;

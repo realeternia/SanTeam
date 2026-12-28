@@ -11,11 +11,15 @@ public class MissilePresentation : MonoBehaviour
     {
     }
 
+    public void SetupOrbit(GameObject visual)
+    {
+    }
+
     public void SetupAfterimages(GameObject visual)
     {
     }
 
-    public void SetupAirDistortion(float worldScale, Color tint)
+    public void SetupAirDistortion(GameObject visual, float worldScale, Color tint)
     {
     }
 

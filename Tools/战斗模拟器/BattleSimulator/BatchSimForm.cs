@@ -7,11 +7,22 @@ using System;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using CommonConfig;
 
 public class BatchSimForm : Form
 {
+    // 剧本下拉项：显示 "Id 剧本名"，Tag 存剧本Id
+    private class ScenarioItem
+    {
+        public int Id;
+        public string Name;
+        public override string ToString() { return Id + " " + Name; }
+    }
+
+    private ComboBox _scenarioBox;
     private NumericUpDown _heroCountBox;
     private NumericUpDown _soldierCountBox;
     private NumericUpDown _soldierLevelBox;
@@ -26,7 +37,7 @@ public class BatchSimForm : Form
     {
         Text = "批量模拟战斗";
         Width = 440;
-        Height = 406;
+        Height = 438;
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         MinimizeBox = false;
@@ -38,6 +49,16 @@ public class BatchSimForm : Form
     {
         int left = 16, top = 16, h = 28;
         Label lbl;
+
+        lbl = new Label { Text = "剧本:", Left = left, Top = top + 5, Width = 110 };
+        Controls.Add(lbl);
+        _scenarioBox = new ComboBox { Left = left + 115, Top = top, Width = 180, DropDownStyle = ComboBoxStyle.DropDownList };
+        foreach (var cfg in ScenarioConfig.ConfigList.OrderBy(c => c.Id))
+            _scenarioBox.Items.Add(new ScenarioItem { Id = cfg.Id, Name = cfg.Name });
+        if (_scenarioBox.Items.Count > 0)
+            _scenarioBox.SelectedIndex = 0;
+        Controls.Add(_scenarioBox);
+        top += h + 4;
 
         lbl = new Label { Text = "每侧武将数量:", Left = left, Top = top + 5, Width = 110 };
         Controls.Add(lbl);
@@ -63,7 +84,7 @@ public class BatchSimForm : Form
         Controls.Add(lbl);
         _totalPriceBox = new NumericUpDown { Left = left + 115, Top = top, Width = 70, Minimum = 1, Maximum = 100000, Value = 50 };
         Controls.Add(_totalPriceBox);
-        lbl = new Label { Text = "（每卡按自身价格折算可购张数→等级，最高5级）", Left = left + 190, Top = top + 5, Width = 210, ForeColor = Color.Gray };
+        lbl = new Label { Text = "（按总价定 q1 等级，其余品质按比例折算）", Left = left + 190, Top = top + 5, Width = 210, ForeColor = Color.Gray };
         Controls.Add(lbl);
         top += h + 4;
 
@@ -124,6 +145,7 @@ public class BatchSimForm : Form
             SoldierCount = (int)_soldierCountBox.Value,
             SoldierLevel = (int)_soldierLevelBox.Value,
             TotalPrice = (int)_totalPriceBox.Value,
+            ScenarioId = _scenarioBox.SelectedItem is ScenarioItem si ? si.Id : 1,
             EnableFaction = _factionChk.Checked,
             EnableFriend = _friendChk.Checked,
             EnableJob = _jobChk.Checked,
@@ -179,6 +201,7 @@ public class BatchSimForm : Form
 
     private void SetRunning(bool running)
     {
+        _scenarioBox.Enabled = !running;
         _heroCountBox.Enabled = !running;
         _soldierCountBox.Enabled = !running;
         _soldierLevelBox.Enabled = !running;

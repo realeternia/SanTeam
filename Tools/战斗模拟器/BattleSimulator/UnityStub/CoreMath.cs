@@ -212,6 +212,51 @@ namespace UnityEngine
             return new Color(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t);
         }
 
+        // 桩：与 Unity Color.RGBToHSV 同口径，供 SysColor 等工具计算配色
+        public static void RGBToHSV(Color rgb, out float h, out float s, out float v)
+        {
+            float r = Mathf.Clamp01(rgb.r), g = Mathf.Clamp01(rgb.g), b = Mathf.Clamp01(rgb.b);
+            float max = Mathf.Max(r, Mathf.Max(g, b));
+            float min = Mathf.Min(r, Mathf.Min(g, b));
+            float delta = max - min;
+            v = max;
+            if (delta <= 1e-6f)
+            {
+                h = 0f;
+                s = 0f;
+                return;
+            }
+            s = max > 1e-6f ? delta / max : 0f;
+            if (r >= max)
+                h = ((g - b) / delta) % 6f;
+            else if (g >= max)
+                h = (b - r) / delta + 2f;
+            else
+                h = (r - g) / delta + 4f;
+            h /= 6f;
+            if (h < 0f)
+                h += 1f;
+        }
+
+        // 桩：与 Unity Color.HSVToRGB 同口径
+        public static Color HSVToRGB(float h, float s, float v)
+        {
+            h = Mathf.Repeat(h, 1f);
+            s = Mathf.Clamp01(s);
+            v = Mathf.Clamp01(v);
+            float c = v * s;
+            float x = c * (1f - Mathf.Abs((h * 6f) % 2f - 1f));
+            float m = v - c;
+            float r, g, b;
+            if (h < 1f / 6f) { r = c; g = x; b = 0f; }
+            else if (h < 2f / 6f) { r = x; g = c; b = 0f; }
+            else if (h < 3f / 6f) { r = 0f; g = c; b = x; }
+            else if (h < 4f / 6f) { r = 0f; g = x; b = c; }
+            else if (h < 5f / 6f) { r = x; g = 0f; b = c; }
+            else { r = c; g = 0f; b = x; }
+            return new Color(r + m, g + m, b + m, 1f);
+        }
+
         public static bool operator ==(Color a, Color b)
         {
             return Mathf.Approximately(a.r, b.r) && Mathf.Approximately(a.g, b.g) && Mathf.Approximately(a.b, b.b) && Mathf.Approximately(a.a, b.a);
@@ -319,6 +364,20 @@ namespace UnityEngine
             return value;
         }
         public static float Clamp01(float value) { return Clamp(value, 0f, 1f); }
+
+        // 桩：与 Unity Mathf.Repeat 同口径（t 按 length 循环取余，结果落在 [0, length)）
+        public static float Repeat(float t, float length)
+        {
+            return Clamp(t - Floor(t / length) * length, 0f, length);
+        }
+
+        // 桩：与 Unity Mathf.SmoothStep 同口径（t 先 clamp 再按 3t²-2t³ 平滑插值）
+        public static float SmoothStep(float from, float to, float t)
+        {
+            t = Clamp01(t);
+            t = t * t * (3f - 2f * t);
+            return from + (to - from) * t;
+        }
 
         public static float Max(float a, float b) { return a > b ? a : b; }
         public static float Max(params float[] values) { float m = values[0]; for (int i = 1; i < values.Length; i++) m = Max(m, values[i]); return m; }
