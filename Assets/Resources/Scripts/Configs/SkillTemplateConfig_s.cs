@@ -175,17 +175,17 @@ namespace CommonConfig
             config[1052] = new SkillTemplateConfig(1052, "持续伤害小", "伤害", "SkillComDamageHitRegion", "同持续伤害场，单次伤害为同档群体伤害的30%（取整）。", "", "SummonTime=5.2;SummonHitInterval=1;DamageStrength=13,19,32,50,76", 1, 5.5f, 40f, 0f, 3, 10, 2.5f);
             config[2000] = new SkillTemplateConfig(2000, "单体治疗大", "heal", "SkillComHealSingle", "选择一个友方单位进行治疗，治疗量为同类型伤害的125%，大档基准。", "", "SelectOnly:ally;HealStrength=125,188,313,500,750", 3, 10f, 40f, 0f, 1, 7, 2f);
             config[2001] = new SkillTemplateConfig(2001, "单体治疗中", "heal", "SkillComHealSingle", "同单体治疗，数值为大档的80%。", "", "SelectOnly:ally;HealStrength=100,150,250,400,600", 2, 8f, 40f, 0f, 1, 7, 2f);
-            config[2002] = new SkillTemplateConfig(2002, "单体治疗小", "heal", "SkillComHealSingle", "同单体治疗，数值为大档的60%。", "", "SelectOnly:ally;HealStrength=75,113,188,300,450", 1, 6f, 40f, 0f, 1, 7, 2f);
-            config[2010] = new SkillTemplateConfig(2010, "范围治疗大", "heal", "SkillComHealArea", "对默认小范围（Area=20）内友方单位施加治疗，治疗量为同类型伤害的125%，覆盖人数与溢出效果共同影响价值，大档基准。", "", "SelectOnly:ally;HealStrength=88,131,219,350,525", 4, 10f, 40f, 20f, 3, 9, 3f);
-            config[2011] = new SkillTemplateConfig(2011, "范围治疗中", "heal", "SkillComHealArea", "同范围治疗，数值为大档的80%。", "", "SelectOnly:ally;HealStrength=70,105,175,280,420", 3, 8f, 40f, 20f, 3, 9, 3f);
-            config[2012] = new SkillTemplateConfig(2012, "范围治疗小", "heal", "SkillComHealArea", "同范围治疗，数值为大档的60%。", "", "SelectOnly:ally;HealStrength=53,79,131,210,315", 2, 6f, 40f, 20f, 3, 9, 3f);
+            config[2002] = new SkillTemplateConfig(2002, "单体治疗小", "heal", "SkillComHealSingle", "同单体治疗，数值为大档的69%。", "", "SelectOnly:ally;HealStrength=86,130,216,345,518", 1, 7f, 40f, 0f, 1, 7, 2f);
+            config[2010] = new SkillTemplateConfig(2010, "范围治疗大", "heal", "SkillComHealArea", "对默认小范围（Area=20）内友方单位施加治疗，覆盖人数与溢出效果共同影响价值，大档基准。", "", "SelectOnly:ally;HealStrength=70,105,175,280,420", 4, 9f, 40f, 20f, 3, 9, 3f);
+            config[2011] = new SkillTemplateConfig(2011, "范围治疗中", "heal", "SkillComHealArea", "同范围治疗，数值为大档的80%。", "", "SelectOnly:ally;HealStrength=56,84,140,224,336", 3, 7.5f, 40f, 20f, 3, 9, 3f);
+            config[2012] = new SkillTemplateConfig(2012, "范围治疗小", "heal", "SkillComHealArea", "同范围治疗，数值为大档的60%。", "", "SelectOnly:ally;HealStrength=42,63,105,168,252", 2, 6f, 40f, 20f, 3, 9, 3f);
             config[2020] = new SkillTemplateConfig(2020, "跳跃弹射-治疗大", "heal", "SkillComHealJumpChain", "在多个友军之间跳跃结算治疗，治疗量为同类型伤害的125%，主数值为常规群体治疗的1.1倍，每跳按 Strength2[jumpDecay]=0.85 递减，大档基准。", "", "SelectOnly:ally;HealStrength=96,145,241,385,578;Strength2:jumpDecay=0.85", 4, 10f, 30f, 40f, 3, 10, 3f);
             config[2021] = new SkillTemplateConfig(2021, "跳跃弹射-治疗中", "heal", "SkillComHealJumpChain", "同跳跃弹射治疗，数值为大档的80%，每跳衰减 0.85。", "", "SelectOnly:ally;HealStrength=78,115,193,308,463;Strength2:jumpDecay=0.85", 3, 8f, 30f, 40f, 3, 10, 3f);
             config[2022] = new SkillTemplateConfig(2022, "跳跃弹射-治疗小", "heal", "SkillComHealJumpChain", "同跳跃弹射治疗，数值为大档的60%，每跳衰减 0.85。", "", "SelectOnly:ally;HealStrength=58,86,145,231,346;Strength2:jumpDecay=0.85", 2, 6f, 30f, 40f, 3, 10, 3f);
             config[2030] = new SkillTemplateConfig(2030, "持续治疗大", "heal", "SkillComHealAreaCasting", "在落点投放持续存在的治疗场，单次治疗量为同档范围治疗的30%（取整，即同档持续伤害的125%）；范围仍由技能行配置，大档基准。", "", "SummonTime=5;SummonHitInterval=1;HealStrength=26,39,66,105,158", 3, 9f, 40f, 0f, 3, 10, 2.5f);
             config[2031] = new SkillTemplateConfig(2031, "持续治疗中", "heal", "SkillComHealAreaCasting", "同持续治疗场，单次治疗量为同档范围治疗的30%（取整）。", "", "SummonTime=5;SummonHitInterval=1;HealStrength=21,32,53,84,126", 2, 7f, 40f, 0f, 3, 10, 2.5f);
             config[2032] = new SkillTemplateConfig(2032, "持续治疗小", "heal", "SkillComHealAreaCasting", "同持续治疗场，单次治疗量为同档范围治疗的30%（取整）。", "", "SummonTime=5;SummonHitInterval=1;HealStrength=16,24,39,63,95", 1, 5.5f, 40f, 0f, 3, 10, 2.5f);
-            config[3000] = new SkillTemplateConfig(3000, "自身强化", "buff", "SkillComBuffSingle", "对施法者自身施加短时属性增益/护盾；模板只计形态分，实际价值由所挂 Buff 决定。", "", "None", 2, 1f, 0f, 0f, 1, 6, 3f);
+            config[3000] = new SkillTemplateConfig(3000, "自身强化", "buff", "SkillComBuffSingle", "对施法者自身施加短时属性增益/护盾；模板只计形态分，实际价值由所挂 Buff 决定。", "", "None", 2, 1f, 0f, 0f, 1, 8, 3f);
             config[3010] = new SkillTemplateConfig(3010, "光环中", "buff", "SkillComBuffAura", "开启后每1.4秒对半径40内按 SelectOnly/SelectFirst 选中的单位挂1.5秒Buff（可指向敌方），不限制目标数；无MP消耗常开，有MP消耗则施法开启，开启期间每秒消耗20点MP、攻击/受击回蓝照常累计，MP<=0自动关闭；模板只计形态分，价值由 Buff 决定。", "", "SelectOnly:ally", 2, 5f, 0f, 40f, 0, 10, 2.5f);
             config[3020] = new SkillTemplateConfig(3020, "单体友方增益", "buff", "SkillComBuffSingle", "对一个友方单位施加属性增益或护盾；模板只计形态分，价值由强度、持续时间与所挂 Buff 决定。", "", "SelectOnly:ally", 1, 2f, 40f, 0f, 1, 6, 3f);
             config[3030] = new SkillTemplateConfig(3030, "群体友方增益", "buff", "SkillComBuffArea", "以自身为中心，对 Area 内多名友方施加属性增益或护盾；模板只计形态分，价值由覆盖人数与所挂 Buff 决定。", "", "SelectOnly:ally", 2, 4f, 40f, 20f, 3, 8, 4f);
@@ -193,7 +193,6 @@ namespace CommonConfig
             config[3040] = new SkillTemplateConfig(3040, "单体减益", "buff", "SkillComBuffArea", "对一名敌人施加减益/控制类 Buff（不造成伤害）；模板只计形态分，价值由所挂 Buff 决定。", "", "SelectOnly:enemy", 1, 2f, 40f, 0f, 1, 6, 3f);
             config[3041] = new SkillTemplateConfig(3041, "群体减益", "buff", "SkillComBuffArea", "以自身为中心，对 Area 内多名敌人施加减益/控制类 Buff（不造成伤害）；模板只计形态分，价值由覆盖人数与所挂 Buff 决定。", "", "SelectOnly:enemy", 2, 4f, 40f, 20f, 3, 8, 4f);
             config[4000] = new SkillTemplateConfig(4000, "防御", "防御", "SkillComDefendBefore", "受伤前统一处理减伤与反弹：Strength2 reduce 减免本次伤害、reflect 按比例反弹给攻击者；可用组件 onlyPhys/onlyMagic 限定受击伤害类型（不配=物理+魔法都算）。被动触发，每次触发扣 MP 并受 CD/概率/触发条件约束；强度由组件调节，也可挂状态组件（护盾/减伤/受击叠防/焰衣）在触发时套 Buff。参考塔姆·厚皮、荆棘之甲。", "", "Strength2:reduce=0.25", 1, 1f, 0f, 0f, 0, 10, 2f);
-
             config[5000] = new SkillTemplateConfig(5000, "初始属性", "自增", "SkillComInitAttr", "开局即生效、无 MP、无 CD、不触发任何事件：按 Strength2 给自身固定初始 攻击/护甲/法防/生命，数值约为品质1职业基准的20%（Lv1），每级按1~5倍递增、5级封顶。该类技能不支持任何组件（无触发时机，组件无意义），Strength2 直接写在技能行。", "", "Strength2:atk=10,20,30,40,50;Strength2:armor=5,10,15,20,25;Strength2:magicRes=5,10,15,20,25;Strength2:hp=120,240,360,480,600", 1, 10f, 0f, 0f, 0, 0, 0f);
 
             RebuildIndex();

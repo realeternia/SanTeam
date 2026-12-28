@@ -193,7 +193,7 @@ namespace CommonConfig
             config[300015] = new BuffConfig(300015, "闪避", "闪", "提升闪避几率", true, true, false, true, false, 1, "BuffEvasion", "evade", "", "", "", "StunnedCirclingShadowSimple", "", "");
             config[300016] = new BuffConfig(300016, "法强提升", "术", "提升自身法术强度", true, true, false, true, false, 1, "BuffApAdd", "ap", "", "", "", "CirclingApFa", "", "");
             config[300018] = new BuffConfig(300018, "法力回复", "蓝", "提升法力获取加成（百分比）", true, true, false, true, true, 1, "BuffMpRegenAdd", "mpRegen", "", "", "", "MagicBuffBlue", "", "");
-            config[300019] = new BuffConfig(300019, "暴击提升", "暴", "提升暴击率", true, true, false, true, false, 1, "BuffCritRate", "critRate", "", "", "", "CirclingCritBao", "", "");
+            config[300019] = new BuffConfig(300019, "暴击提升", "暴", "提升暴击率", true, true, false, false, false, 1, "BuffCritRate", "critRate", "", "", "", "CirclingCritBao", "", "");
             config[300020] = new BuffConfig(300020, "法术暴击", "法暴", "法术技能伤害有30%概率翻倍", true, true, false, false, false, 4, "BuffMagicCrit", "", "magicCritChance,magicCritRate", "", "", "CirclingSpellCritJue", "", "");
             config[300025] = new BuffConfig(300025, "反伤", "反", "受到伤害时将其中一部分返还给攻击者", true, true, false, true, true, 1, "BuffReflect", "reflect", "", "", "", "CirclingReflectCi", "", "");
             config[300030] = new BuffConfig(300030, "隐匿", "隐", "敌方索敌与单体技能无法锁定自身，单位呈半透明", true, true, false, false, false, 4, "BuffStealth", "", "", "", "", "", "BuffStealth", "");
