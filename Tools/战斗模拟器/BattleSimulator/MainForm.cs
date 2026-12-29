@@ -83,12 +83,12 @@ public class MainForm : Form
     public MainForm()
     {
         Text = "战斗模拟器";
-        Width = 1100;
-        Height = 800;
+        Width = 1360;
+        Height = 900;
         _battle = new BattleSim();
 
         BuildMenu();                 // 顶部菜单，占用顶部高度，故下方内容整体下移菜单高度
-        Height = 800 + _menu.Height;
+        Height = 900 + _menu.Height;
 
         BuildUi();
         LoadLineup();   // 启动读取上次保存的双方阵容与等级（无存档则用默认阵容）
@@ -132,7 +132,8 @@ public class MainForm : Form
     private void BuildUi()
     {
         int left = 10, top = 8, h = 26;
-        const int tabContentH = 196;   // Tab 内容区高度（仅选阵两行：选择控件 + 阵容列表）
+        const int listHeight = 170;    // 甲乙阵容列表高度
+        const int tabContentH = 216;   // Tab 内容区高度（选阵两行：选择控件 + 阵容列表）
         Label lbl;
 
         // 顶部 TabControl：选阵 / 战况；下方画布 + 日志
@@ -173,15 +174,15 @@ public class MainForm : Form
         _tabSetup.Controls.Add(_seedBox);
 
         // 每侧小兵数量
-        lbl = new Label { Text = "小兵:", Left = left + 115, Top = top + 5, Width = 40 };
+        lbl = new Label { Text = "小兵:", Left = left + 125, Top = top + 5, Width = 40 };
         _tabSetup.Controls.Add(lbl);
-        _soldierBox = new NumericUpDown { Left = left + 150, Top = top, Width = 56, Minimum = 0, Maximum = 10, Value = 0 };
+        _soldierBox = new NumericUpDown { Left = left + 165, Top = top, Width = 60, Minimum = 0, Maximum = 10, Value = 0 };
         _tabSetup.Controls.Add(_soldierBox);
 
         // 英雄下拉选择
-        lbl = new Label { Text = "选择英雄:", Left = left + 220, Top = top + 5, Width = 60 };
+        lbl = new Label { Text = "选择英雄:", Left = left + 250, Top = top + 5, Width = 70 };
         _tabSetup.Controls.Add(lbl);
-        _heroBox = new ComboBox { Left = left + 280, Top = top, Width = 300, DropDownStyle = ComboBoxStyle.DropDownList };
+        _heroBox = new ComboBox { Left = left + 320, Top = top, Width = 420, DropDownStyle = ComboBoxStyle.DropDownList };
         foreach (var hid in HeroConfig.ConfigList
                      .Where(c => ConfigManager.IsHeroCard((int)c.Id))
                      .Select(c => new HeroItem { Id = (int)c.Id, Name = c.Name })
@@ -192,47 +193,53 @@ public class MainForm : Form
         _tabSetup.Controls.Add(_heroBox);
 
         // 加入英雄的等级（1~5，默认1）
-        lbl = new Label { Text = "Lv:", Left = left + 584, Top = top + 5, Width = 30 };
+        lbl = new Label { Text = "Lv:", Left = left + 760, Top = top + 5, Width = 26 };
         _tabSetup.Controls.Add(lbl);
-        _levelBox = new ComboBox { Left = left + 608, Top = top, Width = 52, DropDownStyle = ComboBoxStyle.DropDownList };
+        _levelBox = new ComboBox { Left = left + 786, Top = top, Width = 54, DropDownStyle = ComboBoxStyle.DropDownList };
         _levelBox.Items.AddRange(new object[] { "1", "2", "3", "4", "5" });
         _levelBox.SelectedIndex = 0;
         _tabSetup.Controls.Add(_levelBox);
 
-        _toABtn = new Button { Text = "→甲", Left = left + 664, Top = top, Width = 46 };
+        _toABtn = new Button { Text = "→甲", Left = left + 860, Top = top, Width = 52 };
         _toABtn.Click += (_s, _e) => AddToTeam(_teamAList);
         _tabSetup.Controls.Add(_toABtn);
-        _toBBtn = new Button { Text = "→乙", Left = left + 714, Top = top, Width = 46 };
+        _toBBtn = new Button { Text = "→乙", Left = left + 918, Top = top, Width = 52 };
         _toBBtn.Click += (_s, _e) => AddToTeam(_teamBList);
         _tabSetup.Controls.Add(_toBBtn);
-        _randomABtn = new Button { Text = "随机甲", Left = left + 766, Top = top, Width = 60 };
+        _randomABtn = new Button { Text = "随机甲", Left = left + 982, Top = top, Width = 70 };
         _randomABtn.Click += (_s, _e) => { FillRandom(_teamAList); };
         _tabSetup.Controls.Add(_randomABtn);
-        _randomBBtn = new Button { Text = "随机乙", Left = left + 830, Top = top, Width = 60 };
+        _randomBBtn = new Button { Text = "随机乙", Left = left + 1058, Top = top, Width = 70 };
         _randomBBtn.Click += (_s, _e) => { FillRandom(_teamBList); };
         _tabSetup.Controls.Add(_randomBBtn);
         top += h + 4;
 
+        // 甲/乙阵容列表：按 Tab 内容宽度均分左右两列
+        int contentW = ClientSize.Width - 2 * left;
+        int half = (contentW - 20) / 2;
+        int listW = half - 75 - 66;
+        int blockB = left + half + 20;
+
         // 甲阵容列表
         lbl = new Label { Text = "甲(英雄):", Left = left, Top = top + 5, Width = 70 };
         _tabSetup.Controls.Add(lbl);
-        _teamAList = new ListBox { Left = left + 75, Top = top, Width = 380, Height = 150 };
+        _teamAList = new ListBox { Left = left + 75, Top = top, Width = listW, Height = listHeight };
         _teamAList.Items.AddRange(ParseHeroList("101001,101002,103007"));
         _tabSetup.Controls.Add(_teamAList);
-        _removeABtn = new Button { Text = "移除", Left = left + 460, Top = top, Width = 60 };
+        _removeABtn = new Button { Text = "移除", Left = left + 75 + listW + 6, Top = top, Width = 60 };
         _removeABtn.Click += (_s, _e) => RemoveSelected(_teamAList);
         _tabSetup.Controls.Add(_removeABtn);
 
         // 乙阵容列表
-        lbl = new Label { Text = "乙(英雄):", Left = left + 545, Top = top + 5, Width = 70 };
+        lbl = new Label { Text = "乙(英雄):", Left = blockB, Top = top + 5, Width = 70 };
         _tabSetup.Controls.Add(lbl);
-        _teamBList = new ListBox { Left = left + 620, Top = top, Width = 380, Height = 150 };
+        _teamBList = new ListBox { Left = blockB + 75, Top = top, Width = listW, Height = listHeight };
         _teamBList.Items.AddRange(ParseHeroList("102001,102002,102003"));
         _tabSetup.Controls.Add(_teamBList);
-        _removeBBtn = new Button { Text = "移除", Left = left + 1005, Top = top, Width = 60 };
+        _removeBBtn = new Button { Text = "移除", Left = blockB + 75 + listW + 6, Top = top, Width = 60 };
         _removeBBtn.Click += (_s, _e) => RemoveSelected(_teamBList);
         _tabSetup.Controls.Add(_removeBBtn);
-        top += 154;
+        top += listHeight + 4;
 
         // 公用控制按钮（放 Tab 外，任何页都可用）：开始/暂停/重置/速度/状态
         int ctrlTop = _tabs.Bottom + 4;
@@ -267,7 +274,7 @@ public class MainForm : Form
         Controls.Add(_statusLabel);
 
         // 画布（左侧战场）+ 右侧日志窗口
-        const int logW = 330;
+        const int logW = 380;
         int canvasTop = ctrlTop + h + 8;
         int canvasW = Math.Max(400, ClientSize.Width - 2 * left - 16 - logW - 16);
         _canvas = new CanvasPanel { Left = left, Top = canvasTop, Width = canvasW, Height = ClientSize.Height - canvasTop - 16 };

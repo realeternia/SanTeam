@@ -1172,14 +1172,14 @@ namespace SkillBaseTool
             return null;
         }
 
-        /// <summary>对比待应用表（SkillBaseConfig 暂存）与 SkillConfig，只列出有差异的行与列。</summary>
+        /// <summary>对比待应用表（SkillBaseConfig 暂存）与 SkillConfig，只列出有差异的行与列（含各等级行）。</summary>
         public static List<CompareItem> ComparePending(DataStore store)
         {
             var list = new List<CompareItem>();
-            foreach (var kv in store.BaseRows)
+            foreach (var kv in store.BaseRows.OrderBy(k => k.Key))
             {
                 SkillRow skill;
-                if (!store.SkillById.TryGetValue(kv.Key, out skill) || skill.Lv != 1 || kv.Value.Length != Col.Count)
+                if (!store.SkillById.TryGetValue(kv.Key, out skill) || kv.Value.Length != Col.Count)
                     continue;
                 var item = new CompareItem { Skill = skill, Template = skill.TemplateName, Base = kv.Value };
                 FillDiffs(item, skill.Args, kv.Value);

@@ -74,6 +74,12 @@ namespace SkillBaseTool
             componentView = new TreemapView(TreemapView.Mode.Component) { Dock = DockStyle.Fill };
             // 对比页「保存所有」直接复用生成页的「应用」逻辑
             compareView.ApplyAll = generateView.ApplyStaged;
+            // 对比页「重新对比」刷新待应用表后同步刷新生成页的统计/状态
+            compareView.Restaged = () =>
+            {
+                if (store != null)
+                    generateView.Bind(store);
+            };
             // ①③④ 页签的剧本过滤共用同一份选中状态，切换后统一刷新
             generateView.ScenarioChanged = OnScenarioChanged;
             templateView.ScenarioChanged = OnScenarioChanged;

@@ -16,6 +16,8 @@ namespace SkillBaseTool
         private DataGridView grid;
         /// <summary>保存全部待应用数据（由 MainForm 接到 GenerateView.ApplyStaged）。</summary>
         public Action ApplyAll;
+        /// <summary>重新展开全部模板技能并刷新待应用表后的回调（由 MainForm 接到生成页刷新统计）。</summary>
+        public Action Restaged;
         /// <summary>数据是否已变更、需要重新展开对比（切到本页时才计算）。</summary>
         private bool dirty;
 
@@ -62,7 +64,7 @@ namespace SkillBaseTool
                 Size = new Size(100, 28),
             };
             btnRefresh.FlatAppearance.BorderColor = Theme.Line;
-            btnRefresh.Click += (s, e) => Rebuild();
+            btnRefresh.Click += (s, e) => Restage();
 
             var btnApplyAll = new Button
             {
@@ -127,6 +129,20 @@ namespace SkillBaseTool
                 Rebuild();
         }
 
+        /// <summary>按当前模板/组件重新展开全部模板技能，刷新待应用表后重新对比。</summary>
+        private void Restage()
+        {
+            if (store == null)
+                return;
+            List<string> warnings;
+            SkillGen.StageSkills(store, store.Skills, out warnings);
+            Rebuild();
+            if (warnings.Count > 0)
+                lblSummary.Text += string.Format("；警告 {0} 条（{1}）", warnings.Count, warnings[0]);
+            if (Restaged != null)
+                Restaged();
+        }
+
         private void Rebuild()
         {
             if (store == null)
@@ -140,7 +156,7 @@ namespace SkillBaseTool
             int select = items.Count(x => x.SelectDiff);
             int buff = items.Count(x => x.BuffDiff);
             lblSummary.Text = string.Format(
-                "待应用技能 {0} 个：主数值差异 {1}，节奏差异 {2}，选取差异 {3}，Buff 差异 {4}（无差异的不显示）",
+                "待应用 {0} 行：主数值差异 {1}，节奏差异 {2}，选取差异 {3}，Buff 差异 {4}（无差异的不显示）",
                 items.Count, main, rhythm, select, buff);
             RefreshGrid();
         }
@@ -163,7 +179,7 @@ namespace SkillBaseTool
                 string range = Join(it, "Range ", "Area ");
                 string select = Join(it, "目标硬过滤 ", "目标优先级 ");
                 string buff = Join(it, "BuffId ", "Buff值 ");
-                int idx = grid.Rows.Add(it.Skill.Display, it.Skill.Type, it.Template,
+                int idx = grid.Rows.Add(it.Skill.Display + " Lv" + it.Skill.Lv, it.Skill.Type, it.Template,
                     main, cd, mp, range, select, buff, string.Join("；", it.Diffs));
                 var row = grid.Rows[idx];
                 if (!it.HasDiff)

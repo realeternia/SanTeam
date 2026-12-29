@@ -15,6 +15,9 @@ public static class HeroScenario
     /// <summary>老存档剧本Id：英雄池使用剧本1+2+3并集（旧版本剧本1+2+4 的等价池）</summary>
     public const int LegacyId = 0;
 
+    /// <summary>全剧本模式Id（模拟器用）：英雄池取剧本1~4并集，品质/阵营取各剧本中的最高品质</summary>
+    public const int AllScenariosId = -1;
+
     private const int MaxScenarioId = 4;
 
     private class HeroInfo
@@ -52,17 +55,19 @@ public static class HeroScenario
     /// <summary>当前是否老存档（英雄池为剧本1+2+3并集）</summary>
     public static bool IsLegacy { get { return currentId == LegacyId; } }
 
-    /// <summary>剧本Id是否有效（0 或 ScenarioConfig 已登记）</summary>
+    /// <summary>剧本Id是否有效（0 老存档 / -1 全剧本 / ScenarioConfig 已登记）</summary>
     public static bool IsValidScenarioId(int scenarioId)
     {
-        return scenarioId == LegacyId || ScenarioConfig.HasConfig(scenarioId);
+        return scenarioId == LegacyId || scenarioId == AllScenariosId || ScenarioConfig.HasConfig(scenarioId);
     }
 
-    /// <summary>剧本名（0 显示为老存档）</summary>
+    /// <summary>剧本名（0 显示为老存档，-1 显示为全剧本）</summary>
     public static string GetScenarioName(int scenarioId)
     {
         if (scenarioId == LegacyId)
             return "老存档(剧本1+2+3)";
+        if (scenarioId == AllScenariosId)
+            return "全剧本(所有英雄·取各剧本最高品质)";
         return ScenarioConfig.HasConfig(scenarioId) ? ScenarioConfig.GetConfig(scenarioId).Name : "未知剧本";
     }
 
@@ -127,7 +132,7 @@ public static class HeroScenario
         return IsAvailable(heroId, currentId);
     }
 
-    /// <summary>英雄是否在指定剧本出场（0 = 剧本1+2+3并集）</summary>
+    /// <summary>英雄是否在指定剧本出场（0 = 剧本1+2+3并集，-1 = 剧本1~4并集）</summary>
     public static bool IsAvailable(int heroId, int scenarioId)
     {
         var info = GetInfo(heroId);
@@ -135,6 +140,8 @@ public static class HeroScenario
             return false;
         if (scenarioId == LegacyId)
             return HasField(info, 1) || HasField(info, 2) || HasField(info, 3);
+        if (scenarioId == AllScenariosId)
+            return HasField(info, 1) || HasField(info, 2) || HasField(info, 3) || HasField(info, 4);
         if (scenarioId < 1 || scenarioId > MaxScenarioId)
             return false;
         return HasField(info, scenarioId);
@@ -318,6 +325,16 @@ public static class HeroScenario
     // 未出场英雄不会进入英雄池，退回口径仅用于图鉴/调试窗口等非池内展示，避免出现品质0/阵营0。
     private static int ResolveQuality(HeroInfo info, int scenarioId)
     {
+        if (scenarioId == AllScenariosId)
+        {
+            int max = 0;
+            for (int s = 1; s <= MaxScenarioId; s++)
+            {
+                if (info.quality[s] > max)
+                    max = info.quality[s];
+            }
+            return max;
+        }
         if (scenarioId >= 1 && scenarioId <= MaxScenarioId && info.quality[scenarioId] > 0)
             return info.quality[scenarioId];
         if (info.quality[3] > 0) return info.quality[3];
@@ -328,6 +345,21 @@ public static class HeroScenario
 
     private static int ResolveSide(HeroInfo info, int scenarioId)
     {
+        if (scenarioId == AllScenariosId)
+        {
+            // 取最高品质所在剧本的阵营（品质相同时优先剧本Id小者）
+            int bestQuality = 0, bestSide = 0;
+            for (int s = 1; s <= MaxScenarioId; s++)
+            {
+                if (info.quality[s] > bestQuality && info.side[s] > 0)
+                {
+                    bestQuality = info.quality[s];
+                    bestSide = info.side[s];
+                }
+            }
+            if (bestSide > 0)
+                return bestSide;
+        }
         if (scenarioId >= 1 && scenarioId <= MaxScenarioId && info.side[scenarioId] > 0)
             return info.side[scenarioId];
         if (info.side[3] > 0) return info.side[3];

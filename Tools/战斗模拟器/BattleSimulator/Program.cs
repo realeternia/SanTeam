@@ -6,7 +6,7 @@
 //   --headless       无界面跑一场战斗，供自动化验证
 //                    可选参数：--seed <n> --soldier <n> --a <ids> --b <ids> [--test-mp 1] [--scenario <id>]
 //                    --test-mp 1：测试模式速测，英雄初始技能MP拉满+生命×5（不改落盘配置）
-//                    --scenario <id>：按指定剧本（1黄巾/2群雄/3鼎立/4归晋）重算品质与技能强度
+//                    --scenario <id>：按指定剧本（1黄巾/2群雄/3鼎立/4归晋；-1全剧本取最高品质）重算品质与技能强度
 //                    （如 --headless --seed 1 --soldier 10 --a 102025,103017 --b 102001）
 //   --skill-audit <剧本Id> [--lv 1,5] [--seed n]
 //                    逐武将跑模拟战斗，统计专属技能施放/伤害/治疗/护盾/异常日志
@@ -112,7 +112,7 @@ static class Program
                         GameLog.Warn("--equip 格式应为 pid:heroId:itemId，忽略: " + args[i + 1]);
                 }
             }
-            if (scenario > 0)
+            if (scenario != 0)
                 HeroScenario.SetCurrent(scenario);
             string eqDesc = string.Join(",", equips.Select(e => e.pid + ":" + e.heroId + ":" + e.itemId));
             if (equips.Count > 0)
