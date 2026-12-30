@@ -52,6 +52,7 @@ public static class ConfigManager
         HeroAttrConfig.Load();
         SystemAttrConfig.Load();
         ItemCombineConfig.Load();
+        DivinationConfig.Load();
         EffectConfig.Load();
         StudentTalentConfig.Load();
         StudentQuizConfig.Load();

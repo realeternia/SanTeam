@@ -132,9 +132,9 @@ public class SharedShopMode : ShopMode
             SystemTip.Show("你已跳过本回合，无法刷新");
             return;
         }
-        if (nowPlayer.gold < CardShopManager.RefreshGoldCost)
+        if (!DivinationManager.CanRefresh(nowPlayer))
         {
-            SystemTip.Show($"金币不足，刷新需要{CardShopManager.RefreshGoldCost}金币");
+            SystemTip.Show($"金币不足，刷新需要{DivinationManager.GetRefreshCost(nowPlayer)}金币");
             return;
         }
 
@@ -144,9 +144,14 @@ public class SharedShopMode : ShopMode
     // 花 2 金刷新共享店：从未售出卡中随机取 6 张重出（不足 6 张则全刷）。人类按钮与 AI 刷新共用。
     private void RefreshSharedBoard(PlayerInfo payer)
     {
-        payer.gold -= CardShopManager.RefreshGoldCost;
+        if (!DivinationManager.TryPayRefresh(payer))
+        {
+            GameLog.Warn($"刷新共享商店失败：玩家{payer.pid} 金币与免费刷新次数均不足");
+            return;
+        }
         if (payer.goldText != null)
             payer.goldText.text = payer.gold.ToString();
+        DivinationManager.OnShopRefreshed(payer);
 
         // 从未售出的卡牌中随机选取6张进行刷新（不足6张则全部刷新）
         var unsoldCards = host.cardViews.FindAll(x => !x.isSold);
@@ -223,7 +228,7 @@ public class SharedShopMode : ShopMode
                 // 买不动时：当前无可用卡（或"钱多"）且付得起刷新费就继续刷新共享店再重估；
                 // 否则留钱到下回合。迭代上限按金币推算，仅作防死循环保护；
                 // 剩余卡全部售出时刷新无意义（RefreshSharedBoard 只刷未售出卡），直接停止
-                int guard = playerInfo.gold / CardShopManager.RefreshGoldCost + 10;
+                int guard = playerInfo.gold / CardShopManager.RefreshGoldCost + playerInfo.freeRefreshCount + 10;
                 while (!result && guard-- > 0
                        && PlayerAI.ShouldAiRefresh(playerInfo, offers)
                        && host.cardViews.Exists(v => !v.isSold))

@@ -26,6 +26,8 @@ public class CardShopManager : MonoBehaviour
 
     public Button passBtn;
     public Button refreshBtn;
+    /// <summary>刷新按钮文案（有免费刷新次数时显示「免费刷新×N」，否则显示「刷新{费用}」）</summary>
+    public TMP_Text refreshText;
     public Button bagBtn;
     public Button rankBtn;
     public Button rankPlayerBtn;
@@ -160,6 +162,29 @@ public class CardShopManager : MonoBehaviour
         passBtn.gameObject.SetActive(true);
         refreshBtn.gameObject.SetActive(true);
         GameLog.Debug("商店状态已重置（新游戏/读档）");
+    }
+
+    // 刷新按钮文案缓存：只在玩家/免费次数/费用变化时更新
+    private int refreshLabelPid = -1;
+    private int refreshLabelFree = -1;
+    private int refreshLabelCost = -1;
+
+    // 刷新按钮文案：有免费刷新次数时显示「免费刷新×N」，否则显示「刷新{费用}」
+    private void Update()
+    {
+        if (refreshText == null || GameManager.Instance == null)
+            return;
+        var player = GetEffectPlayer();
+        if (player == null)
+            return;
+        int free = player.freeRefreshCount;
+        int cost = DivinationManager.GetRefreshCost(player);
+        if (player.pid == refreshLabelPid && free == refreshLabelFree && cost == refreshLabelCost)
+            return;
+        refreshLabelPid = player.pid;
+        refreshLabelFree = free;
+        refreshLabelCost = cost;
+        refreshText.text = free > 0 ? $"免费刷新×{free}" : $"刷新{cost}";
     }
 
     // Start is called before the first frame update
@@ -804,6 +829,7 @@ public class CardShopManager : MonoBehaviour
         if (GameManager.Instance.year == 0)
         {
             GameLog.Debug("FirstRound ck");
+            DivinationManager.ClearOfferCache(); // 新开局清空占卜候选缓存
             foreach (var player in GameManager.Instance.players)
             {
                 if (!player.isEliminated)
@@ -815,7 +841,11 @@ public class CardShopManager : MonoBehaviour
         foreach (var player in GameManager.Instance.players)
         {
             if (!player.isEliminated)
+            {
                 player.RoundGold(roundGold);
+                // 占卜回合开始结算（每回合经验/免费刷新/延迟与周期奖励/每回合发卡）；在清空 boughtThisShopCards 前判断上回合是否买过卡
+                DivinationManager.OnShopBegin(player, player.boughtThisShopCards.Count > 0);
+            }
         }
 
         // 每回合商店阶段重置"当回合已买入卡"记录：当回合买入的新卡当回合不卖
@@ -858,7 +888,14 @@ public class CardShopManager : MonoBehaviour
                 PlayerAI.ShopBegin(aiP);
         }
 
-        // 第10/25/40回合：AI 自动许愿（先于商店生成，许愿英雄在本回合同样×3权重）
+        // 占卜：AI / 托管玩家达到解锁等级后自动占卜（优先高品质），避免 AI 不参与占卜
+        foreach (var aiP in GameManager.Instance.players)
+        {
+            if ((aiP.isAI || aiP.isTrustee) && !aiP.isEliminated)
+                DivinationManager.TryAutoPick(aiP);
+        }
+
+        // 4/6/8级：AI 自动许愿（先于商店生成，许愿英雄在本回合同样×3权重）
         foreach (var aiP in GameManager.Instance.players)
         {
             if (!aiP.isAI || aiP.isEliminated)

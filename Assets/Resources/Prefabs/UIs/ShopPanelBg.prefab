@@ -1666,6 +1666,7 @@ MonoBehaviour:
   cardItemViewPrefab: {fileID: 851901288634774947, guid: 9eab451cefe54d0c891519fe45aa24f9, type: 3}
   passBtn: {fileID: 632899328597333418}
   refreshBtn: {fileID: 2332337891684558271}
+  refreshText: {fileID: 7551081970826703100}
   bagBtn: {fileID: 3044733836486983688}
   rankBtn: {fileID: 6826811081850597324}
   rankPlayerBtn: {fileID: 4547759146220411087}

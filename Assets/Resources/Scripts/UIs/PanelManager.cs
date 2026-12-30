@@ -18,6 +18,8 @@ public class PanelManager : MonoBehaviour
     private GameObject rankPlayerPanel;
     private GameObject saveLoadPanel;
     private GameObject likeHeroPanel;
+    private GameObject divinationPanel;
+    private GameObject giftBoxPanel;
     private GameObject bagPanel;
     private GameObject sideBar;
     private GameObject gameResultPanel;
@@ -71,6 +73,7 @@ public class PanelManager : MonoBehaviour
     {
         string prefabName = tooltipType == typeof(TooltipFriend) ? "ToolTipFriend"
             : tooltipType == typeof(TooltipItem) ? "ToolTipItem"
+            : tooltipType == typeof(TooltipDivination) ? "ToolTipDivination"
             : tooltipType == typeof(TooltipSideHeroSkill) ? "ToolTipHeroSkill"
             : "ToolTipHero";
         if (tipNode == null)
@@ -216,6 +219,18 @@ public class PanelManager : MonoBehaviour
                 bag.RefreshWorldTab();
             }
         }
+    }
+
+    // 获得道具表现：图标从屏幕中心飞向背包道具栏，飞完后刷新背包显示新道具（占卜/礼盒等来源共用）
+    public void PlayItemsFlyToBag(List<int> itemIds)
+    {
+        var bag = bagPanel != null ? bagPanel.GetComponent<BagControl>() : null;
+        if (bag == null || !bag.gameObject.activeInHierarchy || itemIds == null || itemIds.Count == 0)
+        {
+            RefreshBagIfOpen();
+            return;
+        }
+        bag.PlayItemsFlyToBag(itemIds, RefreshBagIfOpen);
     }
 
     /// <summary>统一在 PanelManager 下打开全屏答题面板，避免被页签裁切或复用旧实例。</summary>
@@ -376,6 +391,68 @@ public class PanelManager : MonoBehaviour
         ChangePanelCount(likeHeroPanel, false);
     }
 
+    // 占卜面板（GameDivinationPanel）：3 选 1 强化符文，底部按钮=花金币刷新，onDone 在关闭时回调
+    public void ShowDivination(int slot, int pid, System.Action onDone)
+    {
+        if (divinationPanel == null)
+            divinationPanel = LoadPanel("GameDivinationPanel");
+        if (divinationPanel == null)
+        {
+            GameLog.Error("PanelManager 占卜面板加载失败: Prefabs/UIs/GameDivinationPanel");
+            onDone?.Invoke();
+            return;
+        }
+
+        divinationPanel.SetActive(true);
+        divinationPanel.transform.SetAsLastSibling(); // 覆盖在背包等面板之上
+
+        var control = divinationPanel.GetComponent<LikeHeroPanelControl>();
+        if (control == null)
+            GameLog.Error("PanelManager 占卜面板上缺少 LikeHeroPanelControl 组件");
+        else
+            control.ShowDivinationPanel(slot, pid, onDone);
+
+        ChangePanelCount(divinationPanel, true);
+    }
+
+    public void HideDivination()
+    {
+        if (divinationPanel == null)
+            return;
+        divinationPanel.SetActive(false);
+
+        ChangePanelCount(divinationPanel, false);
+    }
+
+    // 礼盒选择面板（GameGiftBoxPanel）：装备礼盒/羁绊礼盒点击后打开，从候选中选1件；关闭后礼盒保留在背包可再次打开
+    public void ShowGiftBox(int pid, int boxItemId)
+    {
+        if (giftBoxPanel == null)
+            giftBoxPanel = LoadPanel("GameGiftBoxPanel");
+        if (giftBoxPanel == null)
+        {
+            GameLog.Error("PanelManager 礼盒面板加载失败: Prefabs/UIs/GameGiftBoxPanel");
+            return;
+        }
+        var control = giftBoxPanel.GetComponent<GiftBoxPanelControl>();
+        if (control == null)
+            control = giftBoxPanel.AddComponent<GiftBoxPanelControl>();
+        giftBoxPanel.SetActive(true);
+        giftBoxPanel.transform.SetAsLastSibling(); // 覆盖在背包等面板之上
+        control.ShowGiftBox(pid, boxItemId, null);
+
+        ChangePanelCount(giftBoxPanel, true);
+    }
+
+    public void HideGiftBox()
+    {
+        if (giftBoxPanel == null)
+            return;
+        giftBoxPanel.SetActive(false);
+
+        ChangePanelCount(giftBoxPanel, false);
+    }
+
     // 右侧滑出侧边栏：首次从 Resources/Prefabs/SideBar 实例化并缓存，子面板预制体按 panelName 加载到 SideBar 内容节点
     public void ShowSideBar(string panelName, System.Action<GameObject> onCreated = null)
     {
@@ -451,6 +528,18 @@ public class PanelManager : MonoBehaviour
             ChangePanelCount(likeHeroPanel, false);
             Destroy(likeHeroPanel);
             likeHeroPanel = null;
+        }
+        if (divinationPanel != null)
+        {
+            ChangePanelCount(divinationPanel, false);
+            Destroy(divinationPanel);
+            divinationPanel = null;
+        }
+        if (giftBoxPanel != null)
+        {
+            ChangePanelCount(giftBoxPanel, false);
+            Destroy(giftBoxPanel);
+            giftBoxPanel = null;
         }
         ShowSaveLoad();
     }

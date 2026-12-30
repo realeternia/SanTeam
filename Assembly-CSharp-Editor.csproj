@@ -63,6 +63,7 @@
     <Compile Include="Assets\MasterMagicFX\Scripts\Editor\GradientEditorWindow.cs" />
     <Compile Include="Assets\SineVFX\TopDownEffects\Scripts\Editor\CustomRampGeneratorEditor.cs" />
     <Compile Include="Assets\Editor\MasterMagicFXShaderFixer.cs" />
+    <Compile Include="Assets\Editor\DivinationTexturePostprocessor.cs" />
     <Compile Include="Assets\Editor\DebugLineupWindow.cs" />
     <Compile Include="Assets\Editor\PresetSimulatorWindow.cs" />
     <Compile Include="Assets\Editor\EffectPrefabScaleFixer.cs" />

@@ -93,7 +93,7 @@ public static class HeroSelectionTool
         return result;
     }
 
-    // ---- 许愿(wish)机制：每个玩家在第10/25/40回合各选1个英雄，选中后商店出卡权重×3 ----
+    // ---- 许愿(wish)机制：每个玩家在4/6/8级各选1个英雄，选中后商店出卡权重×3 ----
 
     /// <summary>取玩家许愿槽位英雄Id（未选/槽位非法返回0）</summary>
     public static int GetWishHeroId(int pid, int slot)
@@ -126,13 +126,23 @@ public static class HeroSelectionTool
         player.wishHeroes[slot] = heroId;
     }
 
-    /// <summary>许愿槽位是否已到解锁回合（当前商店回合 = GameManager.year）</summary>
-    public static bool IsWishSlotUnlocked(int slot)
+    /// <summary>清空玩家所有许愿槽位（调试用）</summary>
+    public static void ResetWishes(PlayerInfo player)
     {
-        if (slot < 0 || slot >= GameConst.WishUnlockRounds.Length)
+        if (player == null)
+            return;
+        if (player.wishHeroes == null || player.wishHeroes.Length < GameConst.WishSlotCount)
+            player.wishHeroes = new int[GameConst.WishSlotCount];
+        for (int i = 0; i < player.wishHeroes.Length; i++)
+            player.wishHeroes[i] = 0;
+    }
+
+    /// <summary>许愿槽位是否已按玩家等级解锁</summary>
+    public static bool IsWishSlotUnlocked(PlayerInfo player, int slot)
+    {
+        if (player == null || slot < 0 || slot >= GameConst.WishUnlockLevels.Length)
             return false;
-        int round = GameManager.Instance != null ? GameManager.Instance.year : 0;
-        return round >= GameConst.WishUnlockRounds[slot];
+        return player.level >= GameConst.WishUnlockLevels[slot];
     }
 
     /// <summary>玩家是否已经许愿过该英雄（用于避免重复选择）</summary>

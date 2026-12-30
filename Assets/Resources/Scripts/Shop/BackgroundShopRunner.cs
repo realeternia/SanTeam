@@ -31,7 +31,7 @@ public static class BackgroundShopRunner
 
         var offers = BuildOffers(player);
         // 迭代上限按金币推算（每次买卡或刷新至少消耗 RefreshGoldCost），仅作防死循环保护
-        int guard = player.gold / CardShopManager.RefreshGoldCost + 10;
+        int guard = player.gold / CardShopManager.RefreshGoldCost + player.freeRefreshCount + 10;
         while (guard-- > 0)
         {
             var unsold = offers.Where(o => !o.sold).ToList();
@@ -41,7 +41,9 @@ public static class BackgroundShopRunner
             if (!PlayerAI.ShouldAiRefresh(player, unsold))
                 break;
 
-            player.SubGold(CardShopManager.RefreshGoldCost, false);
+            if (!DivinationManager.TryPayRefresh(player))
+                break;
+            DivinationManager.OnShopRefreshed(player);
             offers = BuildOffers(player);
         }
         GameLog.Debug("后台商店结算：玩家" + pid + " 剩余金币 " + player.gold);

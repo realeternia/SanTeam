@@ -48,6 +48,18 @@ public class BagControl : MonoBehaviour, IPanelEvent
     public TMP_Text sodInfoText;
     public Button sodLvupBtn;
     public Button[] loveBtn;
+    // 占卜（强化符文）按钮：与许愿并排，按玩家等级3/5/7级解锁
+    public Button[] divBtn;
+    // 调试“重置”按钮（仅 Debug 构建可见）：重置当前玩家所有许愿和占卜
+    public Button resetBtn;
+
+    // 许愿/占卜槽位未选择时的图标（未解锁用黑白图、已解锁可点击用原色图）
+    private const string WishSlotIconPath = "Textures/wish";
+    private const string DivSlotIconPath = "Textures/divination";
+    private const string WishSlotGrayIconPath = "Textures/wish_gray";
+    private const string DivSlotGrayIconPath = "Textures/divination_gray";
+    // 是否正在按住已选择的槽位显示提示（松开时隐藏）
+    private bool slotTooltipShowing;
 
     public PlayerInfo bindPlayer;
     public MySelectControl mySelect;
@@ -101,8 +113,20 @@ public class BagControl : MonoBehaviour, IPanelEvent
         }
         SwitchBagTab(BagTab.Hero); // 默认显示英雄页签
 
-        // 许愿按钮：第10/25/40回合各解锁1个，点击打开许愿面板
+        // 许愿按钮：4/6/8级各解锁1个（与占卜交替），点击打开许愿面板
         InitLoveButtons();
+        // 占卜按钮：与许愿并排，按玩家等级3/5/7级解锁（与许愿交替），点击打开3选1占卜面板
+        InitDivButtons();
+        // 调试“重置”按钮：仅 Debug 构建显示
+        if (resetBtn != null)
+        {
+            resetBtn.onClick.AddListener(() =>
+            {
+                GameManager.Instance.PlaySound("Sounds/click");
+                OnResetWishAndDiv();
+            });
+            resetBtn.gameObject.SetActive(Debug.isDebugBuild);
+        }
 
         // 世界页签：使用 prefab 烘焙好的 PanelWorld 与入口按钮
         BindWorldTab();
@@ -180,7 +204,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
     // Update is called once per frame
     void Update()
     {
-        
+        UpdateSlotTooltipHold();
     }
 
     public void OnShow()
@@ -215,6 +239,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
 
     public void OnHide()
     {
+        slotTooltipShowing = false;
         PanelManager.Instance.GetTooltip<BaseTooltip>()?.HideTooltip();
     }
 
@@ -247,6 +272,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
             SetFieldChromeActive(false);
 
         RefreshWishButtons();
+        RefreshDivButtons();
 
         // 世界页签打开时切换查看玩家：按新绑定的玩家刷新科技点/战绩，AI 则清空
         if (currentTab == BagTab.World && worldPanel != null && worldPanel.activeSelf && worldTab != null)
@@ -307,10 +333,10 @@ public class BagControl : MonoBehaviour, IPanelEvent
         });
     }
 
-    // 点击许愿按钮：未解锁/已选择给出提示，否则打开许愿面板
+    // 点击许愿按钮：未解锁给出解锁提示；已选择不响应（按住查看提示）；未选择打开许愿面板
     private void OnLoveBtnClick(int slot)
     {
-        if (slot < 0 || slot >= GameConst.WishUnlockRounds.Length)
+        if (slot < 0 || slot >= GameConst.WishUnlockLevels.Length)
         {
             GameLog.Warn($"BagControl.OnLoveBtnClick: 许愿槽位{slot}超出配置范围，忽略");
             return;
@@ -322,24 +348,23 @@ public class BagControl : MonoBehaviour, IPanelEvent
             return;
         }
 
-        if (!HeroSelectionTool.IsWishSlotUnlocked(slot))
+        if (!HeroSelectionTool.IsWishSlotUnlocked(bindPlayer, slot))
         {
-            int unlockRound = GameConst.WishUnlockRounds[slot];
-            int currentRound = GameManager.Instance.year;
-            SystemTip.Show($"第{unlockRound}回合解锁许愿，还需{Mathf.Max(1, unlockRound - currentRound)}回合");
+            int unlockLevel = GameConst.WishUnlockLevels[slot];
+            SystemTip.Show($"达到{unlockLevel}级解锁许愿（当前{bindPlayer.level}级）");
             return;
         }
 
         if (HeroSelectionTool.GetWishHeroId(bindPlayer, slot) != 0)
         {
-            SystemTip.Show("该许愿已选择，无法修改");
+            // 已选择的许愿：按住图标查看英雄提示，点击不再响应
             return;
         }
 
         PanelManager.Instance.ShowWish(slot, bindPlayer.pid, RefreshWishButtons);
     }
 
-    // 刷新3个许愿按钮：已选择显示对应英雄头像；可点击显示 okk；未解锁显示 error
+    // 刷新3个许愿按钮：已选择显示对应英雄头像；已解锁未选择显示原色许愿图标；未解锁显示灰色许愿图标
     private void RefreshWishButtons()
     {
         if (loveBtn == null || bindPlayer == null)
@@ -358,19 +383,20 @@ public class BagControl : MonoBehaviour, IPanelEvent
             if (heroId != 0 && HeroConfig.HasConfig(heroId))
             {
                 img.sprite = Resources.Load<Sprite>("Textures/Skins/" + HeroConfig.GetConfig(heroId).Icon);
+                img.color = Color.white;
             }
-            else if (HeroSelectionTool.IsWishSlotUnlocked(i))
+            else if (HeroSelectionTool.IsWishSlotUnlocked(bindPlayer, i))
             {
-                // 已到达许愿回合且尚未选择：可以点击
-                img.sprite = LoadLoveBtnSprite("Textures/okk");
+                // 已解锁且尚未选择：原色图标，可点击
+                img.sprite = LoadLoveBtnSprite(WishSlotIconPath);
+                img.color = Color.white;
             }
             else
             {
-                // 未到许愿回合：不可点击
-                img.sprite = LoadLoveBtnSprite("Textures/error");
+                // 未解锁：显示黑白化图标，不可点击
+                img.sprite = LoadLoveBtnSprite(WishSlotGrayIconPath);
+                img.color = Color.white;
             }
-
-            img.color = Color.white;
         }
     }
 
@@ -379,6 +405,186 @@ public class BagControl : MonoBehaviour, IPanelEvent
         var sprite = Resources.Load<Sprite>(path);
         if (sprite == null)
             GameLog.Error("BagControl 加载许愿按钮图标失败: " + path);
+        return sprite;
+    }
+
+    // 调试：重置当前玩家所有许愿和占卜（仅 Debug 构建可用）
+    private void OnResetWishAndDiv()
+    {
+        if (bindPlayer == null)
+        {
+            GameLog.Warn("BagControl.OnResetWishAndDiv: 未绑定玩家，忽略重置");
+            return;
+        }
+        HeroSelectionTool.ResetWishes(bindPlayer);
+        DivinationManager.ResetDivinations(bindPlayer);
+        GameManager.Instance.SaveToFile();
+        GameLog.Info($"调试重置：玩家{bindPlayer.pid} 所有许愿和占卜已清空");
+        RefreshWishButtons();
+        RefreshDivButtons();
+        SystemTip.Show("已重置所有许愿和占卜");
+    }
+
+    // 初始化占卜按钮：注册点击
+    private void InitDivButtons()
+    {
+        if (divBtn == null)
+            return;
+
+        for (int i = 0; i < divBtn.Length; i++)
+        {
+            if (divBtn[i] == null)
+                continue;
+
+            int slot = i;
+            divBtn[i].onClick.AddListener(() =>
+            {
+                GameManager.Instance.PlaySound("Sounds/click");
+                OnDivBtnClick(slot);
+            });
+        }
+    }
+
+    // 点击占卜按钮：未解锁给出解锁提示；已选择不响应（按住查看提示）；未选择打开 3 选 1 占卜面板
+    private void OnDivBtnClick(int slot)
+    {
+        if (slot < 0 || slot >= GameConst.DivinationSlotCount)
+        {
+            GameLog.Warn($"BagControl.OnDivBtnClick: 占卜槽位{slot}超出配置范围，忽略");
+            return;
+        }
+        if (bindPlayer == null)
+        {
+            GameLog.Warn("BagControl.OnDivBtnClick: 未绑定玩家，忽略占卜");
+            return;
+        }
+        if (!DivinationManager.IsSlotUnlocked(bindPlayer, slot))
+        {
+            int unlockLevel = GameConst.DivinationUnlockLevels[slot];
+            SystemTip.Show($"达到{unlockLevel}级解锁占卜（当前{bindPlayer.level}级）");
+            return;
+        }
+        int chosenId = DivinationManager.GetChosenId(bindPlayer, slot);
+        if (chosenId != 0)
+        {
+            // 已选择的占卜：按住图标查看强化符文提示，点击不再响应
+            return;
+        }
+        PanelManager.Instance.GetTooltip<BaseTooltip>()?.HideTooltip();
+        PanelManager.Instance.ShowDivination(slot, bindPlayer.pid, RefreshDivButtons);
+    }
+
+    // 刷新3个占卜按钮：已选择显示对应强化符文图标；已解锁未选择显示原色占卜图标；未解锁显示灰色占卜图标
+    private void RefreshDivButtons()
+    {
+        if (divBtn == null || bindPlayer == null)
+            return;
+
+        for (int i = 0; i < divBtn.Length; i++)
+        {
+            if (divBtn[i] == null)
+                continue;
+
+            Image img = divBtn[i].GetComponent<Image>();
+            if (img == null)
+                continue;
+
+            Color tint = Color.white;
+            string spritePath = DivSlotIconPath;
+            int chosenId = DivinationManager.GetChosenId(bindPlayer, i);
+            if (chosenId != 0 && DivinationConfig.HasConfig(chosenId))
+            {
+                var cfg = DivinationConfig.GetConfig(chosenId);
+                spritePath = "Textures/Divination/" + cfg.Icon;
+                tint = SysColor.Divination.GetQualityTint(cfg.Quality);
+            }
+            else if (!DivinationManager.IsSlotUnlocked(bindPlayer, i))
+            {
+                // 未解锁：显示黑白化图标，不可点击
+                spritePath = DivSlotGrayIconPath;
+            }
+
+            img.sprite = LoadDivBtnSprite(spritePath);
+            img.color = tint;
+        }
+    }
+
+    // 按住已选择的许愿/占卜图标显示提示（松开隐藏）：许愿显示英雄 Tooltip，占卜显示强化符文 Tooltip
+    private void UpdateSlotTooltipHold()
+    {
+        if (bindPlayer == null)
+            return;
+
+        if (slotTooltipShowing && Input.GetMouseButtonUp(0))
+        {
+            slotTooltipShowing = false;
+            PanelManager.Instance.GetTooltip<BaseTooltip>()?.HideTooltip();
+        }
+
+        if (!Input.GetMouseButtonDown(0))
+            return;
+
+        if (TryShowWishTooltipAtPointer() || TryShowDivTooltipAtPointer())
+            slotTooltipShowing = true;
+    }
+
+    private bool TryShowWishTooltipAtPointer()
+    {
+        if (loveBtn == null)
+            return false;
+        for (int i = 0; i < loveBtn.Length; i++)
+        {
+            if (!IsPointerOver(loveBtn[i]))
+                continue;
+            int heroId = HeroSelectionTool.GetWishHeroId(bindPlayer, i);
+            if (heroId == 0 || !HeroConfig.HasConfig(heroId))
+                return false;
+            var heroCfg = HeroConfig.GetConfig(heroId);
+            var friendInfo = ConfigManager.GetHeroFriendInfo(heroId);
+            PanelManager.Instance.GetTooltip<TooltipHero>()?.ShowTooltip(ConfigManager.GetHeroSkillConfigs(heroCfg, bindPlayer), friendInfo, heroId, bindPlayer);
+            return true;
+        }
+        return false;
+    }
+
+    private bool TryShowDivTooltipAtPointer()
+    {
+        if (divBtn == null)
+            return false;
+        for (int i = 0; i < divBtn.Length; i++)
+        {
+            if (!IsPointerOver(divBtn[i]))
+                continue;
+            int chosenId = DivinationManager.GetChosenId(bindPlayer, i);
+            if (chosenId == 0 || !DivinationConfig.HasConfig(chosenId))
+                return false;
+            var tip = PanelManager.Instance.GetTooltip<TooltipDivination>();
+            if (tip == null)
+            {
+                GameLog.Warn("BagControl.TryShowDivTooltipAtPointer: 占卜提示创建失败");
+                return false;
+            }
+            tip.ShowTooltip(chosenId);
+            return true;
+        }
+        return false;
+    }
+
+    private static bool IsPointerOver(Button btn)
+    {
+        if (btn == null || !btn.gameObject.activeInHierarchy)
+            return false;
+        var rt = btn.transform as RectTransform;
+        if (rt == null)
+            return false;
+        return RectTransformUtility.RectangleContainsScreenPoint(rt, Input.mousePosition, WorldManager.Instance.uiCamera);
+    }
+
+    private Sprite LoadDivBtnSprite(string path)
+    {
+        var sprite = Resources.Load<Sprite>(path);
+        if (sprite == null)
+            GameLog.Error("BagControl 加载占卜按钮图标失败: " + path);
         return sprite;
     }
 
@@ -858,6 +1064,13 @@ public class BagControl : MonoBehaviour, IPanelEvent
         var p1 = GameManager.Instance.GetPlayer(bindPlayer.pid);
         var itemCfg = ItemConfig.GetConfig(itemCardId);
 
+        // 礼盒道具：不能装备到英雄，转为打开礼盒面板
+        if (GiftBoxManager.IsGiftBoxEffect(itemCfg.Effect))
+        {
+            OpenGiftBoxPanel(itemCardId);
+            return;
+        }
+
         // 改铸锤（西洋镜）：拖到英雄卡上使用，把该英雄的所有装备随机改铸，不参与装备/消耗逻辑
         if (itemCfg.Effect == "tpreroll")
         {
@@ -875,11 +1088,13 @@ public class BagControl : MonoBehaviour, IPanelEvent
         // 使用限制：目标英雄需属于该技能的好友羁绊组（如万民书限定「仁」）；经验消耗品在英雄满级时不可使用
         if (!p1.CanUseItemToHero(heroCardId, itemCardId))
         {
-            if (itemCfg.Effect == "tpexp")
+            if (itemCfg.Effect == "tpexp" || itemCfg.Effect == "tpexp2")
             {
                 bool maxLevel = p1.cards.TryGetValue(heroCardId, out int exp) && HeroSelectionTool.IsHeroCardMaxLevel(exp);
                 if (maxLevel)
                     SystemTip.Show($"英雄已满级，无法使用道具{itemCfg.Name}");
+                else if (itemCfg.Effect == "tpexp2")
+                    SystemTip.Show($"道具{itemCfg.Name}仅可对品质{GameConst.ExpItemHighMinHeroQuality}~{GameConst.ExpItemHighMaxHeroQuality}的英雄使用");
                 else
                     SystemTip.Show($"道具{itemCfg.Name}仅可对品质1~{GameConst.ExpItemMaxHeroQuality}的英雄使用");
             }
@@ -1528,6 +1743,62 @@ public class BagControl : MonoBehaviour, IPanelEvent
         }
     }
 
+    // 获得道具的飞入动画：图标从屏幕中心依次飞向背包物品区（小跳一下再飞），全部落地后回调（用于刷新背包显示新道具）
+    public void PlayItemsFlyToBag(List<int> itemIds, System.Action onComplete)
+    {
+        if (itemIds == null || itemIds.Count == 0 || bagItemRegion == null)
+        {
+            onComplete?.Invoke();
+            return;
+        }
+
+        const float iconSize = 80f;
+        const float jumpDuration = 0.2f; // 道具从屏幕中心先小跳起来
+        const float flyDuration = 0.4f;  // 飞向物品区
+        const float jumpPower = 60f;     // 小跳高度
+        const float interval = 0.08f;    // 多个道具依次出发的间隔
+
+        // 临时图标容器挂在物品区同层（UpdateView 只清物品区/英雄区子物体，不影响它），动画结束整体销毁
+        GameObject containerObj = new GameObject("ItemFlyAnim", typeof(RectTransform));
+        RectTransform container = containerObj.GetComponent<RectTransform>();
+        container.SetParent(bagItemRegion.transform.parent, false);
+        container.anchoredPosition = Vector2.zero;
+        container.SetAsLastSibling();
+
+        Vector2 bagPos = ToContainerPos(container, bagItemRegion.transform as RectTransform);
+        Vector2 start = GetScreenCenterPos(container);
+
+        int done = 0;
+        int total = 0;
+        for (int i = 0; i < itemIds.Count; i++)
+        {
+            Image icon = CreateTempItemIcon(container, itemIds[i], start, iconSize);
+            if (icon == null)
+                continue;
+            total++;
+
+            Sequence iconSeq = DOTween.Sequence().SetUpdate(true).SetDelay(interval * i);
+            iconSeq.Append(icon.rectTransform.DOJumpAnchorPos(start + new Vector2(0f, jumpPower), jumpPower * 0.5f, 1, jumpDuration));
+            iconSeq.Append(icon.rectTransform.DOAnchorPos(bagPos, flyDuration).SetEase(Ease.InQuad));
+            iconSeq.Join(icon.rectTransform.DOScale(0.7f, flyDuration));
+            iconSeq.OnComplete(() =>
+            {
+                done++;
+                if (done >= total)
+                {
+                    Destroy(containerObj);
+                    onComplete?.Invoke();
+                }
+            });
+        }
+
+        if (total == 0)
+        {
+            Destroy(containerObj);
+            onComplete?.Invoke();
+        }
+    }
+
     // 物品消耗/出售1个后的格子刷新：每件一格，消耗后直接移除该格
     private void RemoveCell(int itemCardId)
     {
@@ -1614,6 +1885,22 @@ public class BagControl : MonoBehaviour, IPanelEvent
         // 英雄查 cards，物品查 items
         if (ConfigManager.IsHeroCard(cell.cardId) ? !bindPlayer.cards.ContainsKey(cell.cardId) : !bindPlayer.HasCard(cell.cardId))
             return;
+
+        // 礼盒道具：点击打开礼盒面板（关闭后保留在背包，可再次点击打开）
+        if (!ConfigManager.IsHeroCard(cell.cardId) && GiftBoxManager.IsGiftBoxItem(cell.cardId))
+            OpenGiftBoxPanel(cell.cardId);
+    }
+
+    // 打开礼盒面板：等级不足时提示并阻止开启（礼盒保留在背包，背包中会叠禁用角标）
+    public void OpenGiftBoxPanel(int boxItemId)
+    {
+        int needLv = GiftBoxManager.GetRequiredLevel(boxItemId);
+        if (needLv > bindPlayer.level)
+        {
+            SystemTip.Show($"到达{needLv}级后才能开启该礼盒");
+            return;
+        }
+        PanelManager.Instance.ShowGiftBox(bindPlayer.pid, boxItemId);
     }
 
     // 一次性销毁所有缓存的 cell 对象的函数

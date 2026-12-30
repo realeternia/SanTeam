@@ -260,9 +260,6 @@ public class WorldManager : MonoBehaviour
             }
         }
         var newMapId = testMapCfg != null ? testMapCfg.Id : RollMapId(roundCfg.MapWeights);
-        // 调试构建下固定地图便于验证；正式包按回合配置权重随机
-        if (Debug.isDebugBuild)
-            newMapId = newMapId;
         if (mapInfo == null || newMapId != mapInfo.Mapid)
         {
             // 打印加载耗时
@@ -341,6 +338,10 @@ public class WorldManager : MonoBehaviour
         else
             GameLog.Info("[BattleInit] 调试阵容已关闭国家护盾，跳过 FactionShieldManager");
         GameLog.Debug("[BattleInit] factionShield done");
+
+        // 占卜（强化符文）战斗类加成：开战属性/条件属性/成长加成/技能暴击（在技能 BattleBegin 之前施加）
+        DivinationManager.ApplyBattleModifiers(chessList);
+        GameLog.Debug("[BattleInit] divination done");
 
         // 战斗开始技能：必须等在好友特殊技能授予之后，否则 BattleBegin 型技能（如偷袭/智勇）取不到技能
         foreach (var chess in chessList.ToArray()) //防止召唤
@@ -3299,6 +3300,8 @@ public class WorldManager : MonoBehaviour
     {
         if(killerPlayerId >= 0 && killerPlayerId < killMark.Length && dieUnit.isHero)
             killMark[killerPlayerId]++;
+        // 占卜阵亡钩子：无装备英雄阵亡掉金（有用之材）、敌人倒下治疗最近己方（治疗法球）
+        DivinationManager.OnUnitDying(dieUnit, killerPlayerId);
         // 从chessList中移除死亡单位
         RemoveChess(dieUnit);
 

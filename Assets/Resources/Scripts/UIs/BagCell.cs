@@ -27,6 +27,7 @@ public class BagCell : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragH
 
     public Image expBar;
     public Image borderImg;
+    public Image lockOverlay; // 礼盒等级不足时叠加的禁用角标（无法使用提示）
 
     private GameObject dragInstance;
     private Transform originalParent;
@@ -166,6 +167,14 @@ public class BagCell : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragH
         if (textItemCount != null)
             textItemCount.text = count > 1 ? count.ToString() : "";
 
+        // 礼盒等级不足：叠加禁用角标（表示暂时无法使用/开启）
+        if (lockOverlay != null)
+        {
+            bool locked = GiftBoxManager.IsGiftBoxItem(cardId)
+                          && bagControl != null && bagControl.bindPlayer != null
+                          && !GiftBoxManager.CanOpenByLevel(bagControl.bindPlayer, cardId);
+            lockOverlay.gameObject.SetActive(locked);
+        }
     }
 
 

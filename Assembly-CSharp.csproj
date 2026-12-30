@@ -68,6 +68,11 @@
     <Compile Include="Assets\Resources\Scripts\UIs\BagCellPointerForwarder.cs" />
     <Compile Include="Assets\Resources\Scripts\UIs\TooltipHero.cs" />
     <Compile Include="Assets\Resources\Scripts\Configs\SystemAttrConfig_s.cs" />
+    <Compile Include="Assets\Resources\Scripts\Configs\DivinationConfig_s.cs" />
+    <Compile Include="Assets\Resources\Scripts\Tools\DivinationManager.cs" />
+    <Compile Include="Assets\Resources\Scripts\Tools\GiftBoxManager.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\TooltipDivination.cs" />
+    <Compile Include="Assets\Resources\Scripts\UIs\GiftBoxPanelControl.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Skill\SkillBondAttackMpGain.cs" />
     <Compile Include="Assets\MasterMagicFX\Scripts\Miscs\MEffectExample.cs" />
     <Compile Include="Assets\Resources\Scripts\Combat\Buff\BuffTaunt.cs" />

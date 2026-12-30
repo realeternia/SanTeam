@@ -155,7 +155,7 @@ public static class PostGameSimulator
         }
 
         var offers = BuildHeadlessOffers(player);
-        int guard = player.gold / CardShopManager.RefreshGoldCost + 10;
+        int guard = player.gold / CardShopManager.RefreshGoldCost + player.freeRefreshCount + 10;
         while (guard-- > 0)
         {
             // AI 买卡会把报价标记为已售出，这里按未售出的卡重新参与评分
@@ -167,7 +167,9 @@ public static class PostGameSimulator
             if (!PlayerAI.ShouldAiRefresh(player, unsold))
                 break;
 
-            player.SubGold(CardShopManager.RefreshGoldCost, false);
+            if (!DivinationManager.TryPayRefresh(player))
+                break;
+            DivinationManager.OnShopRefreshed(player);
             offers = BuildHeadlessOffers(player);
         }
     }

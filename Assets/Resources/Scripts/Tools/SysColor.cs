@@ -192,6 +192,7 @@ public static class SysColor
         public static readonly Color SaveTime = new Color(0.7f, 0.7f, 0.7f);  // 存档-时间灰
         public static readonly Color SaveItemSelected = new Color(0.12f, 0.32f, 0.16f, 1f); // 存档项选中-暗绿
         public static readonly Color BtnClickedGray = new Color(0.4f, 0.4f, 0.4f, 1f); // 已点击按钮置灰
+        public static readonly Color LockedIconGray = new Color(0.35f, 0.35f, 0.35f, 1f); // 未解锁图标置灰
     }
 
     public static class Battle
@@ -337,6 +338,27 @@ public static class SysColor
         public static readonly Color ItemPanel = new Color(0.6037736f, 0.46531343f, 0.13955145f); // 道具卡面板默认色
         public static readonly Color LockOn = new Color(1f, 0.2f, 0.2f, 1f);             // 锁定图标-红
         public static readonly Color LockOff = Color.white;                              // 未锁定图标-白
+    }
+
+    // 占卜图标品质染色（图标资源只保留品质1基础图，运行时按品质染色：1灰 2蓝 3金）
+    public static class Divination
+    {
+        public static readonly Color Quality1 = new Color(0.78f, 0.80f, 0.84f, 1f); // 品质1-灰
+        public static readonly Color Quality2 = new Color(0.42f, 0.70f, 1f, 1f);    // 品质2-蓝
+        public static readonly Color Quality3 = new Color(1f, 0.84f, 0.32f, 1f);    // 品质3-金
+        public static readonly Color CardNormalBg = new Color(0.78f, 0.82f, 0.88f, 0.96f);   // 候选卡片默认底色（压暗冷色，叠在石板底图上）
+        public static readonly Color CardSelectedBg = new Color(1.45f, 1.3f, 1f, 1f);       // 候选卡片选中高亮底色（暖金提亮）
+
+        /// <summary>按占卜品质返回图标染色（1灰 2蓝 3金）</summary>
+        public static Color GetQualityTint(int quality)
+        {
+            switch (quality)
+            {
+                case 2: return Quality2;
+                case 3: return Quality3;
+                default: return Quality1;
+            }
+        }
     }
 
     // 战斗飘字颜色

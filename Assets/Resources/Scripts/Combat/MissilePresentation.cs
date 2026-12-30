@@ -637,8 +637,6 @@ public class MissilePresentation : MonoBehaviour
     private static float GetOrbitAngleDegrees(float time)
     {
         float baseAngle = time * OrbitAngularSpeedDegrees;
-        if (OrbitSpeedVariance <= 0f || OrbitSpeedVarianceFrequency <= 0f)
-            return baseAngle;
         // 角速度 = OrbitAngularSpeedDegrees * (1 + OrbitSpeedVariance * sin(time * freq))，积分得到角度
         float modulation = OrbitAngularSpeedDegrees * OrbitSpeedVariance / OrbitSpeedVarianceFrequency
             * Mathf.Cos(time * OrbitSpeedVarianceFrequency);

@@ -14,16 +14,16 @@ public static class PlayerAI
     /// <summary>第2/3次许愿只允许品质 ≥ 本值的预设卡（即 Q4/Q5）</summary>
     private const int PresetWishMinQuality = 4;
 
-    // 许愿阶段（第10/25/40回合）：AI 自动选择1个许愿英雄，选中的英雄在商店出卡权重×3，且同一英雄不会重复许愿。
-    //   第1次（10回合）：优先许愿预设名单里当前等级最高的蓝卡(品质3)，名单里没有蓝卡时随机一张蓝卡
-    //   第2/3次（25/40回合）：只许愿上阵且属于预设名单的 Q4/Q5 卡（同品质比卡等级，再随机）
+    // 许愿阶段（4/6/8级）：AI 自动选择1个许愿英雄，选中的英雄在商店出卡权重×3，且同一英雄不会重复许愿。
+    //   第1次（4级）：优先许愿预设名单里当前等级最高的蓝卡(品质3)，名单里没有蓝卡时随机一张蓝卡
+    //   第2/3次（6/8级）：只许愿上阵且属于预设名单的 Q4/Q5 卡（同品质比卡等级，再随机）
     public static void CheckWish(PlayerInfo playerInfo, int wishSlot)
     {
         if (playerInfo == null || playerInfo.isEliminated)
             return;
         if (HeroSelectionTool.GetWishHeroId(playerInfo, wishSlot) != 0)
             return; // 该槽位已许愿，选定后不可修改
-        if (!HeroSelectionTool.IsWishSlotUnlocked(wishSlot))
+        if (!HeroSelectionTool.IsWishSlotUnlocked(playerInfo, wishSlot))
             return;
 
         int heroId = wishSlot == 0 ? PickFirstWishHero(playerInfo) : PickPresetWishHero(playerInfo);
@@ -384,7 +384,7 @@ public static class PlayerAI
             return false;
         if (FilterOffers(playerInfo, offers).Count > 0 && !IsRichGold(playerInfo))
             return false;
-        return playerInfo.gold >= CardShopManager.RefreshGoldCost;
+        return playerInfo.freeRefreshCount > 0 || playerInfo.gold >= DivinationManager.GetRefreshCost(playerInfo);
     }
 
     public static bool AiCheckBuyCard(PlayerInfo playerInfo, List<ShopOffer> offers, bool forceIndependentRates = false)

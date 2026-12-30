@@ -189,9 +189,9 @@ public class IndependentShopMode : ShopMode
         var acting = GetActingPlayer();
         if (acting == null || acting.isAI)
             return;
-        if (acting.gold < CardShopManager.RefreshGoldCost)
+        if (!DivinationManager.CanRefresh(acting))
         {
-            SystemTip.Show($"金币不足，刷新需要{CardShopManager.RefreshGoldCost}金币");
+            SystemTip.Show($"金币不足，刷新需要{DivinationManager.GetRefreshCost(acting)}金币");
             return;
         }
         RefreshShopFor(acting.pid);
@@ -236,7 +236,7 @@ public class IndependentShopMode : ShopMode
 
             // 买卡/刷新循环：刷新次数不设上限，金币花光（付不起刷新费）自然结束；
             // 迭代上限按初始金币推算（每次买卡或刷新至少消耗 RefreshGoldCost），仅作防死循环保护
-            int guard = player.gold / CardShopManager.RefreshGoldCost + 10;
+            int guard = player.gold / CardShopManager.RefreshGoldCost + player.freeRefreshCount + 10;
             while (guard-- > 0)
             {
                 // 每次购买后重新拉取报价：AI 隐藏商店买入会把报价标记为已售出，需过滤，避免重复买同一张
@@ -350,13 +350,18 @@ public class IndependentShopMode : ShopMode
         return list;
     }
 
-    // 花 2 金重掷某玩家自己的全部 5 格
+    // 花 2 金重掷某玩家自己的全部 5 格（占卜可提供免费刷新次数/刷新费用修正）
     private void RefreshShopFor(int pid)
     {
         var player = GameManager.Instance.GetPlayer(pid);
-        player.gold -= CardShopManager.RefreshGoldCost;
+        if (!DivinationManager.TryPayRefresh(player))
+        {
+            GameLog.Warn($"刷新商店失败：玩家{pid} 金币与免费刷新次数均不足");
+            return;
+        }
         if (player.goldText != null)
             player.goldText.text = player.gold.ToString();
+        DivinationManager.OnShopRefreshed(player);
 
         var acting = GetActingPlayer();
         if (acting != null && acting.pid == pid)

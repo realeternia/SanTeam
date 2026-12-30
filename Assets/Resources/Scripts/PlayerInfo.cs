@@ -119,9 +119,14 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     public string imgPath{ get { return "Textures/" + playerConfig.Imgpath; } }
     public Color lineColor;
     public int likeCount = 2; //最多两张
-    // 许愿英雄：3个槽位分别在第10/25/40回合解锁，0=未选；选定后不可修改，商店出卡权重×3
+    // 许愿英雄：3个槽位分别在4/6/8级解锁，0=未选；选定后不可修改，商店出卡权重×3
     [CustomSerializeField]
     public int[] wishHeroes = new int[GameConst.WishSlotCount];
+    // 占卜（强化符文）状态：已选配置Id、延迟/周期奖励、次数计数器等，随存档保存
+    [CustomSerializeField]
+    public DivinationManager.DivinationState divination = new DivinationManager.DivinationState();
+    // 免费商店刷新次数（占卜/奖励获得，刷新时优先消耗）
+    public int freeRefreshCount = 0;
     // 场外装备天赋：本局已领取的方形装备天赋Id（0=空槽），随单局存档持久化，重开清空
     [CustomSerializeField]
     public int[] studentEquipClaims = new int[StudentEquipClaimSlots];
@@ -167,6 +172,8 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         mark = GameConst.PlayerInitLife;
         isEliminated = false;
         ResetPvpHistory();
+        divination = new DivinationManager.DivinationState();
+        freeRefreshCount = 0;
         ApplyEliminatedState();
 
         SetPlayerData();
@@ -205,6 +212,8 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         attrAddons.Clear();
         likeCount = 2;
         wishHeroes = new int[GameConst.WishSlotCount];
+        divination = new DivinationManager.DivinationState();
+        freeRefreshCount = 0;
         studentEquipClaims = new int[StudentEquipClaimSlots];
         lastFightMark = 0;
         lastDamage = 0;
@@ -218,7 +227,6 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         SetPlayerData();
         EnsureSoldierCells();
         UpdateView();
-        GameLog.Debug($"玩家{pid} 已重置为新游戏初始状态");
     }
 
     /// <summary>人类席位切换 AI 托管（仅人类席位可用；托管中 isAI=true 由 AI 自动买卡/布阵/结算）</summary>
@@ -384,6 +392,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         g += GetItemPAttr("roundgold");
         g += GetFriendGold();
+        g += DivinationManager.GetRoundGoldBonus(this);
         AddGold(g);
     }
 
@@ -461,13 +470,23 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         if (!ConfigManager.HeroHasFriendSkill(heroId, itemCfg.LimitSkillSname))
             return false;
 
-        if (itemCfg.Effect == "tpexp")
+        // 礼盒道具不能装备/直接作用到英雄，点击在背包中打开选择面板
+        if (GiftBoxManager.IsGiftBoxEffect(itemCfg.Effect))
+            return false;
+
+        if (itemCfg.Effect == "tpexp" || itemCfg.Effect == "tpexp2")
         {
             int exp;
             if (!cards.TryGetValue(heroId, out exp) || HeroSelectionTool.IsHeroCardMaxLevel(exp))
                 return false;
             int quality = HeroScenario.GetQuality(heroId);
-            if (quality < 1 || quality > GameConst.ExpItemMaxHeroQuality)
+            if (itemCfg.Effect == "tpexp2")
+            {
+                // 高级版：仅限品质3~5（蓝/紫/紫金）
+                if (quality < GameConst.ExpItemHighMinHeroQuality || quality > GameConst.ExpItemHighMaxHeroQuality)
+                    return false;
+            }
+            else if (quality < 1 || quality > GameConst.ExpItemMaxHeroQuality)
                 return false;
         }
         return true;
@@ -482,10 +501,17 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             var failCfg = ItemConfig.GetConfig(itemId);
             if (failCfg == null)
                 GameLog.Error($"道具使用失败：道具配置不存在 itemId={itemId}");
-            else if (failCfg.Effect == "tpexp")
+            else if (failCfg.Effect == "tpexp" || failCfg.Effect == "tpexp2")
             {
                 int quality = HeroScenario.GetQuality(heroId);
-                if (quality < 1 || quality > GameConst.ExpItemMaxHeroQuality)
+                if (failCfg.Effect == "tpexp2")
+                {
+                    if (quality < GameConst.ExpItemHighMinHeroQuality || quality > GameConst.ExpItemHighMaxHeroQuality)
+                        GameLog.Warn($"道具{itemId}使用失败：英雄{heroId}品质{quality}超出允许范围{GameConst.ExpItemHighMinHeroQuality}~{GameConst.ExpItemHighMaxHeroQuality}，已取消");
+                    else
+                        GameLog.Warn($"道具{itemId}使用失败：英雄{heroId}未持有或已满级，无法增加经验，已取消");
+                }
+                else if (quality < 1 || quality > GameConst.ExpItemMaxHeroQuality)
                     GameLog.Warn($"道具{itemId}使用失败：英雄{heroId}品质{quality}超出允许范围1~{GameConst.ExpItemMaxHeroQuality}，已取消");
                 else
                     GameLog.Warn($"道具{itemId}使用失败：英雄{heroId}未持有或已满级，无法增加经验，已取消");
@@ -497,7 +523,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
         var itemCfg = ItemConfig.GetConfig(itemId);
         if (itemCfg.Effect == "tpexp")
-            cards[heroId] += 1; // 经验消耗品：直接增加英雄卡经验（满级已在上方拦截）
+            cards[heroId] += 1; // 原版经验消耗品：+1 经验（满级已在上方拦截）
+        else if (itemCfg.Effect == "tpexp2")
+            cards[heroId] += GameConst.ExpItemHighGain; // 高级版经验消耗品：+2 经验（品质3~5）
         else
             AddAttrAddon(heroId, HeroSelectionTool.GetCardAttr(this, itemId, 1));
         RemoveCard(itemId, 1);
@@ -579,6 +607,27 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
                 count++;
         }
         return count;
+    }
+
+    // 消耗指定数量的背包空闲道具（未装备副本），数量不足返回 false
+    public bool ConsumeFreeItems(int itemId, int count)
+    {
+        if (count <= 0)
+            return true;
+        if (GetItemFreeCount(itemId) < count)
+            return false;
+        for (int i = 0; i < count; i++)
+        {
+            for (int k = items.Count - 1; k >= 0; k--)
+            {
+                if (items[k].ItemId == itemId && items[k].HeroId == 0)
+                {
+                    items.RemoveAt(k);
+                    break;
+                }
+            }
+        }
+        return true;
     }
 
     // 该装备已被装备的数量（跨所有英雄统计）
@@ -853,8 +902,10 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         }
 
         SubGold(price, isHero);
+        int oldExp = 0;
         if (isHero && cards.TryGetValue(cardId, out int exp))
         {
+            oldExp = exp;
             cards[cardId] = exp + 1;
         }
         else if (isHero)
@@ -867,7 +918,11 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             GameLog.Warn($"物品不参与商店购买 cardId={cardId}");
         }
         if (isHero)
+        {
+            // 占卜：下个英雄直接升星（锻造挚友/挑个好伙计）、升至3星发金（数星星）
+            DivinationManager.OnBuyCard(this, cardId, oldExp, cards[cardId]);
             boughtThisShopCards.Add(cardId); // 当回合买入的新卡当回合不卖
+        }
         // AI 买卡默认后台结算不播音效；需要给人类展示 AI 选牌过程时正常播放
         if (!isAI || CardShopManager.AiPresentationVisible)
             GameManager.Instance.PlaySound("Sounds/gold");
@@ -894,7 +949,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     {
         if (!CanAutoEquipHero(heroId))
             return;
-        foreach (int pos in GameConst.HeroCells)
+        foreach (int pos in GetActiveHeroCells())
         {
             if (battleCards[pos] == 0)
             {
@@ -1242,12 +1297,16 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         if (!isAI)
             return;
 
+        // 礼盒道具：AI 自动按候选随机选一个打开，避免长期滞留在背包
+        GiftBoxManager.AutoOpenForAI(this);
+
         var freeItemIds = items
             .Where(slot => slot.HeroId == 0)
             .Select(slot => slot.ItemId)
             .Where(itemId => ItemConfig.HasConfig(itemId)
                              && (ItemConfig.GetConfig(itemId).Effect == "tpattr"
-                                 || ItemConfig.GetConfig(itemId).Effect == "tpexp"))
+                                 || ItemConfig.GetConfig(itemId).Effect == "tpexp"
+                                 || ItemConfig.GetConfig(itemId).Effect == "tpexp2"))
             .ToList();
 
         if (freeItemIds.Count == 0)
@@ -1266,7 +1325,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
             // 经验消耗品：优先给品质最高的可用英雄，同品质取培养度(exp)最高的
             int heroId;
-            if (itemCfg != null && itemCfg.Effect == "tpexp")
+            if (itemCfg != null && (itemCfg.Effect == "tpexp" || itemCfg.Effect == "tpexp2"))
             {
                 heroId = 0;
                 int bestQuality = 0;
@@ -1413,7 +1472,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         List<Tuple<int, int>> newResult = new List<Tuple<int, int>>(count);
         for (int i = 0; i < count; i++)
             newResult.Add(null);
-        var heroCells = GameConst.HeroCells;
+        int[] heroCells = GetActiveHeroCells().ToArray();
         List<Tuple<int, int>> pos123 = new List<Tuple<int, int>>();
         List<Tuple<int, int>> pos456 = new List<Tuple<int, int>>();
 
@@ -1517,6 +1576,8 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         resultText.text = mark.ToString();
         // 玩家等级体系：战斗获胜/失败获得经验（参考金铲铲，节奏放慢一倍：胜利+2，失败+1）
         AddExp(isWin ? GameConst.BattleWinExp : GameConst.BattleLoseExp);
+        // 占卜：玩家对战胜负类奖励（存心失利/跟上节奏/耐心学习/武者之心等）
+        DivinationManager.OnBattleResult(this, isWin, isPvp);
 
         // 场外账号战绩：PvP 战绩/科技点/分数归属绑定的存档玩家（普通 AI 的 SavePlayerId=0 不记录）
         if (isPvp)
@@ -1618,13 +1679,24 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
 
     // ---- 玩家等级体系 ----
 
-    // 当前等级可用的上阵格子数（10级后9个格子全解锁）
+    // 当前等级可用的上阵格子数（10级后9个格子全解锁；占卜 slotPlus 效果可额外加格）
     public int GetSlotCount()
     {
         var lv = Mathf.Clamp(level, 1, GameConst.PlayerMaxLevel);
-        if (PlayerLevelConfig.HasConfig(lv))
-            return Mathf.Min(PlayerLevelConfig.GetConfig(lv).SlotCount, GameConst.PlayerMaxSlot);
-        return Mathf.Min(lv, GameConst.PlayerMaxSlot);
+        int baseSlots = PlayerLevelConfig.HasConfig(lv) ? PlayerLevelConfig.GetConfig(lv).SlotCount : lv;
+        int bonus = DivinationManager.GetSlotBonus(this);
+        int maxCells = Mathf.Min(GameConst.PlayerMaxSlot, GameConst.HeroCells.Length + GameConst.HeroExtraCells.Length);
+        return Mathf.Min(baseSlots + bonus, maxCells);
+    }
+
+    // 当前可用的英雄格：基础9格 + 上阵格加成解锁的额外格（自动布阵/自动上阵按此顺序取用）
+    public List<int> GetActiveHeroCells()
+    {
+        var cells = new List<int>(GameConst.HeroCells);
+        int extra = Mathf.Max(0, GetSlotCount() - GameConst.HeroCells.Length);
+        for (int i = 0; i < extra && i < GameConst.HeroExtraCells.Length; i++)
+            cells.Add(GameConst.HeroExtraCells[i]);
+        return cells;
     }
 
     // 升到下一级所需经验（满级返回0）
@@ -1670,6 +1742,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         if (lv != level)
         {
             int gained = lv - level;
+            int oldLevel = level;
             level = lv;
             // 士兵随玩家升级自然升级（上限 SoldierMaxLevel）；额外花金币升级由 SodLvup 追加
             soldierLevel = Mathf.Min(soldierLevel + gained, GameConst.SoldierMaxLevel);
@@ -1679,18 +1752,20 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             // 人类玩家升级后刷新商店稀有度概率文本（独立买卡模式按等级刷牌）
             if (isHumanSeat && CardShopManager.Instance != null)
                 CardShopManager.Instance.RefreshRateText();
+            DivinationManager.OnLevelUp(this, oldLevel, level);
             GameLog.Debug($"玩家{pid} 升级到 {level} 级，上阵格子 {GetSlotCount()}，士兵等级 {soldierLevel}，士兵 {GetSoldierMeleeCount()}步+{GetSoldierRangedCount()}弓，剩余经验 {exp}");
         }
     }
 
-    // 用金币购买经验（参考金铲铲：4金币=4经验；UI后续接入）
+    // 用金币购买经验（参考金铲铲：4金币=4经验；占卜「上进心」可降低费用、「升级咯！」可增加经验）
     public bool BuyExp()
     {
-        var cost = GameConst.ExpBuyGoldCost;
-        var amount = GameConst.ExpBuyAmount;
+        var cost = Mathf.Max(0, GameConst.ExpBuyGoldCost + DivinationManager.GetExpBuyCostDelta(this));
+        var amount = Mathf.Max(0, GameConst.ExpBuyAmount + DivinationManager.GetExpBuyBonus(this));
         if (gold < cost)
             return false;
-        SubGold(cost, false);
+        if (cost > 0)
+            SubGold(cost, false);
         AddExp(amount);
         return true;
     }
@@ -1841,6 +1916,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         ConsumeItemCount(rcp.ItemB, rcp.ItemBcount);
         // 产出结果
         AddItemCountDirect(rcp.ResultId, rcp.ResultCount);
+        DivinationManager.OnCombine(this);
         GameLog.Debug(string.Format("背包合成：玩家{0} 消耗{1}x{2}+{3}x{4} 合成{5}x{6}",
             pid, rcp.ItemA, rcp.ItemAcount, rcp.ItemB, rcp.ItemBcount, rcp.ResultId, rcp.ResultCount));
         return true;
@@ -2108,6 +2184,8 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             teamId = -1;
             likeCount = 2;
             wishHeroes = new int[GameConst.WishSlotCount];
+            divination = new DivinationManager.DivinationState();
+            freeRefreshCount = 0;
             nextSkip = false;
             lastDamage = 0;
             boughtThisShopCards.Clear();
