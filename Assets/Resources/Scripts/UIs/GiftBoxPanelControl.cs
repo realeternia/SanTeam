@@ -5,10 +5,11 @@ using UnityEngine;
 using UnityEngine.UI;
 using TMPro;
 
-// 礼盒面板（GameGiftBoxPanel.prefab，由 PanelManager.ShowGiftBox 运行时挂载本组件）：
+// 礼盒面板（GameGiftBoxPanel.prefab，由 PanelManager.ShowGiftBox / ShowDivinationReveal / ShowDivinationChoice 运行时挂载本组件）：
 // - 候选选择型（装备礼盒/工匠礼盒/羁绊礼盒）：展示候选格，悬停显示道具 Tooltip，点击选中高亮，点底部「确定」消耗礼盒并发放；
-// - 开箱展示型（英雄礼盒/奖励礼盒）：展示开出的英雄卡/道具/文本奖励，悬停显示 Tooltip，点「领取」消耗礼盒并发放；
-// 关闭按钮只关闭面板不消耗礼盒，可稍后在背包再次点击打开。
+// - 直接选择型（占卜工匠奖励）：展示候选成装，点击选中高亮，点底部「确定」直接发放所选道具（不消耗礼盒、隐藏关闭按钮）；
+// - 结果展示型（占卜奖励弹窗）：展示掷出的英雄卡/道具（可混合），悬停显示 Tooltip，隐藏关闭按钮，只能点「确认领取」；
+// 候选选择型关闭按钮只关闭面板不消耗礼盒，可稍后在背包再次点击打开。
 public class GiftBoxPanelControl : MonoBehaviour
 {
     private const int GridColumns = 6;      // 每行候选格数量
@@ -28,11 +29,15 @@ public class GiftBoxPanelControl : MonoBehaviour
     private int pid;
     private int boxItemId;
     private Action onClosed;
+    private Action onConfirm; // 结果展示型：点「确认领取」时执行的发放回调
+    private List<GiftBoxEntry> revealEntries; // 结果展示型：外部传入的展示条目
     private GiftBoxMode mode;
     private readonly List<GiftBoxEntry> cellTargets = new List<GiftBoxEntry>(); // 与 cellRects 一一对应
     private readonly List<RectTransform> cellRects = new List<RectTransform>();
     private int hoverIndex = -1;
     private int selectedChoiceId; // 候选选择型礼盒当前选中的道具Id（0=未选）
+    private List<int> directChoices; // 直接选择型：候选道具Id列表
+    private Action<int> directOnConfirm; // 直接选择型：点「确定」时回传所选道具Id
     private bool controlsBound;
 
     private void Awake()
@@ -79,13 +84,17 @@ public class GiftBoxPanelControl : MonoBehaviour
         return t.GetComponent<T>();
     }
 
-    /// <summary>打开礼盒面板：按礼盒配置生成候选/展示内容</summary>
+    /// <summary>打开礼盒面板：按礼盒配置生成候选内容（候选选择型）</summary>
     public void ShowGiftBox(int pid, int boxItemId, Action onClosed)
     {
         BindControls();
         this.pid = pid;
         this.boxItemId = boxItemId;
         this.onClosed = onClosed;
+        onConfirm = null;
+        revealEntries = null;
+        directChoices = null;
+        directOnConfirm = null;
         hoverIndex = -1;
         if (content == null || cellTemplate == null)
             return;
@@ -111,11 +120,83 @@ public class GiftBoxPanelControl : MonoBehaviour
         var boxCfg = ItemConfig.GetConfig(boxItemId);
         if (titleText != null)
             titleText.text = boxCfg.Name;
+        if (closeBtn != null)
+            closeBtn.gameObject.SetActive(true);
         if (confirmBtn != null)
         {
             confirmBtn.gameObject.SetActive(true);
             if (confirmLabel != null)
-                confirmLabel.text = mode == GiftBoxMode.Choice ? "确定" : "领取";
+                confirmLabel.text = "确定";
+        }
+        BuildCells();
+    }
+
+    /// <summary>打开结果展示弹窗（占卜奖励复用）：展示掷出的英雄/道具条目，隐藏关闭按钮，只能点「确认领取」执行 onConfirm</summary>
+    public void ShowReveal(int pid, string title, string tip, List<GiftBoxEntry> entries, Action onConfirm)
+    {
+        BindControls();
+        this.pid = pid;
+        boxItemId = 0;
+        onClosed = null;
+        this.onConfirm = onConfirm;
+        revealEntries = entries ?? new List<GiftBoxEntry>();
+        directChoices = null;
+        directOnConfirm = null;
+        mode = GiftBoxMode.Reveal;
+        hoverIndex = -1;
+        selectedChoiceId = 0;
+        if (content == null || cellTemplate == null)
+            return;
+
+        if (titleText != null)
+            titleText.text = title;
+        if (tipText != null)
+            tipText.text = tip;
+        if (closeBtn != null)
+            closeBtn.gameObject.SetActive(false);
+        if (confirmBtn != null)
+        {
+            confirmBtn.gameObject.SetActive(true);
+            if (confirmLabel != null)
+                confirmLabel.text = "确认领取";
+        }
+        BuildCells();
+    }
+
+    /// <summary>打开直接选择弹窗（占卜工匠奖励）：从候选成装中任选1件，点「确定」直接执行 onConfirm(所选道具Id)，不消耗礼盒</summary>
+    public void ShowDirectChoice(int pid, string title, string tip, List<int> choices, Action<int> onConfirm)
+    {
+        BindControls();
+        this.pid = pid;
+        boxItemId = 0;
+        onClosed = null;
+        this.onConfirm = null;
+        revealEntries = null;
+        directChoices = choices;
+        directOnConfirm = onConfirm;
+        mode = GiftBoxMode.DirectChoice;
+        hoverIndex = -1;
+        selectedChoiceId = 0;
+        if (content == null || cellTemplate == null)
+            return;
+        if (directChoices == null || directChoices.Count == 0)
+        {
+            GameLog.Error($"GiftBoxPanelControl.ShowDirectChoice: 候选列表为空 pid={pid}");
+            ClosePanel();
+            return;
+        }
+
+        if (titleText != null)
+            titleText.text = title;
+        if (tipText != null)
+            tipText.text = tip;
+        if (closeBtn != null)
+            closeBtn.gameObject.SetActive(false);
+        if (confirmBtn != null)
+        {
+            confirmBtn.gameObject.SetActive(true);
+            if (confirmLabel != null)
+                confirmLabel.text = "确定";
         }
         BuildCells();
     }
@@ -133,9 +214,17 @@ public class GiftBoxPanelControl : MonoBehaviour
             foreach (int choiceId in GiftBoxManager.GetChoices(boxItemId))
                 cellTargets.Add(new GiftBoxEntry { IsHero = false, Id = choiceId });
         }
-        else
+        else if (mode == GiftBoxMode.DirectChoice)
         {
-            cellTargets.AddRange(GiftBoxManager.GetEntries(boxItemId));
+            if (directChoices != null)
+            {
+                foreach (int choiceId in directChoices)
+                    cellTargets.Add(new GiftBoxEntry { IsHero = false, Id = choiceId });
+            }
+        }
+        else if (revealEntries != null)
+        {
+            cellTargets.AddRange(revealEntries);
         }
 
         // 展示型礼盒的纯文本奖励（金币/经验/刷新）不占格子，追加到提示行
@@ -154,11 +243,9 @@ public class GiftBoxPanelControl : MonoBehaviour
             }
         }
 
-        if (tipText != null)
+        if (tipText != null && mode == GiftBoxMode.Choice)
         {
-            string baseTip = mode == GiftBoxMode.Choice
-                ? "点击选择1件奖励，再点「确定」领取；关闭后可在背包中再次打开"
-                : "确认领取以下奖励；关闭后可在背包中再次打开";
+            string baseTip = "点击选择1件奖励，再点「确定」领取；关闭后可在背包中再次打开";
             tipText.text = textLines.Count > 0 ? baseTip + "（" + string.Join("，", textLines) + "）" : baseTip;
         }
 
@@ -237,7 +324,7 @@ public class GiftBoxPanelControl : MonoBehaviour
         if (btn != null)
         {
             btn.onClick.RemoveAllListeners();
-            if (mode == GiftBoxMode.Choice)
+            if (mode == GiftBoxMode.Choice || mode == GiftBoxMode.DirectChoice)
             {
                 btn.interactable = true;
                 int choiceId = entry.Id;
@@ -273,7 +360,7 @@ public class GiftBoxPanelControl : MonoBehaviour
         }
     }
 
-    // 点击底部按钮：候选型校验已选并消耗礼盒发放所选道具；展示型发放全部展示奖励；发放的道具飞向背包道具栏
+    // 点击底部按钮：候选型校验已选并消耗礼盒发放所选道具；结果展示型执行确认回调发放；发放的道具飞向背包道具栏
     private void OnConfirmClick()
     {
         GameManager.Instance.PlaySound("Sounds/click");
@@ -292,21 +379,44 @@ public class GiftBoxPanelControl : MonoBehaviour
                 return;
             }
             gainedItemIds.Add(selectedChoiceId);
+            PlayOpenSound();
+        }
+        else if (mode == GiftBoxMode.DirectChoice)
+        {
+            if (selectedChoiceId == 0)
+            {
+                SystemTip.Show("请先选择1件奖励");
+                return;
+            }
+            var cb = directOnConfirm;
+            directOnConfirm = null;
+            if (cb == null)
+            {
+                GameLog.Warn("GiftBoxPanelControl.OnConfirmClick: 直接选择型缺少确认回调");
+                ClosePanel();
+                return;
+            }
+            cb.Invoke(selectedChoiceId);
+            gainedItemIds.Add(selectedChoiceId);
+            GameManager.Instance.PlaySound("Sounds/equip");
         }
         else
         {
-            if (!GiftBoxManager.TryConfirmRevealBox(player, boxItemId))
+            var cb = onConfirm;
+            onConfirm = null;
+            if (cb == null)
             {
-                SystemTip.Show("礼盒已不存在或尚未满足开启条件");
+                GameLog.Warn("GiftBoxPanelControl.OnConfirmClick: 结果展示型缺少确认回调");
+                ClosePanel();
                 return;
             }
-            foreach (var entry in GiftBoxManager.GetEntries(boxItemId))
+            cb.Invoke();
+            foreach (var entry in cellTargets)
             {
-                if (!entry.IsHero && entry.Id > 0)
+                if (entry != null && !entry.IsHero && entry.Id > 0)
                     gainedItemIds.Add(entry.Id);
             }
         }
-        PlayOpenSound();
         GameManager.Instance.SaveToFile();
         ClosePanel();
         // 发放的道具飞向背包道具栏，飞完后刷新背包显示新道具
@@ -315,6 +425,8 @@ public class GiftBoxPanelControl : MonoBehaviour
 
     private void PlayOpenSound()
     {
+        if (boxItemId <= 0)
+            return;
         var boxCfg = ItemConfig.GetConfig(boxItemId);
         if (boxCfg != null && !string.IsNullOrEmpty(boxCfg.UseSound))
             GameManager.Instance.PlaySound("Sounds/" + boxCfg.UseSound);
@@ -326,10 +438,14 @@ public class GiftBoxPanelControl : MonoBehaviour
         ClosePanel();
     }
 
-    // 关闭面板（不消耗礼盒）
+    // 关闭面板（候选选择型不消耗礼盒；结果展示型已隐藏关闭按钮）
     private void ClosePanel()
     {
         hoverIndex = -1;
+        onConfirm = null;
+        revealEntries = null;
+        directChoices = null;
+        directOnConfirm = null;
         PanelManager.Instance.GetTooltip<BaseTooltip>()?.HideTooltip();
         PanelManager.Instance.HideGiftBox();
         var cb = onClosed;

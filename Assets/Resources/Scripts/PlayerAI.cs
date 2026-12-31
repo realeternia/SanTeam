@@ -384,7 +384,7 @@ public static class PlayerAI
             return false;
         if (FilterOffers(playerInfo, offers).Count > 0 && !IsRichGold(playerInfo))
             return false;
-        return playerInfo.freeRefreshCount > 0 || playerInfo.gold >= DivinationManager.GetRefreshCost(playerInfo);
+        return DivinationManager.GetFreeRefreshCount(playerInfo) > 0 || playerInfo.gold >= DivinationManager.GetRefreshCost(playerInfo);
     }
 
     public static bool AiCheckBuyCard(PlayerInfo playerInfo, List<ShopOffer> offers, bool forceIndependentRates = false)

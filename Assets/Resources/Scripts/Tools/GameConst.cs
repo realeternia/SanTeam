@@ -107,6 +107,10 @@ public static class GameConst
     public const int SoldierMeleeId = 500001;
     /// <summary>弓兵单位Id（SoldierConfig 500002，享受士兵等级加成）</summary>
     public const int SoldierRangedId = 500002;
+    /// <summary>精锐步兵单位Id（SoldierConfig 500003，占卜强化后的近战士兵）</summary>
+    public const int SoldierMeleeEliteId = 500003;
+    /// <summary>精锐弓兵单位Id（SoldierConfig 500004，占卜强化后的远程士兵）</summary>
+    public const int SoldierRangedEliteId = 500004;
 
     // ---- 占卜(divination，强化符文)机制 ----
     /// <summary>每名玩家的占卜槽位数量（与背包许愿按钮并排显示）</summary>
@@ -127,7 +131,7 @@ public static class GameConst
     public const int DivinationFrontCenterCell = 7;
     /// <summary>8 种 Q1 基础材料道具Id（占卜随机材料用）</summary>
     public static readonly int[] DivinationBaseMaterials = { 402001, 402002, 402003, 402004, 402005, 402006, 402007, 402008 };
-    /// <summary>占卜“每阶段”映射：每 8 回合为一个阶段（阶段起始回合为 1/9/17/...，与 PVE 回合对齐）</summary>
+    /// <summary>占卜“每阶段”映射：每 8 回合为一个阶段（阶段起始回合为 1/9/17/...，对应 PVE 打怪回合；描述文案统一写“每次打怪后”）</summary>
     public const int DivinationStageLength = 8;
 
     // ---- 无字天书高级版（tpexp2） ----
@@ -135,8 +139,8 @@ public static class GameConst
     public const int ExpItemHighMinHeroQuality = 3;
     /// <summary>高级经验消耗品可对英雄使用的品质上限（5：紫金）</summary>
     public const int ExpItemHighMaxHeroQuality = 5;
-    /// <summary>高级经验消耗品每本增加的英雄卡经验</summary>
-    public const int ExpItemHighGain = 2;
+    /// <summary>高级经验消耗品每本增加的英雄卡经验（与普通无字天书同为+1，仅可作用的品质范围更高）</summary>
+    public const int ExpItemHighGain = 1;
 
     // ---- 礼盒道具（giftbox）机制 ----
     /// <summary>礼盒效果前缀（ItemConfig.Effect 格式：giftbox:&lt;开启等级&gt;:&lt;类型&gt;:&lt;参数...&gt;）</summary>

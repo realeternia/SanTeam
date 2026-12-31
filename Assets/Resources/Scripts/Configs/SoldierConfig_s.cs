@@ -196,6 +196,8 @@ namespace CommonConfig
             config.Clear();
             config[500001] = new SoldierConfig(500001, "小兵", 1, 5f, 18, 240, 5.5f, 70f, 15, 0, 0, 10, 6, 0, 0f, false, "", "UnitBing", "SwordHitBlue", false, "");
             config[500002] = new SoldierConfig(500002, "远程小兵", 1, 5f, 24, 140, 7f, 50f, 15, 0, 0, 7, 29, 15, 1.5f, false, "", "UnitBing2", "BulletExplosionBlue", false, "");
+            config[500003] = new SoldierConfig(500003, "精锐步兵", 1, 5f, 36, 480, 0f, 0f, 16, 20, 10, 10, 6, 0, 0f, false, "", "UnitBing", "SwordHitBlue", false, "Textures/UnitPic/sod1_elite");
+            config[500004] = new SoldierConfig(500004, "精锐弓兵", 1, 5f, 48, 300, 0f, 0f, 16, 5, 5, 7, 35, 16, 1.5f, false, "", "UnitBing2", "BulletExplosionBlue", false, "Textures/UnitPic/sod2_elite");
             config[501001] = new SoldierConfig(501001, "法术场", 1, 5f, 0, 9999, 0f, 0f, 15, 0, 0, 0, 0, 0, 0f, true, "", "UnitSpell", "", false, "");
             config[501002] = new SoldierConfig(501002, "关羽影子", 1, 10f, 2, 2, 0f, 0f, 15, 0, 0, 10, 11, 0, 0f, false, "", "UnitHero", "SwordHitYellowCritical", false, "");
             config[502001] = new SoldierConfig(502001, "木牛流马lv1", 1, 5f, 12, 420, 0f, 0f, 12, 10, 8, 6, 3, 0, 0f, false, "", "UnitBing", "SwordHitBlue", false, "Textures/UnitPic/MuNiuLiMa");

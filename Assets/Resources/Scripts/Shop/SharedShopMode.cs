@@ -228,7 +228,7 @@ public class SharedShopMode : ShopMode
                 // 买不动时：当前无可用卡（或"钱多"）且付得起刷新费就继续刷新共享店再重估；
                 // 否则留钱到下回合。迭代上限按金币推算，仅作防死循环保护；
                 // 剩余卡全部售出时刷新无意义（RefreshSharedBoard 只刷未售出卡），直接停止
-                int guard = playerInfo.gold / CardShopManager.RefreshGoldCost + playerInfo.freeRefreshCount + 10;
+                int guard = playerInfo.gold / CardShopManager.RefreshGoldCost + DivinationManager.GetFreeRefreshCount(playerInfo) + 10;
                 while (!result && guard-- > 0
                        && PlayerAI.ShouldAiRefresh(playerInfo, offers)
                        && host.cardViews.Exists(v => !v.isSold))

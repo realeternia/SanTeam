@@ -453,6 +453,49 @@ public class PanelManager : MonoBehaviour
         ChangePanelCount(giftBoxPanel, false);
     }
 
+    // 占卜结果展示弹窗（复用礼盒面板 GameGiftBoxPanel）：展示掷出的英雄/道具条目，只能点「确认领取」执行 onConfirm
+    public void ShowDivinationReveal(int pid, string title, string tip, List<GiftBoxEntry> entries, Action onConfirm)
+    {
+        if (giftBoxPanel == null)
+            giftBoxPanel = LoadPanel("GameGiftBoxPanel");
+        if (giftBoxPanel == null)
+        {
+            GameLog.Error("PanelManager 占卜结果面板加载失败: Prefabs/UIs/GameGiftBoxPanel");
+            onConfirm?.Invoke();
+            return;
+        }
+        var control = giftBoxPanel.GetComponent<GiftBoxPanelControl>();
+        if (control == null)
+            control = giftBoxPanel.AddComponent<GiftBoxPanelControl>();
+        giftBoxPanel.SetActive(true);
+        giftBoxPanel.transform.SetAsLastSibling(); // 覆盖在背包等面板之上
+        control.ShowReveal(pid, title, tip, entries, onConfirm);
+
+        ChangePanelCount(giftBoxPanel, true);
+    }
+
+    // 占卜·工匠直选弹窗（复用礼盒面板）：从候选成装中任选1件，确认后回传所选道具Id直接发放，不产生礼盒道具
+    public void ShowDivinationChoice(int pid, string title, string tip, List<int> choices, Action<int> onConfirm)
+    {
+        if (giftBoxPanel == null)
+            giftBoxPanel = LoadPanel("GameGiftBoxPanel");
+        if (giftBoxPanel == null)
+        {
+            GameLog.Error("PanelManager 占卜选择面板加载失败: Prefabs/UIs/GameGiftBoxPanel，自动发放首个候选");
+            if (onConfirm != null && choices != null && choices.Count > 0)
+                onConfirm.Invoke(choices[0]);
+            return;
+        }
+        var control = giftBoxPanel.GetComponent<GiftBoxPanelControl>();
+        if (control == null)
+            control = giftBoxPanel.AddComponent<GiftBoxPanelControl>();
+        giftBoxPanel.SetActive(true);
+        giftBoxPanel.transform.SetAsLastSibling(); // 覆盖在背包等面板之上
+        control.ShowDirectChoice(pid, title, tip, choices, onConfirm);
+
+        ChangePanelCount(giftBoxPanel, true);
+    }
+
     // 右侧滑出侧边栏：首次从 Resources/Prefabs/SideBar 实例化并缓存，子面板预制体按 panelName 加载到 SideBar 内容节点
     public void ShowSideBar(string panelName, System.Action<GameObject> onCreated = null)
     {

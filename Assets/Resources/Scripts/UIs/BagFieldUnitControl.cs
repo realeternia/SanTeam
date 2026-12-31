@@ -31,12 +31,12 @@ public class BagFieldUnitControl : MonoBehaviour, IDropHandler, IBeginDragHandle
             heroIcon.gameObject.SetActive(false);
             jobIcon.gameObject.SetActive(false);
         }
-        else if (unitId == 500001 || unitId == 500002)
+        else if (ConfigManager.IsSoldierUnit(unitId))
         {
-            // 小兵格：近战显示bing1，远程显示bing2
+            // 小兵格：近战显示bing1，远程显示bing2；精锐兵显示带星标的精锐图标
             heroIcon.gameObject.SetActive(true);
             jobIcon.gameObject.SetActive(false);
-            heroIcon.sprite = Resources.Load<Sprite>("Textures/" + (unitId == 500001 ? "bing1" : "bing2"));
+            heroIcon.sprite = Resources.Load<Sprite>("Textures/" + GetSoldierIconName(unitId));
         }
         else
         {
@@ -254,11 +254,19 @@ public class BagFieldUnitControl : MonoBehaviour, IDropHandler, IBeginDragHandle
 
     private Sprite GetUnitSprite(int unitId)
     {
-        if (unitId == 500001)
-            return Resources.Load<Sprite>("Textures/bing1");
-        if (unitId == 500002)
-            return Resources.Load<Sprite>("Textures/bing2");
+        if (ConfigManager.IsSoldierUnit(unitId))
+            return Resources.Load<Sprite>("Textures/" + GetSoldierIconName(unitId));
         var heroCfg = HeroConfig.GetConfig(unitId);
         return Resources.Load<Sprite>("Textures/Skins/" + heroCfg.Icon);
+    }
+
+    // 小兵布阵图标名：基础步兵/弓兵用 bing1/bing2，精锐步兵/弓兵用带星标的 bing1_elite/bing2_elite
+    private static string GetSoldierIconName(int unitId)
+    {
+        if (unitId == GameConst.SoldierMeleeEliteId)
+            return "bing1_elite";
+        if (unitId == GameConst.SoldierRangedEliteId)
+            return "bing2_elite";
+        return unitId == GameConst.SoldierMeleeId ? "bing1" : "bing2";
     }
 }

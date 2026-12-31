@@ -177,7 +177,7 @@ public class CardShopManager : MonoBehaviour
         var player = GetEffectPlayer();
         if (player == null)
             return;
-        int free = player.freeRefreshCount;
+        int free = DivinationManager.GetFreeRefreshCount(player);
         int cost = DivinationManager.GetRefreshCost(player);
         if (player.pid == refreshLabelPid && free == refreshLabelFree && cost == refreshLabelCost)
             return;

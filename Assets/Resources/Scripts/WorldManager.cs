@@ -1847,12 +1847,12 @@ public class WorldManager : MonoBehaviour
         return center.position + forward * (row - half) * mapInfo.FormationCellSize + right * (col - half) * mapInfo.FormationCellSize;
     }
 
-    // 生成一个势力的5个小兵：按布阵面板中小兵摆放位置生成(近战500001/远程500002)
+    // 生成一个势力的5个小兵：按布阵面板中小兵摆放位置生成(近战500001/远程500002 及占卜精锐500003/500004)
     private void SpawnSoldiersForSide(PlayerInfo p, Transform center, int side)
     {
         for (int i = 0; i < p.battleCards.Length; i++)
         {
-            if (p.battleCards[i] == 500001 || p.battleCards[i] == 500002)
+            if (ConfigManager.IsSoldierUnit(p.battleCards[i]))
                 SpawnUnitsForRegion(p, p.battleCards[i], i, GetFormationCellPos(center, i), side, p.imgPath);
         }
     }

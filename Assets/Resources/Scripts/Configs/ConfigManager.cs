@@ -491,6 +491,24 @@ public static class ConfigManager
         return cardId < 200000;
     }
 
+    /// <summary>是否为布阵小兵单位（步兵/弓兵及其精锐形态）</summary>
+    public static bool IsSoldierUnit(int unitId)
+    {
+        return IsMeleeSoldier(unitId) || IsRangedSoldier(unitId);
+    }
+
+    /// <summary>是否为近战士兵（步兵/精锐步兵）</summary>
+    public static bool IsMeleeSoldier(int unitId)
+    {
+        return unitId == GameConst.SoldierMeleeId || unitId == GameConst.SoldierMeleeEliteId;
+    }
+
+    /// <summary>是否为远程士兵（弓兵/精锐弓兵）</summary>
+    public static bool IsRangedSoldier(int unitId)
+    {
+        return unitId == GameConst.SoldierRangedId || unitId == GameConst.SoldierRangedEliteId;
+    }
+
     public static JobConfig GetJobConfig(string jobName)
     {
         if (jobDict.TryGetValue(jobName, out JobConfig value))

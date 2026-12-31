@@ -348,6 +348,8 @@ public static class SysColor
         public static readonly Color Quality3 = new Color(1f, 0.84f, 0.32f, 1f);    // 品质3-金
         public static readonly Color CardNormalBg = new Color(0.78f, 0.82f, 0.88f, 0.96f);   // 候选卡片默认底色（压暗冷色，叠在石板底图上）
         public static readonly Color CardSelectedBg = new Color(1.45f, 1.3f, 1f, 1f);       // 候选卡片选中高亮底色（暖金提亮）
+        public static readonly Color PendingRed = new Color(1f, 0.32f, 0.32f, 1f);          // 条件奖励未满足：占卜图标染红与提示文字
+        public static readonly Color ClaimReadyHint = new Color(0.45f, 1f, 0.5f, 1f);       // 条件奖励已满足：图标「可领取」提示文字-绿
 
         /// <summary>按占卜品质返回图标染色（1灰 2蓝 3金）</summary>
         public static Color GetQualityTint(int quality)

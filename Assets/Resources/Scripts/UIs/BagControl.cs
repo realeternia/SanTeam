@@ -50,6 +50,10 @@ public class BagControl : MonoBehaviour, IPanelEvent
     public Button[] loveBtn;
     // 占卜（强化符文）按钮：与许愿并排，按玩家等级3/5/7级解锁
     public Button[] divBtn;
+    // 占卜图标上的提示文字：条件奖励未满足显示「xx回合后 / xx级后」，满足后显示「可领取」
+    public TMP_Text[] divHintText;
+    // 占卜槽位刷新签名（等级/回合/已选占卜/待领取数量变化时刷新图标）
+    private int lastDivRefreshKey;
     // 调试“重置”按钮（仅 Debug 构建可见）：重置当前玩家所有许愿和占卜
     public Button resetBtn;
 
@@ -205,6 +209,9 @@ public class BagControl : MonoBehaviour, IPanelEvent
     void Update()
     {
         UpdateSlotTooltipHold();
+        // 等级/回合/占卜状态变化时刷新占卜槽位图标（红态与提示文字）
+        if (bindPlayer != null && ComputeDivRefreshKey() != lastDivRefreshKey)
+            RefreshDivButtons();
     }
 
     public void OnShow()
@@ -445,7 +452,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
         }
     }
 
-    // 点击占卜按钮：未解锁给出解锁提示；已选择不响应（按住查看提示）；未选择打开 3 选 1 占卜面板
+    // 点击占卜按钮：未解锁给出解锁提示；已选择且条件奖励可领取时点击领取；未选择打开 3 选 1 占卜面板
     private void OnDivBtnClick(int slot)
     {
         if (slot < 0 || slot >= GameConst.DivinationSlotCount)
@@ -467,19 +474,52 @@ public class BagControl : MonoBehaviour, IPanelEvent
         int chosenId = DivinationManager.GetChosenId(bindPlayer, slot);
         if (chosenId != 0)
         {
-            // 已选择的占卜：按住图标查看强化符文提示，点击不再响应
+            // 已选择的占卜：条件奖励已满足时点击领取；否则按住图标查看强化符文提示，点击不响应
+            var claimInfo = DivinationManager.GetSlotClaimInfo(bindPlayer, slot);
+            if (claimInfo.hasPending && claimInfo.ready)
+                ClaimDivReward(slot);
             return;
         }
         PanelManager.Instance.GetTooltip<BaseTooltip>()?.HideTooltip();
         PanelManager.Instance.ShowDivination(slot, bindPlayer.pid, RefreshDivButtons);
     }
 
-    // 刷新3个占卜按钮：已选择显示对应强化符文图标；已解锁未选择显示原色占卜图标；未解锁显示灰色占卜图标
+    // 领取指定占卜槽位中条件已满足的奖励：即时奖励直接到账，英雄/道具类弹出结果面板确认领取
+    private void ClaimDivReward(int slot)
+    {
+        int pid = bindPlayer.pid;
+        var revealEntries = new List<GiftBoxEntry>();
+        int claimed = DivinationManager.ClaimReadyClaimsForReveal(bindPlayer, slot, revealEntries);
+        if (claimed <= 0)
+            return;
+        GameManager.Instance.SaveToFile();
+        GameManager.Instance.PlaySound("Sounds/equip");
+        UpdateView();
+        UpdateExpView();
+        RefreshDivButtons();
+        if (revealEntries.Count > 0)
+        {
+            int chosenId = DivinationManager.GetChosenId(bindPlayer, slot);
+            string title = chosenId != 0 && DivinationConfig.HasConfig(chosenId) ? DivinationConfig.GetConfig(chosenId).Name : "占卜";
+            PanelManager.Instance.ShowDivinationReveal(pid, title, "确认领取以下奖励", revealEntries, () =>
+            {
+                var p = GameManager.Instance.GetPlayer(pid);
+                DivinationManager.GrantRevealEntries(p, revealEntries);
+            });
+        }
+        else
+        {
+            SystemTip.Show("已领取占卜奖励");
+        }
+    }
+
+    // 刷新3个占卜按钮：已选择显示对应强化符文图标（条件未满足染红+提示）；已解锁未选择显示原色占卜图标；未解锁显示灰色占卜图标
     private void RefreshDivButtons()
     {
         if (divBtn == null || bindPlayer == null)
             return;
 
+        lastDivRefreshKey = ComputeDivRefreshKey();
         for (int i = 0; i < divBtn.Length; i++)
         {
             if (divBtn[i] == null)
@@ -492,11 +532,28 @@ public class BagControl : MonoBehaviour, IPanelEvent
             Color tint = Color.white;
             string spritePath = DivSlotIconPath;
             int chosenId = DivinationManager.GetChosenId(bindPlayer, i);
+            string hint = "";
+            Color hintColor = Color.white;
             if (chosenId != 0 && DivinationConfig.HasConfig(chosenId))
             {
                 var cfg = DivinationConfig.GetConfig(chosenId);
                 spritePath = "Textures/Divination/" + cfg.Icon;
                 tint = SysColor.Divination.GetQualityTint(cfg.Quality);
+                // 条件奖励（等级到达/回合延迟）：未满足图标染红并提示剩余条件，满足后提示可领取
+                var claimInfo = DivinationManager.GetSlotClaimInfo(bindPlayer, i);
+                if (claimInfo.hasPending)
+                {
+                    hint = claimInfo.hint;
+                    if (claimInfo.ready)
+                    {
+                        hintColor = SysColor.Divination.ClaimReadyHint;
+                    }
+                    else
+                    {
+                        tint = SysColor.Divination.PendingRed;
+                        hintColor = SysColor.Divination.PendingRed;
+                    }
+                }
             }
             else if (!DivinationManager.IsSlotUnlocked(bindPlayer, i))
             {
@@ -506,7 +563,25 @@ public class BagControl : MonoBehaviour, IPanelEvent
 
             img.sprite = LoadDivBtnSprite(spritePath);
             img.color = tint;
+            if (divHintText != null && i < divHintText.Length && divHintText[i] != null)
+            {
+                divHintText[i].text = hint;
+                divHintText[i].color = hintColor;
+                divHintText[i].gameObject.SetActive(hint.Length > 0);
+            }
         }
+    }
+
+    // 占卜槽位刷新签名：等级、回合、已选占卜与待领取数量任一变化即需刷新图标
+    private int ComputeDivRefreshKey()
+    {
+        if (bindPlayer == null)
+            return 0;
+        int key = bindPlayer.level * 397 ^ (GameManager.Instance != null ? GameManager.Instance.year : 0);
+        for (int i = 0; i < GameConst.DivinationSlotCount; i++)
+            key = key * 31 + DivinationManager.GetChosenId(bindPlayer, i);
+        key = key * 31 + DivinationManager.GetPendingClaimCount(bindPlayer);
+        return key;
     }
 
     // 按住已选择的许愿/占卜图标显示提示（松开隐藏）：许愿显示英雄 Tooltip，占卜显示强化符文 Tooltip

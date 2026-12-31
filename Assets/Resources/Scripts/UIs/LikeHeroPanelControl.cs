@@ -222,45 +222,47 @@ public class LikeHeroPanelControl : MonoBehaviour
             GameLog.Error($"LikeHeroPanelControl.OnDivConfirm: 玩家不存在 pid={divPid}");
             return;
         }
-        var beforeItems = SnapshotBagItems(player);
-        if (!DivinationManager.TryPick(player, divSlot, selectedDivId))
+        int pid = divPid;
+        string title = DivinationConfig.HasConfig(selectedDivId) ? DivinationConfig.GetConfig(selectedDivId).Name : "占卜";
+        var revealEntries = new List<GiftBoxEntry>();
+        var choiceSpecs = new List<string>();
+        if (!DivinationManager.TryPick(player, divSlot, selectedDivId, revealEntries, choiceSpecs))
         {
             SystemTip.Show("该占卜无法选择");
             return;
         }
-        var gainedItems = CollectGainedItems(beforeItems, player);
         GameManager.Instance.SaveToFile();
         CloseDivPanel();
-        // 占卜发放的道具飞向背包道具栏，飞完后刷新背包显示新道具
-        PanelManager.Instance.PlayItemsFlyToBag(gainedItems);
-    }
-
-    // 背包未装备道具数量快照（用于对比占卜发放前后新增的道具）
-    private static Dictionary<int, int> SnapshotBagItems(PlayerInfo player)
-    {
-        var map = new Dictionary<int, int>();
-        foreach (var slot in player.items)
+        if (choiceSpecs.Count > 0)
         {
-            if (slot.HeroId != 0)
-                continue;
-            map.TryGetValue(slot.ItemId, out int c);
-            map[slot.ItemId] = c + 1;
+            // 自选类占卜（工匠/装备礼盒/羁绊礼盒）：直接弹候选选择窗口，确认后发放所选道具（不再经过礼盒道具）
+            string choiceSpec = choiceSpecs[0];
+            var choices = GiftBoxManager.GetChoicesByKind(choiceSpec);
+            PanelManager.Instance.ShowDivinationChoice(pid, title, "点击选择1件奖励，再点「确定」领取", choices, choiceId =>
+            {
+                var p = GameManager.Instance.GetPlayer(pid);
+                if (p == null || choiceId <= 0)
+                {
+                    GameLog.Warn($"占卜自选发放失败：玩家{pid} 所选道具{choiceId}");
+                    return;
+                }
+                p.AddItemCard(choiceId);
+                GameLog.Debug($"占卜自选：玩家{pid} 候选类型{choiceSpec} 选择道具{choiceId}");
+            });
         }
-        return map;
-    }
-
-    // 对比快照，返回本次新增的道具 Id 列表（按新增数量展开）
-    private static List<int> CollectGainedItems(Dictionary<int, int> before, PlayerInfo player)
-    {
-        var after = SnapshotBagItems(player);
-        var gained = new List<int>();
-        foreach (var kv in after)
+        else if (revealEntries.Count > 0)
         {
-            before.TryGetValue(kv.Key, out int oldCount);
-            for (int i = oldCount; i < kv.Value; i++)
-                gained.Add(kv.Key);
+            // 英雄/道具类奖励：弹出结果面板，确认领取后才发放
+            PanelManager.Instance.ShowDivinationReveal(pid, title, "确认领取以下奖励", revealEntries, () =>
+            {
+                var p = GameManager.Instance.GetPlayer(pid);
+                DivinationManager.GrantRevealEntries(p, revealEntries);
+            });
         }
-        return gained;
+        else
+        {
+            PanelManager.Instance.RefreshBagIfOpen();
+        }
     }
 
     // 花金币刷新单个候选（只重掷该卡片对应的这一项，其余两项保留）

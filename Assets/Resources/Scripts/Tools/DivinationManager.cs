@@ -12,24 +12,50 @@ using UnityEngine;
 /// </summary>
 public static class DivinationManager
 {
-    /// <summary>占卜状态（随存档持久化）：已选配置、每回合发卡英雄、延迟/周期奖励、次数计数器</summary>
+    /// <summary>占卜状态（随存档持久化）：已选配置、下张卡升星、待领取条件奖励、周期奖励、次数计数器</summary>
     [Serializable]
     public class DivinationState
     {
         public int[] chosenIds = new int[GameConst.DivinationSlotCount];
-        public int roundHeroId;
-        public int roundHeroQuality;
         public int nextCardStarQuality;
         public int nextCardStarLevel;
         public int loseCounterRemain;
         public string loseCounterReward = "";
         public int winCounterRemain;
         public string winCounterReward = "";
-        public int periodicRemain;
-        public int periodicInterval;
-        public int periodicTick;
-        public string periodicReward = "";
+        // 本回合剩余的每回合免费刷新次数（每回合开始时重置为配置值，未用完不累加到下回合）
+        public int roundRefreshCount;
+        // 条件奖励（等级到达/回合延迟）：条件满足后需点击占卜图标领取，不自动发放
+        public List<DivinationPendingClaim> pendingClaims = new List<DivinationPendingClaim>();
+        // 旧存档延迟奖励字段（EnsureState 迁移到 pendingClaims 后清空，保留仅为兼容旧存档反序列化）
         public List<DivinationDelayed> delayed = new List<DivinationDelayed>();
+    }
+
+    /// <summary>条件奖励的达成条件类型</summary>
+    public enum DivinationClaimCondition
+    {
+        Level = 1, // 等级到达
+        Round = 2, // 回合延迟
+    }
+
+    /// <summary>占卜待领取的条件奖励（levelReward / delayed）</summary>
+    [Serializable]
+    public class DivinationPendingClaim
+    {
+        public int slot;          // 所属占卜槽位（0 基；-1=旧存档迁移未定位）
+        public int configId;      // 占卜配置Id
+        public int conditionType; // DivinationClaimCondition
+        public int needLevel;     // 条件=等级到达：所需玩家等级
+        public int round;         // 条件=回合延迟：到期回合号
+        public string reward = "";
+    }
+
+    /// <summary>占卜槽位待领取状态（供背包占卜图标展示与点击领取）</summary>
+    public struct DivinationSlotClaimInfo
+    {
+        public bool hasPending; // 该槽位是否有待领取的条件奖励
+        public bool ready;      // 条件是否已满足（可点击领取）
+        public string hint;     // 图标提示文案（未满足如「4回合后」「9级后」；满足为「可领取」）
     }
 
     [Serializable]
@@ -85,6 +111,60 @@ public static class DivinationManager
         }
         if (p.divination.delayed == null)
             p.divination.delayed = new List<DivinationDelayed>();
+        if (p.divination.pendingClaims == null)
+            p.divination.pendingClaims = new List<DivinationPendingClaim>();
+        MigrateLegacyDelayed(p);
+    }
+
+    // 旧存档的 delayed 延迟奖励迁移为待领取（回合延迟）；直接读 chosenIds 避免递归 EnsureState
+    private static void MigrateLegacyDelayed(PlayerInfo p)
+    {
+        if (p.divination.delayed == null || p.divination.delayed.Count == 0)
+            return;
+        foreach (var d in p.divination.delayed)
+        {
+            if (d == null || string.IsNullOrEmpty(d.reward))
+                continue;
+            int slot = -1;
+            int configId = 0;
+            if (p.divination.chosenIds != null)
+            {
+                for (int i = 0; i < p.divination.chosenIds.Length; i++)
+                {
+                    int id = p.divination.chosenIds[i];
+                    if (id <= 0 || !DivinationConfig.HasConfig(id))
+                        continue;
+                    if (!EffectContainsDelayedReward(DivinationConfig.GetConfig(id).Effect, d.reward))
+                        continue;
+                    slot = i;
+                    configId = id;
+                    break;
+                }
+            }
+            p.divination.pendingClaims.Add(new DivinationPendingClaim
+            {
+                slot = slot,
+                configId = configId,
+                conditionType = (int)DivinationClaimCondition.Round,
+                round = d.round,
+                reward = d.reward
+            });
+        }
+        p.divination.delayed.Clear();
+    }
+
+    private static bool EffectContainsDelayedReward(string effect, string reward)
+    {
+        bool found = false;
+        ForEachEffectToken(effect, (k, v) =>
+        {
+            if (k != "delayed")
+                return;
+            int sep = v.IndexOf('|');
+            if (sep > 0 && v.Substring(sep + 1) == reward)
+                found = true;
+        });
+        return found;
     }
 
     public static int GetChosenId(PlayerInfo p, int slot)
@@ -338,8 +418,9 @@ public static class DivinationManager
         return true;
     }
 
-    /// <summary>选择某个占卜候选并立即生效（写入存档）</summary>
-    public static bool TryPick(PlayerInfo p, int slot, int configId)
+    /// <summary>选择某个占卜候选并立即生效（写入存档）；英雄/道具类奖励掷出到 revealEntries，由调用方确认后 GrantRevealEntries 发放；
+    /// 自选类（choice=equipall/equipsmith:材料Id/bond）把候选类型写入 choiceSpecs，由调用方直接弹出候选选择窗口发放（AI/托管自动选）</summary>
+    public static bool TryPick(PlayerInfo p, int slot, int configId, List<GiftBoxEntry> revealEntries, List<string> choiceSpecs = null)
     {
         EnsureState(p);
         if (p == null || p.divination == null)
@@ -359,7 +440,7 @@ public static class DivinationManager
             return false;
 
         p.divination.chosenIds[slot] = configId;
-        ApplyPickEffects(p, cfg);
+        ApplyPickEffects(p, slot, cfg, revealEntries, choiceSpecs);
         offerCache.Remove(OfferKey(p.pid, slot));
         GameLog.Debug($"占卜选择：玩家{p.pid} 槽位{slot} 选择 {cfg.Id}({cfg.Name}) 品质{cfg.Quality}");
         return true;
@@ -391,9 +472,15 @@ public static class DivinationManager
                     best = id;
                 }
             }
-            if (!TryPick(p, slot, best))
+            var revealEntries = new List<GiftBoxEntry>();
+            if (!TryPick(p, slot, best, revealEntries))
                 GameLog.Warn($"占卜自动选择失败：玩家{p.pid} 槽位{slot} id={best}");
+            else
+                GrantRevealEntries(p, revealEntries); // AI/托管不弹展示面板，掷出结果直接发放
         }
+        // AI/托管：新选占卜中条件已满足的待领取奖励（如已达等级）自动领取
+        if (p.isAI || p.isTrustee)
+            ClaimReadyClaims(p, -1);
     }
 
     // ---------------------------------------------------------------- 效果串解析
@@ -439,27 +526,25 @@ public static class DivinationManager
         return sum;
     }
 
+    /// <summary>是否已选士兵强化占卜（kind=melee 近战 / ranged 远程）</summary>
+    public static bool HasSoldierUpgrade(PlayerInfo p, string kind)
+    {
+        bool has = false;
+        ForEachEffect(p, (k, v) =>
+        {
+            if (k == "soldierUpgrade" && v == kind)
+                has = true;
+        });
+        return has;
+    }
+
     // ---------------------------------------------------------------- 选择时立即生效
 
-    private static void ApplyPickEffects(PlayerInfo p, DivinationConfig cfg)
+    // 选择占卜时结算效果：即时类（金币/经验/刷新/生命/条件待领取/周期等）直接生效；
+    // 英雄/道具/装备类掷出为展示条目加入 revealEntries，由调用方弹出确认面板后 GrantRevealEntries 发放
+    private static void ApplyPickEffects(PlayerInfo p, int slot, DivinationConfig cfg, List<GiftBoxEntry> revealEntries, List<string> choiceSpecs)
     {
-        // 先扫描每回合发卡（roundHero），保证同串里的 hero 令牌拿到同一个英雄
-        string roundHeroVal = null;
-        ForEachEffectToken(cfg.Effect, (k, v) =>
-        {
-            if (k == "roundHero")
-                roundHeroVal = v;
-        });
-        if (roundHeroVal != null && int.TryParse(roundHeroVal, out int rhQuality))
-        {
-            int heroId = PickRandomHero(rhQuality);
-            if (heroId > 0)
-            {
-                p.divination.roundHeroId = heroId;
-                p.divination.roundHeroQuality = rhQuality;
-            }
-        }
-
+        var revealTokens = new List<string>();
         ForEachEffectToken(cfg.Effect, (k, v) =>
         {
             switch (k)
@@ -491,19 +576,16 @@ public static class DivinationManager
                     if (int.TryParse(v, out int life)) ChangeLife(p, life);
                     break;
                 case "material":
-                    GrantMaterial(p, v);
-                    break;
                 case "materialSame":
-                    if (int.TryParse(v, out int sameCount)) GrantSameMaterial(p, sameCount);
-                    break;
                 case "equip":
-                    GrantEquip(p, v);
-                    break;
                 case "item":
-                    if (int.TryParse(v, out int itemId)) p.AddItemCard(itemId);
-                    break;
                 case "hero":
-                    GrantHeroByToken(p, v);
+                    // 英雄/道具/装备类：统一走展示确认面板发放
+                    revealTokens.Add(k + ":" + v);
+                    break;
+                case "greedyCard":
+                    if (int.TryParse(v, out int budget))
+                        RollGreedyCards(p, budget, revealEntries);
                     break;
                 case "nextCardStar":
                 {
@@ -516,10 +598,10 @@ public static class DivinationManager
                     break;
                 }
                 case "delayed":
-                    ScheduleDelayed(p, v);
+                    AddRoundClaim(p, slot, cfg.Id, v);
                     break;
-                case "periodic":
-                    SetPeriodic(p, v);
+                case "levelReward":
+                    AddLevelClaim(p, slot, cfg.Id, v);
                     break;
                 case "winCounterReward":
                 {
@@ -541,11 +623,38 @@ public static class DivinationManager
                     }
                     break;
                 }
+                case "soldierUpgrade":
+                    // 单个士兵强化：立即把布阵中对应类型的小兵替换为精锐兵种（布阵图标与战斗兵种同步变化）
+                    p.EnsureSoldierCells();
+                    break;
+                case "choice":
+                    // 自选类占卜（工匠/装备礼盒/羁绊礼盒）：直接弹候选选择窗口（不再发礼盒道具）；AI/托管或调用方不接收窗口时自动随机选1件
+                {
+                    var choices = GiftBoxManager.GetChoicesByKind(v);
+                    if (choices == null || choices.Count == 0)
+                    {
+                        GameLog.Error($"占卜自选：候选类型{v}没有可选道具");
+                        break;
+                    }
+                    if (p.isAI || p.isTrustee || choiceSpecs == null)
+                    {
+                        int pick = choices[SysRandom.Range(0, choices.Count)];
+                        p.AddItemCard(pick);
+                        GameLog.Debug($"占卜自选（自动）：玩家{p.pid} 候选类型{v} 选择{pick}");
+                    }
+                    else
+                    {
+                        choiceSpecs.Add(v);
+                    }
+                    break;
+                }
                 default:
                     // 其余 token 为持久修正/战斗加成，运行时从已选配置推导，选择时无需处理
                     break;
             }
         });
+        if (revealTokens.Count > 0 && revealEntries != null)
+            revealEntries.AddRange(ApplyRewardWithReveal(p, string.Join("+", revealTokens)));
     }
 
     private static void ChangeLife(PlayerInfo p, int delta)
@@ -556,53 +665,6 @@ public static class DivinationManager
         if (p.resultText != null)
             p.resultText.text = p.mark.ToString();
         GameLog.Debug($"占卜生命变化：玩家{p.pid} {delta:+#;-#} → {p.mark}");
-    }
-
-    private static void GrantMaterial(PlayerInfo p, string value)
-    {
-        if (int.TryParse(value, out int n))
-        {
-            if (n >= 402001 && n <= 402008)
-            {
-                p.AddItemCard(n);
-                return;
-            }
-            for (int i = 0; i < n; i++)
-                p.AddItemCard(GameConst.DivinationBaseMaterials[SysRandom.Range(0, GameConst.DivinationBaseMaterials.Length)]);
-            return;
-        }
-        GameLog.Warn($"占卜 material 参数无效：{value}");
-    }
-
-    private static void GrantSameMaterial(PlayerInfo p, int count)
-    {
-        if (count <= 0)
-            return;
-        int mat = GameConst.DivinationBaseMaterials[SysRandom.Range(0, GameConst.DivinationBaseMaterials.Length)];
-        for (int i = 0; i < count; i++)
-            p.AddItemCard(mat);
-    }
-
-    private static void GrantEquip(PlayerInfo p, string value)
-    {
-        if (!int.TryParse(value, out int n))
-        {
-            GameLog.Warn($"占卜 equip 参数无效：{value}");
-            return;
-        }
-        if (n >= 402001 && n <= 402008)
-        {
-            int result = PickEquipByMaterial(n);
-            if (result > 0)
-                p.AddItemCard(result);
-            return;
-        }
-        for (int i = 0; i < n; i++)
-        {
-            int result = PickRandomEquip();
-            if (result > 0)
-                p.AddItemCard(result);
-        }
     }
 
     private static int PickEquipByMaterial(int materialId)
@@ -634,38 +696,67 @@ public static class DivinationManager
         return list[SysRandom.Range(0, list.Count)];
     }
 
-    private static int PickRandomHero(int quality)
+    // 指定品质的可用英雄池（排除主公/不可用英雄）
+    private static List<int> GetHeroPoolByQuality(int quality)
     {
-        var pool = HeroSelectionTool.GetHeroPoolCache()
+        return HeroSelectionTool.GetHeroPoolCache()
             .Where(id => HeroConfig.HasConfig(id) && HeroScenario.IsAvailable(id))
             .Where(id => !ConfigManager.IsKingHero(id))
             .Where(id => HeroScenario.GetQuality(id) == quality)
             .ToList();
+    }
+
+    // 随机无放回抽 count 个指定品质英雄（池不足时按池数量抽）
+    private static List<int> RollRandomHeroIds(int quality, int count)
+    {
+        var pool = GetHeroPoolByQuality(quality);
+        var result = new List<int>();
         if (pool.Count == 0)
         {
             GameLog.Warn($"占卜英雄：品质{quality}没有可用英雄");
-            return 0;
+            return result;
         }
-        return pool[SysRandom.Range(0, pool.Count)];
+        int take = Mathf.Min(count, pool.Count);
+        for (int i = 0; i < take; i++)
+        {
+            int idx = SysRandom.Range(0, pool.Count);
+            result.Add(pool[idx]);
+            pool.RemoveAt(idx);
+        }
+        return result;
     }
 
-    // hero=quality:count:star
-    private static void GrantHeroByToken(PlayerInfo p, string value)
+    // greedyCard=budget：随机贪心补己方英雄卡——每步从「已拥有且未满级」的卡中均匀随机抽1张，
+    // 卡价格=品质×2，价格≤剩余预算则+1张并扣预算，重复到没有可抽的卡为止（预算可不花完）
+    private static void RollGreedyCards(PlayerInfo p, int budget, List<GiftBoxEntry> entries)
     {
-        var parts = value.Split(':');
-        if (parts.Length < 3 || !int.TryParse(parts[0], out int quality) || !int.TryParse(parts[1], out int count) || !int.TryParse(parts[2], out int star))
-        {
-            GameLog.Warn($"占卜 hero 参数无效：{value}");
+        if (p == null || budget <= 0 || entries == null)
             return;
+        int before = entries.Count;
+        int remain = budget;
+        var pool = new List<int>();
+        while (remain > 0)
+        {
+            pool.Clear();
+            foreach (var kv in p.cards)
+            {
+                int heroId = kv.Key;
+                if (!HeroConfig.HasConfig(heroId) || kv.Value <= 0)
+                    continue;
+                if (HeroSelectionTool.IsHeroCardMaxLevel(kv.Value))
+                    continue;
+                int price = HeroSelectionTool.GetPrice(HeroConfig.GetConfig(heroId));
+                if (price <= 0 || price > remain)
+                    continue;
+                pool.Add(heroId);
+            }
+            if (pool.Count == 0)
+                break;
+            int pick = pool[SysRandom.Range(0, pool.Count)];
+            remain -= HeroSelectionTool.GetPrice(HeroConfig.GetConfig(pick));
+            entries.Add(new GiftBoxEntry { IsHero = true, Id = pick, Count = 1, Star = 1 });
         }
-        int heroId = 0;
-        // 同串里若已用 roundHero 指定了同品质英雄，则发同一个英雄（如「值得等待 II」）
-        if (p.divination.roundHeroId > 0 && p.divination.roundHeroQuality == quality)
-            heroId = p.divination.roundHeroId;
-        else
-            heroId = PickRandomHero(quality);
-        if (heroId > 0)
-            GrantHeroCardById(p, heroId, count, star);
+        GameLog.Debug($"占卜自我补给：玩家{p.pid} 预算{budget} 掷出{entries.Count - before}张 剩余{remain}");
     }
 
     // 发放英雄卡（礼盒等外部奖励也复用）
@@ -689,48 +780,192 @@ public static class DivinationManager
         GameLog.Debug($"占卜发卡：玩家{p.pid} 英雄{heroId}({HeroConfig.GetConfig(heroId).Name}) 卡数 {cur}→{p.cards[heroId]}");
     }
 
-    private static void ScheduleDelayed(PlayerInfo p, string value)
+    // levelReward=level:rewardType:args... → 登记为待领取（到达等级后点击占卜图标领取）
+    private static void AddLevelClaim(PlayerInfo p, int slot, int configId, string value)
     {
-        // rounds|rewardType:args+rewardType:args
+        var parts = value.Split(':');
+        if (parts.Length < 3 || !int.TryParse(parts[0], out int needLevel))
+        {
+            GameLog.Warn($"占卜 levelReward 参数无效：{value}");
+            return;
+        }
+        EnsureState(p);
+        string reward = string.Join(":", parts.Skip(1));
+        p.divination.pendingClaims.Add(new DivinationPendingClaim
+        {
+            slot = slot,
+            configId = configId,
+            conditionType = (int)DivinationClaimCondition.Level,
+            needLevel = needLevel,
+            reward = reward
+        });
+        GameLog.Debug($"占卜等级待领取：玩家{p.pid} 槽位{slot} 到达{needLevel}级后领取 {reward}");
+    }
+
+    // delayed=rounds|rewardType:args+rewardType:args → 登记为待领取（到达目标回合后点击占卜图标领取）
+    private static void AddRoundClaim(PlayerInfo p, int slot, int configId, string value)
+    {
         int sep = value.IndexOf('|');
         if (sep <= 0 || !int.TryParse(value.Substring(0, sep), out int rounds))
         {
             GameLog.Warn($"占卜 delayed 参数无效：{value}");
             return;
         }
+        EnsureState(p);
         int round = GameManager.Instance.year + rounds;
-        p.divination.delayed.Add(new DivinationDelayed { round = round, reward = value.Substring(sep + 1) });
-        GameLog.Debug($"占卜延迟奖励：玩家{p.pid} 第{round}回合 发放 {value.Substring(sep + 1)}");
+        string reward = value.Substring(sep + 1);
+        p.divination.pendingClaims.Add(new DivinationPendingClaim
+        {
+            slot = slot,
+            configId = configId,
+            conditionType = (int)DivinationClaimCondition.Round,
+            round = round,
+            reward = reward
+        });
+        GameLog.Debug($"占卜回合待领取：玩家{p.pid} 槽位{slot} 第{round}回合后可领取 {reward}");
     }
 
-    private static void SetPeriodic(PlayerInfo p, string value)
+    // ---------------------------------------------------------------- 条件奖励（等级到达 / 回合延迟，点击领取）
+
+    /// <summary>当前回合号（1 基；商店阶段内 GameManager.year 已自增为当前回合）</summary>
+    public static int GetCurrentRound()
     {
-        // interval:count|reward
-        int sep = value.IndexOf('|');
-        if (sep <= 0)
-        {
-            GameLog.Warn($"占卜 periodic 参数无效：{value}");
-            return;
-        }
-        var parts = value.Substring(0, sep).Split(':');
-        if (parts.Length < 2 || !int.TryParse(parts[0], out int interval) || !int.TryParse(parts[1], out int count))
-        {
-            GameLog.Warn($"占卜 periodic 参数无效：{value}");
-            return;
-        }
-        p.divination.periodicInterval = Mathf.Max(1, interval);
-        p.divination.periodicRemain = count;
-        p.divination.periodicTick = 0;
-        p.divination.periodicReward = value.Substring(sep + 1);
+        if (GameManager.Instance == null)
+            return 0;
+        return Mathf.Max(1, GameManager.Instance.year);
     }
 
-    // ---------------------------------------------------------------- 奖励串发放
-
-    // 奖励串：type:args+type:args（gold:5 / exp:3 / refresh:2 / life:2 / material:2 / equip:402001 / item:401009 / hero:q:c:star）
-    public static void ApplyRewardList(PlayerInfo p, string reward)
+    /// <summary>玩家当前待领取的条件奖励条数</summary>
+    public static int GetPendingClaimCount(PlayerInfo p)
     {
+        if (p == null)
+            return 0;
+        EnsureState(p);
+        return p.divination.pendingClaims.Count;
+    }
+
+    // 条件判定：等级到达按当前等级，回合延迟按当前回合号
+    private static bool IsClaimReady(PlayerInfo p, DivinationPendingClaim claim, int currentRound)
+    {
+        if (p == null || claim == null)
+            return false;
+        if (claim.conditionType == (int)DivinationClaimCondition.Level)
+            return p.level >= claim.needLevel;
+        if (claim.conditionType == (int)DivinationClaimCondition.Round)
+            return currentRound >= claim.round;
+        return false;
+    }
+
+    // 待领取项归属：优先按槽位匹配；旧存档迁移的（slot<0）按占卜配置Id匹配
+    private static bool IsClaimForSlot(DivinationPendingClaim claim, int slot, int chosenId)
+    {
+        if (claim.slot >= 0)
+            return claim.slot == slot;
+        return chosenId != 0 && claim.configId == chosenId;
+    }
+
+    /// <summary>占卜槽位待领取状态：未满足时返回提示（xx回合后 / xx级后），满足时可点击领取</summary>
+    public static DivinationSlotClaimInfo GetSlotClaimInfo(PlayerInfo p, int slot)
+    {
+        var info = new DivinationSlotClaimInfo();
+        if (p == null || slot < 0 || slot >= GameConst.DivinationSlotCount)
+            return info;
+        EnsureState(p);
+        int chosenId = GetChosenId(p, slot);
+        int currentRound = GetCurrentRound();
+        int bestRemain = int.MaxValue;
+        string bestHint = "";
+        foreach (var claim in p.divination.pendingClaims)
+        {
+            if (claim == null || !IsClaimForSlot(claim, slot, chosenId))
+                continue;
+            info.hasPending = true;
+            if (IsClaimReady(p, claim, currentRound))
+            {
+                info.ready = true;
+                info.hint = "可领取";
+                return info;
+            }
+            int remain;
+            string hint;
+            if (claim.conditionType == (int)DivinationClaimCondition.Level)
+            {
+                remain = Mathf.Max(1, claim.needLevel - p.level);
+                hint = claim.needLevel + "级后";
+            }
+            else
+            {
+                remain = Mathf.Max(1, claim.round - currentRound);
+                hint = remain + "回合后";
+            }
+            if (remain < bestRemain)
+            {
+                bestRemain = remain;
+                bestHint = hint;
+            }
+        }
+        info.hint = bestHint;
+        return info;
+    }
+
+    /// <summary>领取指定槽位（slot&lt;0 表示全部槽位）中条件已满足的待领取奖励并立即发放全部奖励，返回领取条数（AI/托管用）</summary>
+    public static int ClaimReadyClaims(PlayerInfo p, int slot, int currentRound = -1)
+    {
+        return ClaimReadyClaimsInternal(p, slot, currentRound, true, null);
+    }
+
+    /// <summary>人类玩家点击领取：即时奖励直接发放，英雄/道具类掷出条目加入 revealEntries 待确认面板领取，返回领取条数</summary>
+    public static int ClaimReadyClaimsForReveal(PlayerInfo p, int slot, List<GiftBoxEntry> revealEntries)
+    {
+        return ClaimReadyClaimsInternal(p, slot, -1, false, revealEntries);
+    }
+
+    private static int ClaimReadyClaimsInternal(PlayerInfo p, int slot, int currentRound, bool grantRevealNow, List<GiftBoxEntry> revealEntries)
+    {
+        if (p == null || p.isEliminated)
+            return 0;
+        EnsureState(p);
+        if (currentRound <= 0)
+            currentRound = GetCurrentRound();
+        var ready = new List<DivinationPendingClaim>();
+        int chosenId = slot >= 0 ? GetChosenId(p, slot) : 0;
+        for (int i = p.divination.pendingClaims.Count - 1; i >= 0; i--)
+        {
+            var claim = p.divination.pendingClaims[i];
+            if (claim == null)
+            {
+                p.divination.pendingClaims.RemoveAt(i);
+                continue;
+            }
+            if (slot >= 0 && !IsClaimForSlot(claim, slot, chosenId))
+                continue;
+            if (!IsClaimReady(p, claim, currentRound))
+                continue;
+            ready.Add(claim);
+            p.divination.pendingClaims.RemoveAt(i);
+        }
+        // 先移除再发奖，避免奖励里的经验触发升级回调时重复领取
+        for (int i = ready.Count - 1; i >= 0; i--)
+        {
+            GameLog.Debug($"占卜领取奖励：玩家{p.pid} 槽位{ready[i].slot} {ready[i].reward}");
+            var entries = ApplyRewardWithReveal(p, ready[i].reward);
+            if (grantRevealNow)
+                GrantRevealEntries(p, entries);
+            else if (revealEntries != null)
+                revealEntries.AddRange(entries);
+        }
+        return ready.Count;
+    }
+
+    // ---------------------------------------------------------------- 奖励串掷出与发放
+
+    /// <summary>掷出奖励串：即时类（金币/经验/刷新/生命/英雄复制器）直接发放；
+    /// 英雄/道具/装备类掷出为展示条目返回，由调用方弹确认面板后 GrantRevealEntries 发放</summary>
+    public static List<GiftBoxEntry> ApplyRewardWithReveal(PlayerInfo p, string reward)
+    {
+        var entries = new List<GiftBoxEntry>();
         if (p == null || string.IsNullOrEmpty(reward))
-            return;
+            return entries;
         foreach (var seg in reward.Split('+'))
         {
             var parts = seg.Trim().Split(':');
@@ -751,14 +986,29 @@ public static class DivinationManager
                 case "life":
                     if (int.TryParse(parts[1], out int l)) ChangeLife(p, l);
                     break;
+                case "hero":
+                    if (parts.Length >= 4 && int.TryParse(parts[1], out int q) && int.TryParse(parts[2], out int c) && int.TryParse(parts[3], out int star))
+                    {
+                        foreach (int heroId in RollRandomHeroIds(q, c))
+                            entries.Add(new GiftBoxEntry { IsHero = true, Id = heroId, Count = 1, Star = star });
+                    }
+                    break;
                 case "material":
                     if (int.TryParse(parts[1], out int m))
                     {
                         if (m >= 402001 && m <= 402008)
-                            p.AddItemCard(m);
+                            entries.Add(new GiftBoxEntry { Id = m });
                         else
                             for (int i = 0; i < m; i++)
-                                p.AddItemCard(GameConst.DivinationBaseMaterials[SysRandom.Range(0, GameConst.DivinationBaseMaterials.Length)]);
+                                entries.Add(new GiftBoxEntry { Id = GameConst.DivinationBaseMaterials[SysRandom.Range(0, GameConst.DivinationBaseMaterials.Length)] });
+                    }
+                    break;
+                case "materialSame":
+                    if (int.TryParse(parts[1], out int sameCount) && sameCount > 0)
+                    {
+                        int mat = GameConst.DivinationBaseMaterials[SysRandom.Range(0, GameConst.DivinationBaseMaterials.Length)];
+                        for (int i = 0; i < sameCount; i++)
+                            entries.Add(new GiftBoxEntry { Id = mat });
                     }
                     break;
                 case "equip":
@@ -767,62 +1017,53 @@ public static class DivinationManager
                         if (eq >= 402001 && eq <= 402008)
                         {
                             int result = PickEquipByMaterial(eq);
-                            if (result > 0) p.AddItemCard(result);
+                            if (result > 0) entries.Add(new GiftBoxEntry { Id = result });
                         }
                         else
                         {
                             for (int i = 0; i < eq; i++)
                             {
                                 int result = PickRandomEquip();
-                                if (result > 0) p.AddItemCard(result);
+                                if (result > 0) entries.Add(new GiftBoxEntry { Id = result });
                             }
                         }
                     }
                     break;
                 case "item":
-                    if (int.TryParse(parts[1], out int itemId)) p.AddItemCard(itemId);
+                    if (int.TryParse(parts[1], out int itemId)) entries.Add(new GiftBoxEntry { Id = itemId });
                     break;
-                case "hero":
-                    if (parts.Length >= 4 && int.TryParse(parts[1], out int q) && int.TryParse(parts[2], out int c) && int.TryParse(parts[3], out int star))
-                    {
-                        int heroId = PickRandomHero(q);
-                        if (heroId > 0) GrantHeroCardById(p, heroId, c, star);
-                    }
-                    break;
-                case "heroCopy":
-                    // 英雄复制器：随机复制1张已拥有的英雄卡
-                    if (int.TryParse(parts[1], out int copyCount))
-                        GrantHeroCopy(p, copyCount);
+                default:
+                    GameLog.Warn($"占卜奖励：未知奖励类型 type={type} reward={reward}");
                     break;
             }
         }
-        GameLog.Debug($"占卜奖励发放：玩家{p.pid} {reward}");
+        return entries;
     }
 
-    // 英雄复制器：随机复制1张已拥有的英雄卡（优先未满级）
-    private static void GrantHeroCopy(PlayerInfo p, int count)
+    /// <summary>发放掷出的展示条目（英雄卡/道具）</summary>
+    public static void GrantRevealEntries(PlayerInfo p, List<GiftBoxEntry> entries)
     {
-        if (p == null || count <= 0)
+        if (p == null || entries == null || entries.Count == 0)
             return;
-        var candidates = new List<int>();
-        var fallback = new List<int>();
-        foreach (var kv in p.cards)
+        foreach (var entry in entries)
         {
-            if (!HeroConfig.HasConfig(kv.Key) || kv.Value <= 0)
+            if (entry == null)
                 continue;
-            fallback.Add(kv.Key);
-            if (!HeroSelectionTool.IsHeroCardMaxLevel(kv.Value))
-                candidates.Add(kv.Key);
+            if (entry.IsHero)
+                GrantHeroCardById(p, entry.Id, Mathf.Max(1, entry.Count), Mathf.Max(1, entry.Star));
+            else if (entry.Id > 0)
+                p.AddItemCard(entry.Id);
         }
-        var pool = candidates.Count > 0 ? candidates : fallback;
-        if (pool.Count == 0)
-        {
-            GameLog.Warn($"占卜英雄复制器：玩家{p.pid} 没有可复制的英雄卡");
+        GameLog.Debug($"占卜奖励发放：玩家{p.pid} 发放{entries.Count}项");
+    }
+
+    // 奖励串：type:args+type:args（gold:5 / exp:3 / refresh:2 / life:2 / material:2 / equip:402001 / item:401009 / hero:q:c:star）
+    // 用于无需展示确认的场景（周期奖励、次数奖励、AI 自动领取）：掷出后立即发放
+    public static void ApplyRewardList(PlayerInfo p, string reward)
+    {
+        if (p == null || string.IsNullOrEmpty(reward))
             return;
-        }
-        int heroId = pool[SysRandom.Range(0, pool.Count)];
-        GrantHeroCardById(p, heroId, count, 1);
-        GameLog.Debug($"占卜英雄复制器：玩家{p.pid} 复制英雄{heroId} ×{count}");
+        GrantRevealEntries(p, ApplyRewardWithReveal(p, reward));
     }
 
     // ---------------------------------------------------------------- 各时机钩子
@@ -841,6 +1082,9 @@ public static class DivinationManager
             return;
 
         int round = GameManager.Instance.year + 1;
+
+        // 每回合免费刷新（嘀嘀街区/贸易中心等）：每回合开始时重置为本回合额度，当回合未用完不累加到下回合
+        p.divination.roundRefreshCount = Mathf.Max(0, SumModifier(p, "roundRefresh"));
 
         int roundExp = SumModifier(p, "roundExp");
         if (roundExp > 0)
@@ -882,35 +1126,9 @@ public static class DivinationManager
             GameLog.Debug($"占卜阶段开始：玩家{p.pid} 第{round}回合（阶段{(round - 1) / GameConst.DivinationStageLength + 1}）");
         }
 
-        // 延迟奖励到期结算
-        if (p.divination.delayed != null && p.divination.delayed.Count > 0)
-        {
-            for (int i = p.divination.delayed.Count - 1; i >= 0; i--)
-            {
-                var d = p.divination.delayed[i];
-                if (d != null && d.round <= round)
-                {
-                    ApplyRewardList(p, d.reward);
-                    p.divination.delayed.RemoveAt(i);
-                }
-            }
-        }
-
-        // 周期奖励（如珍藏财宝III：接下来 6 个回合每回合 1 件随机材料）
-        if (p.divination.periodicRemain > 0)
-        {
-            p.divination.periodicTick++;
-            if (p.divination.periodicTick >= Mathf.Max(1, p.divination.periodicInterval))
-            {
-                p.divination.periodicTick = 0;
-                ApplyRewardList(p, p.divination.periodicReward);
-                p.divination.periodicRemain--;
-            }
-        }
-
-        // 每回合获得指定英雄 1 星版本（值得等待）
-        if (p.divination.roundHeroId > 0)
-            GrantHeroCardById(p, p.divination.roundHeroId, 1, 1);
+        // 条件奖励（等级到达/回合延迟）不自动发放：人类玩家需在背包点击占卜图标领取，AI/托管自动领取
+        if (p.isAI || p.isTrustee)
+            ClaimReadyClaims(p, -1, round);
     }
 
     /// <summary>升级（可能连升多级）：等级奖励、升级回血/刷新</summary>
@@ -933,27 +1151,9 @@ public static class DivinationManager
         if (refreshPlusLevel > 0)
             p.freeRefreshCount += (newLevel + 1) * gained;
 
-        // 到达等级奖励：levelReward=level:rewardType:args...
-        var chosen = new List<int>();
-        for (int i = 0; i < p.divination.chosenIds.Length; i++)
-        {
-            int id = p.divination.chosenIds[i];
-            if (id > 0 && DivinationConfig.HasConfig(id))
-                chosen.Add(id);
-        }
-        foreach (var id in chosen)
-        {
-            ForEachEffectToken(DivinationConfig.GetConfig(id).Effect, (k, v) =>
-            {
-                if (k != "levelReward")
-                    return;
-                var parts = v.Split(':');
-                if (parts.Length < 3 || !int.TryParse(parts[0], out int needLevel))
-                    return;
-                if (oldLevel < needLevel && newLevel >= needLevel)
-                    ApplyRewardList(p, string.Join(":", parts.Skip(1)));
-            });
-        }
+        // 等级到达奖励（levelReward）不自动发放：人类玩家在背包点击占卜图标领取，AI/托管自动领取
+        if (p.isAI || p.isTrustee)
+            ClaimReadyClaims(p, -1);
     }
 
     /// <summary>买卡后：下个英雄直接升星、升 3 星奖励</summary>
@@ -1072,19 +1272,45 @@ public static class DivinationManager
         return SumModifier(p, "expBuyBonus");
     }
 
+    /// <summary>占卜：国家护盾提供的护盾量提升百分比（factionShieldPct）</summary>
+    public static int GetFactionShieldPct(PlayerInfo p)
+    {
+        return SumModifier(p, "factionShieldPct");
+    }
+
+    /// <summary>占卜：国家羁绊生效时额外攻击百分比（factionShieldAtk）</summary>
+    public static int GetFactionShieldAtkPct(PlayerInfo p)
+    {
+        return SumModifier(p, "factionShieldAtk");
+    }
+
+    /// <summary>玩家当前可用的免费刷新总次数（每回合免费刷新 + 累积免费刷新）</summary>
+    public static int GetFreeRefreshCount(PlayerInfo p)
+    {
+        if (p == null)
+            return 0;
+        int roundRefresh = p.divination != null ? Mathf.Max(0, p.divination.roundRefreshCount) : 0;
+        return p.freeRefreshCount + roundRefresh;
+    }
+
     /// <summary>当前是否可以刷新商店（有免费刷新次数或金币足够）</summary>
     public static bool CanRefresh(PlayerInfo p)
     {
         if (p == null)
             return false;
-        return p.freeRefreshCount > 0 || p.gold >= GetRefreshCost(p);
+        return GetFreeRefreshCount(p) > 0 || p.gold >= GetRefreshCost(p);
     }
 
-    /// <summary>支付一次商店刷新：优先消耗免费刷新次数，否则扣金币</summary>
+    /// <summary>支付一次商店刷新：优先消耗本回合免费刷新（过期不累加），再消耗累积免费刷新，否则扣金币</summary>
     public static bool TryPayRefresh(PlayerInfo p)
     {
         if (p == null)
             return false;
+        if (p.divination != null && p.divination.roundRefreshCount > 0)
+        {
+            p.divination.roundRefreshCount--;
+            return true;
+        }
         if (p.freeRefreshCount > 0)
         {
             p.freeRefreshCount--;
@@ -1100,21 +1326,50 @@ public static class DivinationManager
 
     // ---------------------------------------------------------------- 战斗内加成
 
-    /// <summary>战斗开始：给所有参战英雄施加占卜的战斗类加成（WorldManager.BattleBegin 调用）</summary>
+    /// <summary>战斗开始：给所有参战英雄/己方士兵施加占卜的战斗类加成（WorldManager.BattleBegin 调用）</summary>
     public static void ApplyBattleModifiers(List<Chess> chessList)
     {
         if (chessList == null || GameManager.Instance == null)
             return;
         foreach (var unit in chessList)
         {
-            if (unit == null || !unit.isHero || unit.isDummy || unit.hp <= 0)
+            if (unit == null || unit.isDummy || unit.hp <= 0)
                 continue;
-            var p = GameManager.Instance.GetPlayer(unit.playerId);
+            bool isHero = unit.isHero;
+            bool isSoldier = !isHero && ConfigManager.IsSoldierUnit(unit.soldierId);
+            if (!isHero && !isSoldier)
+                continue;
+            var p = unit.GetPlayerInfo();
             EnsureState(p);
             if (p == null || p.isEliminated || p.divination == null)
                 continue;
-            ApplyBattleForUnit(p, unit);
+            if (isHero)
+                ApplyBattleForUnit(p, unit);
+            else
+                ApplyBattleForSoldier(p, unit);
         }
+    }
+
+    // 士兵战斗类加成：soldierAttr 复用 ApplyAttrStr 的 atkPct/hpPct 等属性语法，只作用于己方真实士兵（步兵/弓兵及精锐）
+    private static void ApplyBattleForSoldier(PlayerInfo p, Chess unit)
+    {
+        bool hasAny = false;
+        for (int i = 0; i < p.divination.chosenIds.Length; i++)
+        {
+            int id = p.divination.chosenIds[i];
+            if (id <= 0 || !DivinationConfig.HasConfig(id))
+                continue;
+            ForEachEffectToken(DivinationConfig.GetConfig(id).Effect, (k, v) =>
+            {
+                if (k == "soldierAttr")
+                {
+                    ApplyAttrStr(unit, v, 1f);
+                    hasAny = true;
+                }
+            });
+        }
+        if (hasAny)
+            GameLog.Debug($"[BattleInit] 占卜士兵加成已施加：玩家{p.pid} 兵种{unit.soldierId}");
     }
 
     private static void ApplyBattleForUnit(PlayerInfo p, Chess unit)

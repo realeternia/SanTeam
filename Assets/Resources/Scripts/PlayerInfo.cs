@@ -525,7 +525,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         if (itemCfg.Effect == "tpexp")
             cards[heroId] += 1; // 原版经验消耗品：+1 经验（满级已在上方拦截）
         else if (itemCfg.Effect == "tpexp2")
-            cards[heroId] += GameConst.ExpItemHighGain; // 高级版经验消耗品：+2 经验（品质3~5）
+            cards[heroId] += GameConst.ExpItemHighGain; // 高级版经验消耗品：+1 经验（品质3~5）
         else
             AddAttrAddon(heroId, HeroSelectionTool.GetCardAttr(this, itemId, 1));
         RemoveCard(itemId, 1);
@@ -698,7 +698,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
             return false;
         }
         // 目标格已被小兵占用则不可布阵英雄
-        if(battleCards[pos] == 500001 || battleCards[pos] == 500002)
+        if(ConfigManager.IsSoldierUnit(battleCards[pos]))
         {
             failReason = "该格已被小兵占用";
             return false;
@@ -1785,8 +1785,8 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
     // 累加士兵等级表：atk=true 取攻击增量，否则取生命增量；非步兵/弓兵返回0
     private float SumSoldierLevelAdd(int soldierId, bool atk)
     {
-        bool melee = soldierId == GameConst.SoldierMeleeId;
-        bool ranged = soldierId == GameConst.SoldierRangedId;
+        bool melee = ConfigManager.IsMeleeSoldier(soldierId);
+        bool ranged = ConfigManager.IsRangedSoldier(soldierId);
         if (!melee && !ranged)
             return 0f;
 
@@ -2457,7 +2457,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         EnsureSoldierCells();
     }
 
-    // 确保布阵格包含足够的小兵：battleCards 记录格子上的单位id（英雄 或 小兵500001/500002）
+    // 确保布阵格包含足够的小兵：battleCards 记录格子上的单位id（英雄 或 小兵500001/500002/精锐500003/500004）
     // 小兵数量由玩家等级(PlayerLevelConfig)决定，不足时补到默认小兵格（旧存档/新玩家），英雄占据默认格时先移到空位
     public void EnsureSoldierCells()
     {
@@ -2479,16 +2479,49 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         int rangedCount = 0;
         for (int i = 0; i < battleCards.Length; i++)
         {
-            if (battleCards[i] == 500001)
+            if (ConfigManager.IsMeleeSoldier(battleCards[i]))
                 meleeCount++;
-            else if (battleCards[i] == 500002)
+            else if (ConfigManager.IsRangedSoldier(battleCards[i]))
                 rangedCount++;
         }
-        if (meleeCount >= cfg.MeleeCount && rangedCount >= cfg.RangedCount)
-            return;
+        if (meleeCount < cfg.MeleeCount)
+            FillSoldierRow(GameConst.SoldierMeleeRow, GameConst.SoldierMeleeId, cfg.MeleeCount, meleeCount);
+        if (rangedCount < cfg.RangedCount)
+            FillSoldierRow(GameConst.SoldierRangedRow, GameConst.SoldierRangedId, cfg.RangedCount, rangedCount);
 
-        FillSoldierRow(GameConst.SoldierMeleeRow, 500001, cfg.MeleeCount, meleeCount);
-        FillSoldierRow(GameConst.SoldierRangedRow, 500002, cfg.RangedCount, rangedCount);
+        // 占卜「精锐步兵/精锐弓兵」：各把1名对应类型小兵替换为精锐兵种（旧存档/自动布阵/升级补兵后也保持生效）
+        ApplyDivinationSoldierUpgrade(GameConst.SoldierMeleeId, GameConst.SoldierMeleeEliteId, "melee");
+        ApplyDivinationSoldierUpgrade(GameConst.SoldierRangedId, GameConst.SoldierRangedEliteId, "ranged");
+    }
+
+    // 占卜士兵强化：若已选对应占卜且布阵中还没有精锐兵，把1名基础小兵替换为精锐兵
+    private void ApplyDivinationSoldierUpgrade(int baseId, int eliteId, string kind)
+    {
+        if (!DivinationManager.HasSoldierUpgrade(this, kind))
+            return;
+        int basePos = -1;
+        for (int i = 0; i < battleCards.Length; i++)
+        {
+            if (battleCards[i] == eliteId)
+                return;
+            if (battleCards[i] == baseId && basePos < 0)
+                basePos = i;
+        }
+        if (basePos < 0)
+        {
+            GameLog.Warn($"PlayerInfo.ApplyDivinationSoldierUpgrade: 玩家{pid} 已选{kind}强化但布阵中没有可替换的小兵");
+            return;
+        }
+        battleCards[basePos] = eliteId;
+        GameLog.Debug($"占卜士兵强化：玩家{pid} 小兵{baseId}→{eliteId} 格{basePos}");
+    }
+
+    // 判断两个单位Id是否属于同一小兵类型（步兵/精锐步兵 或 弓兵/精锐弓兵）
+    private static bool IsSameSoldierType(int unitId, int soldierId)
+    {
+        return ConfigManager.IsMeleeSoldier(soldierId)
+            ? ConfigManager.IsMeleeSoldier(unitId)
+            : ConfigManager.IsRangedSoldier(unitId);
     }
 
     // 把某一列行的小兵摆到理想列位：1人居中、奇数占1/3/5列、偶数占2/4列、4人占1~4列
@@ -2509,7 +2542,7 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         for (int col = 0; col < GameConst.FormationGridSize; col++)
         {
             int pos = basePos + col;
-            if (battleCards[pos] != soldierId)
+            if (!IsSameSoldierType(battleCards[pos], soldierId))
                 continue;
             if (idealPos.Contains(pos))
                 placed++;
@@ -2527,9 +2560,9 @@ public class PlayerInfo : MonoBehaviour, IPointerDownHandler, IPointerUpHandler
         for (int i = 0; i < columns.Length && filled < needInRow; i++)
         {
             int pos = basePos + columns[i];
-            if (battleCards[pos] == soldierId)
+            if (IsSameSoldierType(battleCards[pos], soldierId))
                 continue; // 已在理想列上
-            if (battleCards[pos] == 500001 || battleCards[pos] == 500002)
+            if (ConfigManager.IsSoldierUnit(battleCards[pos]))
                 continue; // 被另一类小兵占用，跳过
             if (battleCards[pos] > 0)
                 MoveHeroToEmpty(pos);

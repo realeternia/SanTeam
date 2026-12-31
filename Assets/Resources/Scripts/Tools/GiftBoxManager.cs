@@ -4,9 +4,9 @@ using CommonConfig;
 // 礼盒模式
 public enum GiftBoxMode
 {
-    Choice = 0,       // 候选选择：点击面板中的候选格选择 1 件
-    RevealHero = 1,   // 英雄开箱：展示随机开出的英雄卡，点「领取」全部获得
-    RevealReward = 2, // 奖励开箱：展示开出的英雄/道具/文本奖励，点「领取」全部获得
+    Choice = 0, // 候选选择：点击面板中的候选格选择 1 件
+    Reveal = 1, // 结果展示：展示掷出的英雄/道具条目（占卜奖励复用），点「确认领取」全部获得
+    DirectChoice = 2, // 直接选择：占卜工匠奖励直接弹候选窗口，确认后发放所选道具（不消耗礼盒道具）
 }
 
 // 礼盒配置解析结果（来自 ItemConfig.Effect 串：giftbox:<lv>:<kind>:<params...>）
@@ -15,22 +15,19 @@ public class GiftBoxSpec
     public int BoxItemId;
     public int MinLevel;    // 开启所需玩家等级（0=无限制）
     public GiftBoxMode Mode;
-    public string Kind;     // equipall / equipsmith / bond / hero / reward
+    public string Kind;     // equipall / equipsmith / bond
     public int MaterialId;  // equipsmith：指定材料Id
-    public int Quality;     // hero：英雄品质
-    public int Count;       // hero：开出数量
-    public string RewardRaw; // reward：奖励串（type:args+type:args）
 }
 
-// 礼盒展示/发放条目
+// 展示/发放条目（礼盒开箱与占卜奖励弹窗共用）
 public class GiftBoxEntry
 {
-    public bool IsHero;      // true=英雄卡；false=道具（Id>0）或纯文本奖励（Id==0）
+    public bool IsHero;      // true=英雄卡；false=道具（Id>0）
     public int Id;           // 英雄Id 或 道具Id
     public int Count;        // 英雄发卡张数
     public int Star;         // 英雄星级（1 基）
-    public string Text;      // 纯文本奖励显示（如「金币 +5」）
-    public string GrantType; // gold / exp / refresh
+    public string Text;      // 纯文本奖励显示（保留字段）
+    public string GrantType; // gold / exp / refresh（保留字段）
     public int GrantValue;
 }
 
@@ -39,14 +36,11 @@ public class GiftBoxEntry
 //   equipall                → 从全部合成装备中任选1件
 //   equipsmith:<材料Id>      → 从由该材料合成的成装中任选1件
 //   bond:<候选数>            → 从固定种子随机N个羁绊道具（代友道具）中任选1个
-//   hero:<品质>:<数量>       → 开箱展示并领取 N 个随机该品质英雄（固定种子，重开不变）
-//   reward:<奖励串>          → 开箱展示并领取奖励串（hero:q:c:star / item:id / material:n / gold:n / exp:n / refresh:n）
-// 礼盒可关闭后保留在背包，再次点击打开；选择/领取后才消耗。
+// 礼盒可关闭后保留在背包，再次点击打开；选择后才消耗。
 public static class GiftBoxManager
 {
     private static readonly Dictionary<int, GiftBoxSpec> specCache = new Dictionary<int, GiftBoxSpec>();
     private static readonly Dictionary<int, List<int>> choiceCache = new Dictionary<int, List<int>>();
-    private static readonly Dictionary<int, List<GiftBoxEntry>> entryCache = new Dictionary<int, List<GiftBoxEntry>>();
 
     /// <summary>该效果名是否为礼盒道具</summary>
     public static bool IsGiftBoxEffect(string effect)
@@ -104,19 +98,6 @@ public static class GiftBoxManager
             case "bond":
                 spec.Mode = GiftBoxMode.Choice;
                 break;
-            case "hero":
-                spec.Mode = GiftBoxMode.RevealHero;
-                if (parts.Length >= 5)
-                {
-                    int.TryParse(parts[3], out spec.Quality);
-                    int.TryParse(parts[4], out spec.Count);
-                }
-                break;
-            case "reward":
-                spec.Mode = GiftBoxMode.RevealReward;
-                int rIdx = cfg.Effect.IndexOf("reward:", System.StringComparison.Ordinal);
-                spec.RewardRaw = rIdx >= 0 ? cfg.Effect.Substring(rIdx + "reward:".Length) : "";
-                break;
             default:
                 GameLog.Error($"GiftBoxManager.GetSpec: 未知礼盒类型 kind={spec.Kind} effect={cfg.Effect}");
                 return null;
@@ -154,47 +135,15 @@ public static class GiftBoxManager
         var choices = new List<int>();
         if (spec.Kind == "equipall")
         {
-            // 全部合成装备：ItemCombineConfig 的全部产出，去重保序
-            foreach (var rcp in ItemCombineConfig.ConfigList)
-            {
-                if (rcp == null || rcp.ResultId <= 0 || choices.Contains(rcp.ResultId))
-                    continue;
-                if (!ItemConfig.HasConfig(rcp.ResultId))
-                {
-                    GameLog.Error($"GiftBoxManager.GetChoices: 合成产出道具配置不存在 itemId={rcp.ResultId}");
-                    continue;
-                }
-                choices.Add(rcp.ResultId);
-            }
+            choices = GetAllEquipChoices();
         }
         else if (spec.Kind == "equipsmith")
         {
-            // 指定材料系成装：配方中包含该材料的产出，去重保序
-            foreach (var rcp in ItemCombineConfig.ConfigList)
-            {
-                if (rcp == null || rcp.ResultId <= 0 || choices.Contains(rcp.ResultId))
-                    continue;
-                if (rcp.ItemA != spec.MaterialId && rcp.ItemB != spec.MaterialId)
-                    continue;
-                if (!ItemConfig.HasConfig(rcp.ResultId))
-                {
-                    GameLog.Error($"GiftBoxManager.GetChoices: 合成产出道具配置不存在 itemId={rcp.ResultId}");
-                    continue;
-                }
-                choices.Add(rcp.ResultId);
-            }
+            choices = GetSmithChoices(spec.MaterialId);
         }
         else if (spec.Kind == "bond")
         {
-            // 羁绊道具池：全部代友道具（按 Id 升序，保证固定种子抽取结果稳定）
-            var pool = new List<int>();
-            foreach (var itemCfg in ItemConfig.ConfigList)
-            {
-                if (itemCfg != null && itemCfg.Effect == CombatConst.FriendProxyItemEffect)
-                    pool.Add(itemCfg.Id);
-            }
-            pool.Sort();
-            choices = SysRandom.SampleDistinct(pool, GameConst.GiftBoxBondChoiceCount, GameConst.GiftBoxBondSeed);
+            choices = GetBondChoices(GameConst.GiftBoxBondChoiceCount);
         }
 
         if (choices.Count == 0)
@@ -203,92 +152,95 @@ public static class GiftBoxManager
         return choices;
     }
 
-    /// <summary>开箱展示型礼盒的条目列表（英雄卡 / 道具 / 文本奖励，固定种子缓存，关闭重开一致）</summary>
-    public static List<GiftBoxEntry> GetEntries(int boxItemId)
+    // 全部合成装备候选：ItemCombineConfig 的全部产出，去重保序
+    private static List<int> GetAllEquipChoices()
     {
-        var spec = GetSpec(boxItemId);
-        if (spec == null || spec.Mode == GiftBoxMode.Choice)
-            return new List<GiftBoxEntry>();
-
-        List<GiftBoxEntry> cached;
-        if (entryCache.TryGetValue(boxItemId, out cached))
-            return cached;
-
-        var entries = new List<GiftBoxEntry>();
-        if (spec.Mode == GiftBoxMode.RevealHero)
+        var choices = new List<int>();
+        foreach (var rcp in ItemCombineConfig.ConfigList)
         {
-            int seed = GameConst.GiftBoxBondSeed + boxItemId;
-            foreach (int heroId in RollHeroIds(spec.Quality, spec.Count, seed))
-                entries.Add(new GiftBoxEntry { IsHero = true, Id = heroId, Count = 1, Star = 1 });
-        }
-        else
-        {
-            int seedBase = GameConst.GiftBoxBondSeed + boxItemId;
-            int tokenIdx = 0;
-            foreach (var seg in spec.RewardRaw.Split('+'))
+            if (rcp == null || rcp.ResultId <= 0 || choices.Contains(rcp.ResultId))
+                continue;
+            if (!ItemConfig.HasConfig(rcp.ResultId))
             {
-                tokenIdx++;
-                var parts = seg.Trim().Split(':');
-                if (parts.Length < 2)
-                    continue;
-                string type = parts[0].Trim();
-                switch (type)
-                {
-                    case "hero":
-                        if (parts.Length >= 4 && int.TryParse(parts[1], out int q) && int.TryParse(parts[2], out int c) && int.TryParse(parts[3], out int star))
-                        {
-                            var ids = RollHeroIds(q, 1, seedBase + tokenIdx);
-                            if (ids.Count > 0)
-                                entries.Add(new GiftBoxEntry { IsHero = true, Id = ids[0], Count = c, Star = star });
-                        }
-                        break;
-                    case "item":
-                        if (int.TryParse(parts[1], out int itemId) && ItemConfig.HasConfig(itemId))
-                            entries.Add(new GiftBoxEntry { Id = itemId });
-                        break;
-                    case "material":
-                        if (int.TryParse(parts[1], out int matCount))
-                        {
-                            var mats = SysRandom.SampleDistinct(GameConst.DivinationBaseMaterials, matCount, seedBase + tokenIdx);
-                            foreach (int m in mats)
-                                entries.Add(new GiftBoxEntry { Id = m });
-                        }
-                        break;
-                    case "gold":
-                        if (int.TryParse(parts[1], out int g))
-                            entries.Add(new GiftBoxEntry { Text = $"金币 +{g}", GrantType = "gold", GrantValue = g });
-                        break;
-                    case "exp":
-                        if (int.TryParse(parts[1], out int e))
-                            entries.Add(new GiftBoxEntry { Text = $"经验 +{e}", GrantType = "exp", GrantValue = e });
-                        break;
-                    case "refresh":
-                        if (int.TryParse(parts[1], out int r))
-                            entries.Add(new GiftBoxEntry { Text = $"免费刷新 +{r}", GrantType = "refresh", GrantValue = r });
-                        break;
-                    default:
-                        GameLog.Warn($"GiftBoxManager.GetEntries: 礼盒{boxItemId}奖励类型暂不支持 type={type}");
-                        break;
-                }
+                GameLog.Error($"GiftBoxManager.GetAllEquipChoices: 合成产出道具配置不存在 itemId={rcp.ResultId}");
+                continue;
             }
+            choices.Add(rcp.ResultId);
         }
-        entryCache[boxItemId] = entries;
-        return entries;
+        return choices;
     }
 
-    // 按品质从英雄池里用固定种子无放回抽取 count 个英雄Id
-    private static List<int> RollHeroIds(int quality, int count, int seed)
+    // 羁绊道具候选：全部代友道具按 Id 升序，保证固定种子抽取结果稳定
+    private static List<int> GetBondChoices(int count)
     {
         var pool = new List<int>();
-        foreach (int heroId in HeroSelectionTool.GetHeroPoolCache())
+        foreach (var itemCfg in ItemConfig.ConfigList)
         {
-            if (HeroConfig.HasConfig(heroId) && HeroScenario.GetQuality(heroId) == quality)
-                pool.Add(heroId);
+            if (itemCfg != null && itemCfg.Effect == CombatConst.FriendProxyItemEffect)
+                pool.Add(itemCfg.Id);
         }
         pool.Sort();
-        if (pool.Count == 0)
-            GameLog.Warn($"GiftBoxManager.RollHeroIds: 品质{quality}英雄池为空");
-        return SysRandom.SampleDistinct(pool, count, seed);
+        return SysRandom.SampleDistinct(pool, count, GameConst.GiftBoxBondSeed);
+    }
+
+    /// <summary>占卜直接选择窗口的候选列表：equipall 全部成装 / equipsmith:材料Id 指定材料系成装 / bond[:数量] 固定种子随机羁绊道具</summary>
+    public static List<int> GetChoicesByKind(string kindSpec)
+    {
+        if (string.IsNullOrEmpty(kindSpec))
+            return new List<int>();
+        var parts = kindSpec.Split(':');
+        string kind = parts[0].Trim();
+        List<int> choices;
+        switch (kind)
+        {
+            case "equipall":
+                choices = GetAllEquipChoices();
+                break;
+            case "equipsmith":
+            {
+                int materialId = 0;
+                if (parts.Length >= 2)
+                    int.TryParse(parts[1], out materialId);
+                choices = GetSmithChoices(materialId);
+                break;
+            }
+            case "bond":
+            {
+                int count = GameConst.GiftBoxBondChoiceCount;
+                if (parts.Length >= 2 && int.TryParse(parts[1], out int c) && c > 0)
+                    count = c;
+                choices = GetBondChoices(count);
+                break;
+            }
+            default:
+                GameLog.Error($"GiftBoxManager.GetChoicesByKind: 未知候选类型 kindSpec={kindSpec}");
+                return new List<int>();
+        }
+        if (choices.Count == 0)
+            GameLog.Error($"GiftBoxManager.GetChoicesByKind: 候选列表为空 kindSpec={kindSpec}");
+        return choices;
+    }
+
+    /// <summary>指定材料系成装候选（工匠占卜直接选择窗口用，不依赖礼盒道具）：配方中包含该材料的产出，去重保序</summary>
+    public static List<int> GetSmithChoices(int materialId)
+    {
+        var choices = new List<int>();
+        foreach (var rcp in ItemCombineConfig.ConfigList)
+        {
+            if (rcp == null || rcp.ResultId <= 0 || choices.Contains(rcp.ResultId))
+                continue;
+            if (rcp.ItemA != materialId && rcp.ItemB != materialId)
+                continue;
+            if (!ItemConfig.HasConfig(rcp.ResultId))
+            {
+                GameLog.Error($"GiftBoxManager.GetSmithChoices: 合成产出道具配置不存在 itemId={rcp.ResultId}");
+                continue;
+            }
+            choices.Add(rcp.ResultId);
+        }
+        if (choices.Count == 0)
+            GameLog.Error($"GiftBoxManager.GetSmithChoices: 材料{materialId}没有对应合成成装");
+        return choices;
     }
 
     /// <summary>候选选择型礼盒：消耗 1 个礼盒并发放所选道具</summary>
@@ -328,52 +280,7 @@ public static class GiftBoxManager
         return true;
     }
 
-    /// <summary>开箱展示型礼盒：消耗 1 个礼盒并按展示条目发放全部奖励</summary>
-    public static bool TryConfirmRevealBox(PlayerInfo player, int boxItemId)
-    {
-        if (player == null)
-        {
-            GameLog.Warn("GiftBoxManager.TryConfirmRevealBox: 玩家为空");
-            return false;
-        }
-        var spec = GetSpec(boxItemId);
-        if (spec == null || spec.Mode == GiftBoxMode.Choice)
-        {
-            GameLog.Warn($"GiftBoxManager.TryConfirmRevealBox: 道具{boxItemId}不是开箱展示型礼盒");
-            return false;
-        }
-        if (!CanOpenByLevel(player, boxItemId))
-        {
-            GameLog.Warn($"GiftBoxManager.TryConfirmRevealBox: 玩家{player.pid}等级{player.level}不足，需要{spec.MinLevel}级");
-            return false;
-        }
-        if (player.GetItemFreeCount(boxItemId) <= 0)
-        {
-            GameLog.Warn($"GiftBoxManager.TryConfirmRevealBox: 玩家{player.pid}背包中没有礼盒{boxItemId}");
-            return false;
-        }
-        if (!player.ConsumeFreeItems(boxItemId, 1))
-            return false;
-
-        var entries = GetEntries(boxItemId);
-        foreach (var entry in entries)
-        {
-            if (entry.IsHero)
-                DivinationManager.GrantHeroCardById(player, entry.Id, entry.Count, entry.Star);
-            else if (entry.Id > 0)
-                player.AddItemCard(entry.Id);
-            else if (entry.GrantType == "gold")
-                player.AddGold(entry.GrantValue);
-            else if (entry.GrantType == "exp")
-                player.AddExp(entry.GrantValue);
-            else if (entry.GrantType == "refresh")
-                player.freeRefreshCount += entry.GrantValue;
-        }
-        GameLog.Debug($"礼盒开启：玩家{player.pid} 消耗礼盒{boxItemId} 发放{entries.Count}项奖励");
-        return true;
-    }
-
-    /// <summary>AI/托管自动开礼盒：满足等级条件的礼盒按候选/展示随机选择并打开</summary>
+    /// <summary>AI/托管自动开礼盒：满足等级条件的礼盒按候选随机选择并打开</summary>
     public static void AutoOpenForAI(PlayerInfo player)
     {
         if (player == null)
@@ -392,21 +299,12 @@ public static class GiftBoxManager
                 if (!CanOpenByLevel(player, boxId))
                     break;
                 var spec = GetSpec(boxId);
-                if (spec == null)
+                if (spec == null || spec.Mode != GiftBoxMode.Choice)
                     break;
-                bool ok;
-                if (spec.Mode == GiftBoxMode.Choice)
-                {
-                    var choices = GetChoices(boxId);
-                    if (choices == null || choices.Count == 0)
-                        break;
-                    ok = TryOpenGiftBox(player, boxId, choices[SysRandom.Range(0, choices.Count)]);
-                }
-                else
-                {
-                    ok = TryConfirmRevealBox(player, boxId);
-                }
-                if (!ok)
+                var choices = GetChoices(boxId);
+                if (choices == null || choices.Count == 0)
+                    break;
+                if (!TryOpenGiftBox(player, boxId, choices[SysRandom.Range(0, choices.Count)]))
                     break;
                 opened++;
             }

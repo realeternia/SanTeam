@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: c4296d77016e0bf498b39b7494a57e92
+guid: d187b64a5de28eb4595d4275b4f5b173
 TextureImporter:
   internalIDToNameTable: []
   externalObjects: {}
@@ -39,7 +39,7 @@ TextureImporter:
     mipBias: 0
     wrapU: 1
     wrapV: 1
-    wrapW: 0
+    wrapW: 1
   nPOTScale: 0
   lightmap: 0
   compressionQuality: 50

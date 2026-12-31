@@ -236,7 +236,7 @@ public class IndependentShopMode : ShopMode
 
             // 买卡/刷新循环：刷新次数不设上限，金币花光（付不起刷新费）自然结束；
             // 迭代上限按初始金币推算（每次买卡或刷新至少消耗 RefreshGoldCost），仅作防死循环保护
-            int guard = player.gold / CardShopManager.RefreshGoldCost + player.freeRefreshCount + 10;
+            int guard = player.gold / CardShopManager.RefreshGoldCost + DivinationManager.GetFreeRefreshCount(player) + 10;
             while (guard-- > 0)
             {
                 // 每次购买后重新拉取报价：AI 隐藏商店买入会把报价标记为已售出，需过滤，避免重复买同一张
