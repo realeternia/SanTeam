@@ -185,7 +185,7 @@ namespace CommonConfig
             config[51020] = new DivinationConfig(51020, 5102, "自我补给 I", "随机获得总价值为15的己方英雄卡。", 2, "英雄", "greedyCard=15", 15, 100, "1,2,3", "worththewait1");
             config[51021] = new DivinationConfig(51021, 5102, "自我补给 II", "随机获得总价值为22的己方英雄卡。", 3, "英雄", "greedyCard=22", 22, 100, "2,3", "worththewait1");
             config[51030] = new DivinationConfig(51030, 5103, "双排", "获得2个随机5费英雄和1件随机基础材料。", 2, "英雄", "hero=5:2:1,materialSame=1", 30, 100, "2,3", "douqueue1");
-            config[51040] = new DivinationConfig(51040, 5104, "来个好伙计！", "获得1个随机3星1费英雄和24金币。", 3, "英雄", "hero=1:1:3,gold=24", 40, 100, "1", "constructacompanion1");
+            config[51040] = new DivinationConfig(51040, 5104, "来个好伙计！", "获得1个随机3星1费英雄和24金币。", 3, "英雄", "hero=1:1:3,gold=24", 40, 100, "1", "goodfriend1");
             config[51050] = new DivinationConfig(51050, 5105, "生日聚会", "到达9级后，点击占卜图标领取1个2星5费英雄。", 3, "英雄", "levelReward=9:hero:5:1:2", 40, 100, "2,3", "birthdayreunion1");
             config[52000] = new DivinationConfig(52000, 5200, "暴击符文", "获得15金币。全队获得4%暴击几率。", 1, "战斗", "gold=15,battleAttr=crit:4", 20, 100, "1,2,3", "critquintessence1");
             config[52001] = new DivinationConfig(52001, 5200, "暴击符文+", "获得22金币。全队获得6%暴击几率。", 2, "战斗", "gold=22,battleAttr=crit:6", 30, 100, "1,2,3", "critquintessence1");
@@ -201,7 +201,7 @@ namespace CommonConfig
             config[52080] = new DivinationConfig(52080, 5208, "浓缩咖啡", "获得1个【檀木弓】。全队获得15%攻击速度。", 2, "战斗", "material=402003,battleAttr=atkspeedPct:15", 30, 100, "1,2,3", "espresso1");
             config[52090] = new DivinationConfig(52090, 5209, "应急护甲 I", "没有携带任何装备的英雄获得15护甲和15魔抗。", 1, "战斗", "battleCond=noEquip|armor:15+magicres:15", 20, 100, "1,2,3", "makeshift1");
             config[52091] = new DivinationConfig(52091, 5209, "应急护甲 II", "没有携带任何装备的英雄获得25护甲和25魔抗。", 2, "战斗", "battleCond=noEquip|armor:25+magicres:25", 30, 100, "1,2,3", "makeshift1");
-            config[52100] = new DivinationConfig(52100, 5210, "应急护盾", "全队获得20护甲和20魔抗。", 2, "战斗", "battleAttr=armor:20+magicres:20", 30, 100, "1,2,3", "plotarmor1");
+            config[52100] = new DivinationConfig(52100, 5210, "应急护盾", "全队获得20护甲和20魔抗。", 2, "战斗", "battleAttr=armor:20+magicres:20", 30, 100, "1,2,3", "emergencyshield1");
             config[52110] = new DivinationConfig(52110, 5211, "双子守护神", "如果第一排有且只有2个英雄，为他们提供100额外生命、35护甲和35魔抗。", 1, "战斗", "battleCond=firstRow2|hp:100+armor:35+magicres:35", 20, 100, "1,2,3", "twinguardians1");
             config[52120] = new DivinationConfig(52120, 5212, "纵深 I", "每有1名同职业友军，该英雄获得3%攻击、3%法强、3护甲和3魔抗。", 1, "战斗", "battleCond=sameJobPer|atkPct:3+apPct:3+armor:3+magicres:3", 20, 100, "1,2,3", "verticality1");
             config[52121] = new DivinationConfig(52121, 5212, "纵深 II", "每有1名同职业友军，该英雄获得4.5%攻击、4.5%法强、5护甲和5魔抗。", 2, "战斗", "battleCond=sameJobPer|atkPct:4.5+apPct:4.5+armor:5+magicres:5", 30, 100, "1,2,3", "verticality1");
@@ -231,9 +231,9 @@ namespace CommonConfig
             config[53080] = new DivinationConfig(53080, 5308, "装备礼盒", "从全部合成装备中任选1件，并获得10金币。", 2, "装备", "choice=equipall,gold=10", 30, 100, "1,2,3", "giftbox_equip");
             config[54000] = new DivinationConfig(54000, 5400, "嘀嘀街区", "每回合开始时获得1次免费商店刷新（仅本回合有效，不累加到下回合）。", 2, "商店", "roundRefresh=1", 30, 100, "1,2,3", "trade1");
             config[54001] = new DivinationConfig(54001, 5400, "嘀嘀街区加强版", "每回合开始时获得2次免费商店刷新（仅本回合有效，不累加到下回合）。", 3, "商店", "roundRefresh=2", 60, 100, "2,3", "trade1");
-            config[54010] = new DivinationConfig(54010, 5401, "贸易中心", "立刻获得10次免费刷新；每回合开始时获得1次免费刷新（仅本回合有效，不累加到下回合）。", 3, "商店", "refresh=10,roundRefresh=1", 50, 100, "2,3", "trade1");
+            config[54010] = new DivinationConfig(54010, 5401, "贸易中心", "立刻获得10次免费刷新；每回合开始时获得1次免费刷新（仅本回合有效，不累加到下回合）。", 3, "商店", "refresh=10,roundRefresh=1", 50, 100, "2,3", "tradecenter1");
             config[54020] = new DivinationConfig(54020, 5402, "耐心是一种美德", "立刻获得2次免费刷新。每回合若上一回合未购买任何英雄，则获得1次免费刷新。", 1, "商店", "refresh=2,noBuyRefresh=1", 16, 100, "1,2,3", "patienceisavirtue1");
-            config[54030] = new DivinationConfig(54030, 5403, "大买特买", "每次升级时获得2次免费刷新。获得25金币。", 3, "商店", "onLevelRefresh=2,gold=25", 45, 100, "2,3", "trade1");
+            config[54030] = new DivinationConfig(54030, 5403, "大买特买", "每次升级时获得2次免费刷新。获得25金币。", 3, "商店", "onLevelRefresh=2,gold=25", 45, 100, "2,3", "bigshopping1");
             config[54040] = new DivinationConfig(54040, 5404, "锻造挚友", "你购买的下个1费英雄直接变为3星。获得5金币。", 1, "商店", "nextCardStar=1:3,gold=5", 19, 100, "1", "constructacompanion1");
             config[54041] = new DivinationConfig(54041, 5404, "挑个好伙计！", "你购买的下个1费英雄直接变为3星。获得16金币。", 2, "商店", "nextCardStar=1:3,gold=16", 30, 100, "1", "constructacompanion1");
             config[54050] = new DivinationConfig(54050, 5405, "棱彩门票", "每当商店刷新时，有15%几率获得1次免费刷新。", 3, "商店", "refreshChanceFree=15", 14, 100, "2,3", "goldenticket1");
