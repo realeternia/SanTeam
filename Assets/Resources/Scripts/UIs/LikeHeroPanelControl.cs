@@ -84,6 +84,8 @@ public class LikeHeroPanelControl : MonoBehaviour
         okBtn.gameObject.SetActive(true);
         closeBtn.gameObject.SetActive(true);
         RefreshDivOptions();
+        // 首次打开时掷出的候选立即存档，读档/重开游戏后保持同一组候选（只有手动刷新才变）
+        GameManager.Instance.SaveToFile();
     }
 
     // 刷新 3 个候选卡片（keepSelectedId 仍存在于候选中则保留选中，用于单格刷新）
@@ -125,7 +127,7 @@ public class LikeHeroPanelControl : MonoBehaviour
             if (divOptionNames != null && i < divOptionNames.Length && divOptionNames[i] != null)
             {
                 divOptionNames[i].text = cfg.Name;
-                divOptionNames[i].color = SysColor.GetQualityColor(cfg.Quality);
+                divOptionNames[i].color = SysColor.Divination.GetQualityTint(cfg.Quality);
             }
             if (divOptionDescs != null && i < divOptionDescs.Length && divOptionDescs[i] != null)
                 divOptionDescs[i].text = cfg.Des;
@@ -231,6 +233,9 @@ public class LikeHeroPanelControl : MonoBehaviour
             SystemTip.Show("该占卜无法选择");
             return;
         }
+        // 英雄/道具类奖励在选定时立即发放，和占卜选择一起存档（展示弹窗仅做展示，关闭=确认领取，不会丢奖励）
+        if (revealEntries.Count > 0)
+            DivinationManager.GrantRevealEntries(player, revealEntries);
         GameManager.Instance.SaveToFile();
         CloseDivPanel();
         if (choiceSpecs.Count > 0)
@@ -252,12 +257,8 @@ public class LikeHeroPanelControl : MonoBehaviour
         }
         else if (revealEntries.Count > 0)
         {
-            // 英雄/道具类奖励：弹出结果面板，确认领取后才发放
-            PanelManager.Instance.ShowDivinationReveal(pid, title, "确认领取以下奖励", revealEntries, () =>
-            {
-                var p = GameManager.Instance.GetPlayer(pid);
-                DivinationManager.GrantRevealEntries(p, revealEntries);
-            });
+            // 英雄/道具类奖励已在上方发放并保存，弹窗只做结果展示（确认/关闭仅关闭面板并播放飞入动画）
+            PanelManager.Instance.ShowDivinationReveal(pid, title, "确认领取以下奖励", revealEntries, () => { });
         }
         else
         {

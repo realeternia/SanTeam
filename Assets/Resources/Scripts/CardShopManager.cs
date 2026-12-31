@@ -184,7 +184,7 @@ public class CardShopManager : MonoBehaviour
         refreshLabelPid = player.pid;
         refreshLabelFree = free;
         refreshLabelCost = cost;
-        refreshText.text = free > 0 ? $"免费刷新×{free}" : $"刷新{cost}";
+        refreshText.text = free > 0 ? $"免费×{free}" : $"刷新{cost}";
     }
 
     // Start is called before the first frame update

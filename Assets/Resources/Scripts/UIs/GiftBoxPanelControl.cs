@@ -6,17 +6,17 @@ using UnityEngine.UI;
 using TMPro;
 
 // 礼盒面板（GameGiftBoxPanel.prefab，由 PanelManager.ShowGiftBox / ShowDivinationReveal / ShowDivinationChoice 运行时挂载本组件）：
-// - 候选选择型（装备礼盒/工匠礼盒/羁绊礼盒）：展示候选格，悬停显示道具 Tooltip，点击选中高亮，点底部「确定」消耗礼盒并发放；
-// - 直接选择型（占卜工匠奖励）：展示候选成装，点击选中高亮，点底部「确定」直接发放所选道具（不消耗礼盒、隐藏关闭按钮）；
-// - 结果展示型（占卜奖励弹窗）：展示掷出的英雄卡/道具（可混合），悬停显示 Tooltip，隐藏关闭按钮，只能点「确认领取」；
-// 候选选择型关闭按钮只关闭面板不消耗礼盒，可稍后在背包再次点击打开。
+// - 候选选择型（装备礼盒/工匠礼盒/羁绊礼盒）：展示候选格，按住格子显示道具 Tooltip（松开隐藏），点击选中高亮，点底部「确定」消耗礼盒并发放；
+// - 直接选择型（占卜工匠奖励）：展示候选成装，点击选中高亮，点底部「确定」直接发放所选道具（不消耗礼盒）；
+// - 结果展示型（占卜奖励弹窗）：展示掷出的英雄卡/道具（可混合），按住显示 Tooltip，点「确认领取」发放；
+// 三种模式均显示右上角关闭按钮：候选选择型关闭=取消（不消耗礼盒，可稍后在背包再次点击打开）；占卜展示/直选关闭=领取后关闭（等同确认）。
 public class GiftBoxPanelControl : MonoBehaviour
 {
-    private const int GridColumns = 6;      // 每行候选格数量
-    private const float CellWidth = 130f;   // 候选格宽
-    private const float CellHeight = 125f;  // 候选格高
+    private const int GridColumns = 8;      // 每行候选格数量（装备礼盒 36 件成装 → 5 行；Content 宽 1400 可容纳 8×162.5+7×10=1370）
+    private const float CellWidth = 162.5f;   // 候选格宽
+    private const float CellHeight = 156.25f; // 候选格高
     private const float GapX = 10f;         // 列间距
-    private const float GapY = 8f;          // 行间距
+    private const float GapY = 6f;          // 行间距（5 行 = 5×156.25+4×6 = 805.25 ≤ Content 高 806）
 
     private TMP_Text titleText;
     private TMP_Text tipText;
@@ -34,7 +34,9 @@ public class GiftBoxPanelControl : MonoBehaviour
     private GiftBoxMode mode;
     private readonly List<GiftBoxEntry> cellTargets = new List<GiftBoxEntry>(); // 与 cellRects 一一对应
     private readonly List<RectTransform> cellRects = new List<RectTransform>();
+    private readonly List<int> cellQualities = new List<int>(); // 与 cellRects 一一对应：英雄/道具品质（决定格子底色）
     private int hoverIndex = -1;
+    private bool holdingTip; // 按住格子显示 Tooltip 中（松开隐藏）
     private int selectedChoiceId; // 候选选择型礼盒当前选中的道具Id（0=未选）
     private List<int> directChoices; // 直接选择型：候选道具Id列表
     private Action<int> directOnConfirm; // 直接选择型：点「确定」时回传所选道具Id
@@ -59,8 +61,8 @@ public class GiftBoxPanelControl : MonoBehaviour
         closeBtn = FindComp<Button>("Panel/CloseBtn");
         confirmBtn = FindComp<Button>("Panel/ConfirmBtn");
         confirmLabel = FindComp<TMP_Text>("Panel/ConfirmBtn/Label");
-        if (titleText == null || tipText == null || content == null || cellTemplate == null || closeBtn == null || confirmBtn == null)
-            GameLog.Error("GiftBoxPanelControl 预制体缺少控件: Panel/Title|Tip|Content|CellTemplate|CloseBtn|ConfirmBtn");
+        if (titleText == null || content == null || cellTemplate == null || closeBtn == null || confirmBtn == null)
+            GameLog.Error("GiftBoxPanelControl 预制体缺少控件: Panel/Title|Content|CellTemplate|CloseBtn|ConfirmBtn");
         if (closeBtn != null)
         {
             closeBtn.onClick.RemoveAllListeners();
@@ -96,6 +98,7 @@ public class GiftBoxPanelControl : MonoBehaviour
         directChoices = null;
         directOnConfirm = null;
         hoverIndex = -1;
+        holdingTip = false;
         if (content == null || cellTemplate == null)
             return;
 
@@ -144,6 +147,7 @@ public class GiftBoxPanelControl : MonoBehaviour
         directOnConfirm = null;
         mode = GiftBoxMode.Reveal;
         hoverIndex = -1;
+        holdingTip = false;
         selectedChoiceId = 0;
         if (content == null || cellTemplate == null)
             return;
@@ -153,7 +157,7 @@ public class GiftBoxPanelControl : MonoBehaviour
         if (tipText != null)
             tipText.text = tip;
         if (closeBtn != null)
-            closeBtn.gameObject.SetActive(false);
+            closeBtn.gameObject.SetActive(true);
         if (confirmBtn != null)
         {
             confirmBtn.gameObject.SetActive(true);
@@ -176,6 +180,7 @@ public class GiftBoxPanelControl : MonoBehaviour
         directOnConfirm = onConfirm;
         mode = GiftBoxMode.DirectChoice;
         hoverIndex = -1;
+        holdingTip = false;
         selectedChoiceId = 0;
         if (content == null || cellTemplate == null)
             return;
@@ -191,7 +196,7 @@ public class GiftBoxPanelControl : MonoBehaviour
         if (tipText != null)
             tipText.text = tip;
         if (closeBtn != null)
-            closeBtn.gameObject.SetActive(false);
+            closeBtn.gameObject.SetActive(true);
         if (confirmBtn != null)
         {
             confirmBtn.gameObject.SetActive(true);
@@ -208,6 +213,7 @@ public class GiftBoxPanelControl : MonoBehaviour
             Destroy(content.GetChild(i).gameObject);
         cellRects.Clear();
         cellTargets.Clear();
+        cellQualities.Clear();
 
         if (mode == GiftBoxMode.Choice)
         {
@@ -280,6 +286,7 @@ public class GiftBoxPanelControl : MonoBehaviour
             cell.sizeDelta = new Vector2(CellWidth, CellHeight);
             BindCell(cell, cellTargets[i]);
             cellRects.Add(cell);
+            cellQualities.Add(GetEntryQuality(cellTargets[i]));
         }
         ApplyChoiceSelection();
     }
@@ -293,13 +300,13 @@ public class GiftBoxPanelControl : MonoBehaviour
 
         if (entry.IsHero)
         {
-            // 英雄卡：头像取 SkinsBig，名称深色（浅色按钮底）
+            // 英雄卡：头像取 Skins，名称深色（浅色按钮底）
             var heroCfg = HeroConfig.GetConfig(entry.Id);
             if (iconImg != null)
             {
-                var sprite = Resources.Load<Sprite>("Textures/SkinsBig/" + heroCfg.Icon);
+                var sprite = Resources.Load<Sprite>("Textures/Skins/" + heroCfg.Icon);
                 if (sprite == null)
-                    GameLog.Error($"GiftBoxPanelControl 英雄头像缺失: Textures/SkinsBig/{heroCfg.Icon}");
+                    GameLog.Error($"GiftBoxPanelControl 英雄头像缺失: Textures/Skins/{heroCfg.Icon}");
                 iconImg.sprite = sprite;
             }
             if (nameText != null)
@@ -345,7 +352,23 @@ public class GiftBoxPanelControl : MonoBehaviour
         ApplyChoiceSelection();
     }
 
-    // 刷新候选格底色：选中项暖金高亮，其余默认白
+    // 条目品质（英雄取 HeroScenario.GetQuality，道具取 ItemConfig.Quality）
+    private static int GetEntryQuality(GiftBoxEntry entry)
+    {
+        if (entry.IsHero)
+        {
+            var heroCfg = HeroConfig.GetConfig(entry.Id);
+            return heroCfg != null ? HeroScenario.GetQuality(heroCfg) : 1;
+        }
+        if (entry.Id > 0)
+        {
+            var cfg = ItemConfig.GetConfig(entry.Id);
+            return cfg != null ? cfg.Quality : 1;
+        }
+        return 1;
+    }
+
+    // 刷新候选格底色：跟随英雄/道具品质色，选中项暖金高亮
     private void ApplyChoiceSelection()
     {
         for (int i = 0; i < cellRects.Count; i++)
@@ -356,7 +379,8 @@ public class GiftBoxPanelControl : MonoBehaviour
             if (img == null)
                 continue;
             bool selected = selectedChoiceId != 0 && i < cellTargets.Count && cellTargets[i].Id == selectedChoiceId;
-            img.color = selected ? SysColor.Theme.StartOptionSelected : Color.white;
+            int quality = i < cellQualities.Count ? cellQualities[i] : 1;
+            img.color = selected ? SysColor.Theme.StartOptionSelected : SysColor.GetQualityColor(quality);
         }
     }
 
@@ -432,16 +456,23 @@ public class GiftBoxPanelControl : MonoBehaviour
             GameManager.Instance.PlaySound("Sounds/" + boxCfg.UseSound);
     }
 
+    // 关闭按钮：候选选择型=取消（不消耗礼盒）；占卜展示/直选=领取后关闭（等同确认按钮，避免丢弃奖励）
     private void OnCloseClick()
     {
         GameManager.Instance.PlaySound("Sounds/click");
-        ClosePanel();
+        if (mode == GiftBoxMode.Choice)
+        {
+            ClosePanel();
+            return;
+        }
+        OnConfirmClick();
     }
 
-    // 关闭面板（候选选择型不消耗礼盒；结果展示型已隐藏关闭按钮）
+    // 关闭面板
     private void ClosePanel()
     {
         hoverIndex = -1;
+        holdingTip = false;
         onConfirm = null;
         revealEntries = null;
         directChoices = null;
@@ -453,31 +484,37 @@ public class GiftBoxPanelControl : MonoBehaviour
         cb?.Invoke();
     }
 
-    // 鼠标悬停格子：道具显示 TooltipItem（装备属性/技能/描述），英雄显示 TooltipHero
+    // 按住格子显示 Tooltip（道具→TooltipItem：装备属性/技能/描述；英雄→TooltipHero），松开隐藏
     private void Update()
     {
         if (cellRects.Count == 0)
             return;
-        int hover = -1;
+        if (holdingTip)
+        {
+            if (!Input.GetMouseButton(0))
+            {
+                holdingTip = false;
+                hoverIndex = -1;
+                PanelManager.Instance.GetTooltip<BaseTooltip>()?.HideTooltip();
+            }
+            return;
+        }
+        if (!Input.GetMouseButtonDown(0))
+            return;
+        int hit = -1;
         for (int i = 0; i < cellRects.Count; i++)
         {
             if (cellRects[i] == null)
                 continue;
             if (RectTransformUtility.RectangleContainsScreenPoint(cellRects[i], Input.mousePosition, WorldManager.Instance.uiCamera))
             {
-                hover = i;
+                hit = i;
                 break;
             }
         }
-        if (hover == hoverIndex)
+        if (hit < 0 || hit >= cellTargets.Count)
             return;
-        hoverIndex = hover;
-        if (hover < 0 || hover >= cellTargets.Count)
-        {
-            PanelManager.Instance.GetTooltip<BaseTooltip>()?.HideTooltip();
-            return;
-        }
-        var target = cellTargets[hover];
+        var target = cellTargets[hit];
         if (target.IsHero)
         {
             var player = GameManager.Instance.GetPlayer(pid);
@@ -491,10 +528,17 @@ public class GiftBoxPanelControl : MonoBehaviour
         {
             PanelManager.Instance.GetTooltip<TooltipItem>()?.ShowTooltip(target.Id);
         }
+        else
+        {
+            return;
+        }
+        hoverIndex = hit;
+        holdingTip = true;
     }
 
     private void OnDisable()
     {
         hoverIndex = -1;
+        holdingTip = false;
     }
 }

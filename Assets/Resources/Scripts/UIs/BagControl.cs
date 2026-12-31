@@ -484,7 +484,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
         PanelManager.Instance.ShowDivination(slot, bindPlayer.pid, RefreshDivButtons);
     }
 
-    // 领取指定占卜槽位中条件已满足的奖励：即时奖励直接到账，英雄/道具类弹出结果面板确认领取
+    // 领取指定占卜槽位中条件已满足的奖励：即时奖励直接到账，英雄/道具类立即发放并随领取一起存档（展示弹窗仅展示）
     private void ClaimDivReward(int slot)
     {
         int pid = bindPlayer.pid;
@@ -492,6 +492,8 @@ public class BagControl : MonoBehaviour, IPanelEvent
         int claimed = DivinationManager.ClaimReadyClaimsForReveal(bindPlayer, slot, revealEntries);
         if (claimed <= 0)
             return;
+        if (revealEntries.Count > 0)
+            DivinationManager.GrantRevealEntries(bindPlayer, revealEntries);
         GameManager.Instance.SaveToFile();
         GameManager.Instance.PlaySound("Sounds/equip");
         UpdateView();
@@ -501,11 +503,7 @@ public class BagControl : MonoBehaviour, IPanelEvent
         {
             int chosenId = DivinationManager.GetChosenId(bindPlayer, slot);
             string title = chosenId != 0 && DivinationConfig.HasConfig(chosenId) ? DivinationConfig.GetConfig(chosenId).Name : "占卜";
-            PanelManager.Instance.ShowDivinationReveal(pid, title, "确认领取以下奖励", revealEntries, () =>
-            {
-                var p = GameManager.Instance.GetPlayer(pid);
-                DivinationManager.GrantRevealEntries(p, revealEntries);
-            });
+            PanelManager.Instance.ShowDivinationReveal(pid, title, "确认领取以下奖励", revealEntries, () => { });
         }
         else
         {

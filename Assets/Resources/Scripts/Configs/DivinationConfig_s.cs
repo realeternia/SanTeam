@@ -136,17 +136,6 @@ namespace CommonConfig
         public static void Load()
         {
             config.Clear();
-            // 占卜（强化符文）配置：同一效果的不同品质档位共用一个 GroupId；Quality：1=白 2=蓝 3=黄
-            // ID/GroupId 按分类分段：经济50000/5000、英雄51000/5100、战斗52000/5200、装备53000/5300、商店54000/5400、羁绊55000/5500；同组各行 ID 仅个位数不同
-            // Effect 为效果串：逗号分隔多个 key=value，如 gold=8,battleAttr=crit:1
-            // Value 为价值预估（单位：金币），估值口径：
-            //   1金币=1；1经验=1金（4金买4经验）；1次免费刷新=2金（商店刷新2金）；1玩家生命=1金（生命祝福20/30与获得20/30金币同档）
-            //   英雄卡：单价=品质×2（1费2/2费4/3费6/4费8/5费10）；星级折算张数 1星=1张、2星=4张、3星=8张
-            //   装备：基础材料(402xxx)=10金；成装=20金（=2材料）
-            //   道具：无字天书·精=8金（+1经验=1张品质3~5卡，均价8）；西洋镜=8金；装备礼盒=20金（自选成装）；羁绊礼盒=20金
-            //   时间类：按剩余约20回合估算；每回合类效果按75%使用率折算；每阶段(8回合)≈2.5次
-            //   无直接金币产出的战斗/羁绊类：按品质基准估值 银(Q1)=20、金(Q2)=30、彩(Q3)=45，含材料/金币等资源时按资源叠加调整
-            //   概率/条件类：按期望值折算（如 goldChance 8:50 → +4）
             config[50000] = new DivinationConfig(50000, 5000, "获得20金币", "获得20金币。", 1, "经济", "gold=20", 20, 100, "1,2,3", "windfall1");
             config[50001] = new DivinationConfig(50001, 5000, "获得30金币", "获得30金币。", 2, "经济", "gold=30", 30, 100, "2,3", "windfall1");
             config[50010] = new DivinationConfig(50010, 5001, "知识下载 I", "获得20点经验。", 1, "经济", "exp=20", 20, 100, "2,3", "knowledgedownload1");
@@ -162,7 +151,7 @@ namespace CommonConfig
             config[50090] = new DivinationConfig(50090, 5009, "跟上节奏", "赢得玩家对战后，获得1次免费刷新。", 1, "经济", "winRefresh=1", 20, 100, "1,2,3", "keepingtempo1");
             config[50100] = new DivinationConfig(50100, 5010, "耐心学习", "玩家对战结束后，赢了获得1经验，输了获得2经验。", 2, "经济", "winExp=1,loseExp=2", 30, 100, "1,2,3", "learningfromexperience1");
             config[50110] = new DivinationConfig(50110, 5011, "上进心", "购买经验的费用降低1。每次升级获得2点生命和2次免费刷新。", 3, "经济", "expBuyCostDelta=-1,onLevelLife=2,onLevelRefresh=2", 40, 100, "2,3", "upwardmobility1");
-            config[50120] = new DivinationConfig(50120, 5012, "升级咯！", "立刻获得8经验。购买经验时额外获得2经验。", 3, "经济", "exp=8,expBuyBonus=2", 38, 100, "2,3", "levelup1");
+            config[50120] = new DivinationConfig(50120, 5012, "升级了", "立刻获得8经验。购买经验时额外获得1经验。", 3, "经济", "exp=8,expBuyBonus=1", 38, 100, "2,3", "levelup1");
             config[50130] = new DivinationConfig(50130, 5013, "数星星", "获得5金币。每当有英雄升至3星，按当前3星英雄数量各获得5金币。", 2, "经济", "gold=5,onStar3Gold=5", 25, 100, "1,2,3", "countingstars1");
             config[50140] = new DivinationConfig(50140, 5014, "高瞻远瞩", "失去20点玩家生命，5回合后获得3个随机4费英雄和15金币。", 1, "经济", "life=-20,delayed=5|hero:4:3:1+gold:15", 19, 100, "1,2,3", "futurefocused1");
             config[50150] = new DivinationConfig(50150, 5015, "认知过载", "获得5金币、1个2星1费英雄、1个2费英雄、2个3费英雄、1经验和1次免费刷新。", 2, "经济", "gold=5,hero=1:1:2,hero=2:1:1,hero=3:2:1,exp=1,refresh=1", 32, 100, "2,3", "cognitiveoverload1");
@@ -245,6 +234,7 @@ namespace CommonConfig
             config[55010] = new DivinationConfig(55010, 5501, "龙脉 I", "国家护盾提供的护盾量提升20%。", 1, "羁绊", "factionShieldPct=20", 20, 100, "1,2,3", "dragonvein1");
             config[55011] = new DivinationConfig(55011, 5501, "龙脉 II", "国家护盾提供的护盾量提升30%。", 2, "羁绊", "factionShieldPct=30", 30, 100, "1,2,3", "dragonvein1");
             config[55020] = new DivinationConfig(55020, 5502, "龙威", "国家羁绊生效时，该阵营英雄额外获得15%攻击。", 2, "羁绊", "factionShieldAtk=15", 30, 100, "1,2,3", "factionblade1");
+
             RebuildIndex();
 
         }

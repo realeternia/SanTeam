@@ -137,7 +137,7 @@ public class TooltipDivination : BaseTooltip
         // 名称（按品质上色）
         if (textName != null)
         {
-            string nameHex = ColorUtility.ToHtmlStringRGB(SysColor.GetQualityColor(cfg.Quality));
+            string nameHex = ColorUtility.ToHtmlStringRGB(SysColor.Divination.GetQualityTint(cfg.Quality));
             textName.text = "<color=#" + nameHex + ">" + cfg.Name + "</color>";
             textName.gameObject.SetActive(true);
         }

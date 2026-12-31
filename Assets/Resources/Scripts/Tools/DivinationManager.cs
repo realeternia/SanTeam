@@ -29,6 +29,9 @@ public static class DivinationManager
         public List<DivinationPendingClaim> pendingClaims = new List<DivinationPendingClaim>();
         // 旧存档延迟奖励字段（EnsureState 迁移到 pendingClaims 后清空，保留仅为兼容旧存档反序列化）
         public List<DivinationDelayed> delayed = new List<DivinationDelayed>();
+        // 各占卜槽位当前 3 个候选配置Id（下标 = slot*DivinationChoiceCount + 候选序号，0=未掷出/已选清空）：
+        // 随存档保存，保证关闭重开面板、读档后候选不变，只有手动刷新（TryRefreshChoice/TryRefreshOffer）或选定后才变化
+        public int[] offerChoices = new int[GameConst.DivinationSlotCount * GameConst.DivinationChoiceCount];
     }
 
     /// <summary>条件奖励的达成条件类型</summary>
@@ -71,10 +74,11 @@ public static class DivinationManager
     private const int InterestGoldThreshold = 50;
     private const int InterestGoldStep = 10;
 
-    // 当前玩家的占卜选项缓存：key = pid * 10 + slot
-    private static readonly Dictionary<int, List<int>> offerCache = new Dictionary<int, List<int>>();
-
-    private static int OfferKey(int pid, int slot) { return pid * 10 + slot; }
+    // 槽位候选在 offerChoices 中的起始下标
+    private static int OfferIndex(int slot, int choiceIndex)
+    {
+        return slot * GameConst.DivinationChoiceCount + choiceIndex;
+    }
 
     // ---------------------------------------------------------------- 槽位与状态
 
@@ -108,6 +112,16 @@ public static class DivinationManager
                     arr[i] = p.divination.chosenIds[i];
             }
             p.divination.chosenIds = arr;
+        }
+        if (p.divination.offerChoices == null || p.divination.offerChoices.Length != GameConst.DivinationSlotCount * GameConst.DivinationChoiceCount)
+        {
+            int[] offers = new int[GameConst.DivinationSlotCount * GameConst.DivinationChoiceCount];
+            if (p.divination.offerChoices != null)
+            {
+                for (int i = 0; i < offers.Length && i < p.divination.offerChoices.Length; i++)
+                    offers[i] = p.divination.offerChoices[i];
+            }
+            p.divination.offerChoices = offers;
         }
         if (p.divination.delayed == null)
             p.divination.delayed = new List<DivinationDelayed>();
@@ -177,19 +191,26 @@ public static class DivinationManager
         return p.divination.chosenIds[slot];
     }
 
+    /// <summary>清空全部玩家已持久化的占卜候选（新开局用，清空后首次打开面板重新掷）</summary>
     public static void ClearOfferCache()
     {
-        offerCache.Clear();
+        if (GameManager.Instance == null || GameManager.Instance.players == null)
+            return;
+        foreach (var p in GameManager.Instance.players)
+        {
+            if (p == null || p.divination == null || p.divination.offerChoices == null)
+                continue;
+            for (int i = 0; i < p.divination.offerChoices.Length; i++)
+                p.divination.offerChoices[i] = 0;
+        }
     }
 
-    /// <summary>重置玩家全部占卜状态与候选缓存（调试用）</summary>
+    /// <summary>重置玩家全部占卜状态与候选（调试用）</summary>
     public static void ResetDivinations(PlayerInfo p)
     {
         if (p == null)
             return;
         p.divination = new DivinationState();
-        for (int i = 0; i < GameConst.DivinationSlotCount; i++)
-            offerCache.Remove(OfferKey(p.pid, i));
     }
 
     // ---------------------------------------------------------------- 抽取
@@ -313,39 +334,49 @@ public static class DivinationManager
         return result;
     }
 
-    /// <summary>取（或首次掷出）某槽位当前 3 个候选</summary>
+    /// <summary>取（或首次掷出）某槽位当前 3 个候选：候选持久化在 PlayerInfo.divination.offerChoices 中，
+    /// 关闭重开面板/读档都保持同一组候选，只有手动刷新或选定后才变化；个别候选失效（配置缺失/已拥有该组）时只重掷该项，保留其余候选</summary>
     public static List<int> GetOrRollChoices(PlayerInfo p, int slot)
     {
-        int key = OfferKey(p.pid, slot);
-        List<int> list;
-        if (offerCache.TryGetValue(key, out list) && list != null && list.Count > 0)
+        var result = new List<int>();
+        if (p == null || slot < 0 || slot >= GameConst.DivinationSlotCount)
+            return result;
+        EnsureState(p);
+        var offers = p.divination.offerChoices;
+        int slotNo = slot + 1;
+
+        // 先收集仍有效的已存候选（配置存在、允许出现在该槽位、组未拥有且互不重复）
+        var usedGroups = GetOwnedGroups(p);
+        var kept = new int[GameConst.DivinationChoiceCount];
+        for (int i = 0; i < kept.Length; i++)
         {
-            // 校验缓存：槽位已选 / 候选组已拥有 / 配置失效时重新掷
-            bool valid = GetChosenId(p, slot) == 0;
-            var owned = valid ? GetOwnedGroups(p) : null;
-            if (valid)
-            {
-                foreach (var id in list)
-                {
-                    if (!DivinationConfig.HasConfig(id))
-                    {
-                        valid = false;
-                        break;
-                    }
-                    var cfg = DivinationConfig.GetConfig(id);
-                    if (owned.Contains(cfg.GroupId) || !IsSlotAllowed(cfg.Slots, slot + 1))
-                    {
-                        valid = false;
-                        break;
-                    }
-                }
-            }
-            if (valid)
-                return list;
+            int id = offers[OfferIndex(slot, i)];
+            if (id <= 0 || !DivinationConfig.HasConfig(id))
+                continue;
+            var cfg = DivinationConfig.GetConfig(id);
+            if (!IsSlotAllowed(cfg.Slots, slotNo) || usedGroups.Contains(cfg.GroupId))
+                continue;
+            kept[i] = id;
+            usedGroups.Add(cfg.GroupId);
         }
-        list = RollChoices(p, slot);
-        offerCache[key] = list;
-        return list;
+        // 缺失/失效的候选单独补掷（不牵动已保留的候选）
+        for (int i = 0; i < kept.Length; i++)
+        {
+            if (kept[i] != 0)
+                continue;
+            int newId = RollSingleChoice(p, slot, usedGroups);
+            if (newId <= 0)
+                continue;
+            kept[i] = newId;
+            usedGroups.Add(DivinationConfig.GetConfig(newId).GroupId);
+        }
+        for (int i = 0; i < kept.Length; i++)
+        {
+            offers[OfferIndex(slot, i)] = kept[i];
+            if (kept[i] > 0)
+                result.Add(kept[i]);
+        }
+        return result;
     }
 
     // ---------------------------------------------------------------- 刷新与选择
@@ -373,7 +404,9 @@ public static class DivinationManager
             return false;
         if (cost > 0)
             p.SubGold(cost, false);
-        offerCache.Remove(OfferKey(p.pid, slot));
+        EnsureState(p);
+        for (int i = 0; i < GameConst.DivinationChoiceCount; i++)
+            p.divination.offerChoices[OfferIndex(slot, i)] = 0;
         GetOrRollChoices(p, slot);
         GameLog.Debug($"占卜刷新：玩家{p.pid} 槽位{slot} 花费{cost}金");
         return true;
@@ -414,11 +447,13 @@ public static class DivinationManager
         if (cost > 0)
             p.SubGold(cost, false);
         choices[index] = newId;
+        EnsureState(p);
+        p.divination.offerChoices[OfferIndex(slot, index)] = newId; // 写回持久化候选，重开面板/读档保持刷新后的结果
         GameLog.Debug($"占卜单格刷新：玩家{p.pid} 槽位{slot} 第{index + 1}项 花费{cost}金 → {newId}");
         return true;
     }
 
-    /// <summary>选择某个占卜候选并立即生效（写入存档）；英雄/道具类奖励掷出到 revealEntries，由调用方确认后 GrantRevealEntries 发放；
+    /// <summary>选择某个占卜候选并立即生效（写入存档）；英雄/道具类奖励掷出到 revealEntries，由调用方立即 GrantRevealEntries 发放并随占卜一起存档（展示弹窗仅做展示）；
     /// 自选类（choice=equipall/equipsmith:材料Id/bond）把候选类型写入 choiceSpecs，由调用方直接弹出候选选择窗口发放（AI/托管自动选）</summary>
     public static bool TryPick(PlayerInfo p, int slot, int configId, List<GiftBoxEntry> revealEntries, List<string> choiceSpecs = null)
     {
@@ -441,7 +476,8 @@ public static class DivinationManager
 
         p.divination.chosenIds[slot] = configId;
         ApplyPickEffects(p, slot, cfg, revealEntries, choiceSpecs);
-        offerCache.Remove(OfferKey(p.pid, slot));
+        for (int i = 0; i < GameConst.DivinationChoiceCount; i++)
+            p.divination.offerChoices[OfferIndex(slot, i)] = 0; // 已选槽位清空候选
         GameLog.Debug($"占卜选择：玩家{p.pid} 槽位{slot} 选择 {cfg.Id}({cfg.Name}) 品质{cfg.Quality}");
         return true;
     }
