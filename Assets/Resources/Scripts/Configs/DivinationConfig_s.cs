@@ -224,9 +224,9 @@ namespace CommonConfig
             config[54020] = new DivinationConfig(54020, 5402, "耐心是一种美德", "立刻获得2次免费刷新。每回合若上一回合未购买任何英雄，则获得1次免费刷新。", 1, "商店", "refresh=2,noBuyRefresh=1", 16, 100, "1,2,3", "patienceisavirtue1");
             config[54030] = new DivinationConfig(54030, 5403, "大买特买", "每次升级时获得2次免费刷新。获得25金币。", 3, "商店", "onLevelRefresh=2,gold=25", 45, 100, "2,3", "bigshopping1");
             config[54040] = new DivinationConfig(54040, 5404, "锻造挚友", "你购买的下个1费英雄直接变为3星。获得5金币。", 1, "商店", "nextCardStar=1:3,gold=5", 19, 100, "1", "constructacompanion1");
-            config[54041] = new DivinationConfig(54041, 5404, "挑个好伙计！", "你购买的下个1费英雄直接变为3星。获得16金币。", 2, "商店", "nextCardStar=1:3,gold=16", 30, 100, "1", "constructacompanion1");
+            config[54041] = new DivinationConfig(54041, 5404, "挑个好伙计", "你购买的下个1费英雄直接变为3星。获得16金币。", 2, "商店", "nextCardStar=1:3,gold=16", 30, 100, "1", "constructacompanion1");
             config[54050] = new DivinationConfig(54050, 5405, "棱彩门票", "每当商店刷新时，有15%几率获得1次免费刷新。", 3, "商店", "refreshChanceFree=15", 14, 100, "2,3", "goldenticket1");
-            config[54060] = new DivinationConfig(54060, 5406, "嘀个痛快！ I", "获得10次免费商店刷新。", 1, "商店", "refresh=10", 20, 100, "1,2,3", "rollingfordays1");
+            config[54060] = new DivinationConfig(54060, 5406, "嘀个痛快", "获得10次免费商店刷新。", 1, "商店", "refresh=10", 20, 100, "1,2,3", "rollingfordays1");
             config[54070] = new DivinationConfig(54070, 5407, "8级嘀干的传说", "到达8级时，获得15次免费商店刷新。", 2, "商店", "levelReward=8:refresh:15", 30, 100, "1,2,3", "epicrolldown1");
             config[54080] = new DivinationConfig(54080, 5408, "刷新.exe", "立刻获得4次免费刷新；每次打怪后获得4次免费刷新。", 2, "商店", "refresh=4,stageRefresh=4", 28, 100, "1,2,3", "rerollsexe1");
             config[54090] = new DivinationConfig(54090, 5409, "顶尖构筑", "获得10次免费商店刷新。到达9级时，获得3次免费商店刷新和1本【无字天书·精】。", 2, "商店", "refresh=10,levelReward=9:refresh:3,levelReward=9:item:401016", 34, 100, "2,3", "maxbuild1");

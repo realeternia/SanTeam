@@ -92,7 +92,7 @@ public static class PostGameSimulator
         return ranking;
     }
 
-    // 后台模拟一个商店阶段：与真实商店开场口径一致（发钱 → year++ → era → AI 经验检查/许愿 → 买卡）
+    // 后台模拟一个商店阶段：与真实商店开场口径一致（发钱 → 占卜回合结算 → year++ → era → AI 经验检查/占卜/许愿 → 买卡）
     private static void SimulateShopPhase(List<int> alive)
     {
         var gm = GameManager.Instance;
@@ -107,6 +107,8 @@ public static class PostGameSimulator
             var p = gm.GetPlayer(pid);
             if (roundGold > 0) // AddGold 不接受 0，配置缺失时跳过发钱
                 p.RoundGold(roundGold);
+            // 占卜回合开始结算（每回合经验/免费刷新/延迟与周期奖励/每回合发卡），需在清空 boughtThisShopCards 前判断上回合是否买过卡
+            DivinationManager.OnShopBegin(p, p.boughtThisShopCards.Count > 0);
             p.boughtThisShopCards.Clear();
         }
         gm.year++;
@@ -121,6 +123,15 @@ public static class PostGameSimulator
             var p = gm.GetPlayer(pid);
             if (p.isAI)
                 PlayerAI.ShopBegin(p);
+        }
+
+        // 占卜：每个商店阶段都检查一次，达到解锁等级且未占卜的槽位自动补做（优先高品质）
+        foreach (int pid in alive)
+        {
+            var p = gm.GetPlayer(pid);
+            if (!p.isAI)
+                continue;
+            DivinationManager.TryAutoPick(p);
         }
 
         // 许愿：每个商店阶段都检查一次，未解锁/已许愿会自动跳过

@@ -485,8 +485,9 @@ public static class DivinationManager
     /// <summary>AI / 托管：达到解锁等级后自动占卜（优先高品质）</summary>
     public static void TryAutoPick(PlayerInfo p)
     {
-        if (p == null || p.divination == null || p.isEliminated)
+        if (p == null || p.isEliminated)
             return;
+        EnsureState(p);
         for (int slot = 0; slot < GameConst.DivinationSlotCount; slot++)
         {
             if (!IsSlotUnlocked(p, slot) || GetChosenId(p, slot) != 0)

@@ -895,10 +895,10 @@ public class CardShopManager : MonoBehaviour
                 DivinationManager.TryAutoPick(aiP);
         }
 
-        // 4/6/8级：AI 自动许愿（先于商店生成，许愿英雄在本回合同样×3权重）
+        // 4/6/8级：AI / 托管玩家每回合自动检查许愿（先于商店生成，许愿英雄在本回合同样×3权重；已许愿/未解锁自动跳过）
         foreach (var aiP in GameManager.Instance.players)
         {
-            if (!aiP.isAI || aiP.isEliminated)
+            if ((!aiP.isAI && !aiP.isTrustee) || aiP.isEliminated)
                 continue;
             for (int slot = 0; slot < GameConst.WishSlotCount; slot++)
                 PlayerAI.CheckWish(aiP, slot);
