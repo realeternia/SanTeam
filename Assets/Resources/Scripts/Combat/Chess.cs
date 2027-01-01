@@ -155,9 +155,9 @@ public class Chess : MonoBehaviour
     public Renderer rend;
     public Material material;
     public Material materialEffect; // 「切材质」效果实例（如冰冻 Buff），移除时销毁并还原 material
+    private string materialEffectName; // 当前生效的切材质名（空=原始材质），供多 Buff 叠加/移除时重算
     public Renderer rendFlag;
-    public Material materialFlag;    
-    private Coroutine colorEffectCoroutine; // 协程引用，用于追踪颜色效果协程
+    public Material materialFlag;
 
     private bool dieAfterLifeTime;
     private float lifeTime;
@@ -193,6 +193,15 @@ public class Chess : MonoBehaviour
         // 位移/空中状态初始化，避免复用实例残留导致永久锁位或残留空中保命标记
         isJumping = false;
         isAirborne = false;
+        // 浮空表现初始化（Buff 浮空状态在战斗内按 Buff 增删重算）
+        floatEffectActive = false;
+        floatOffsetCurrent = 0f;
+        materialEffectName = null;
+        if (rendFlag != null && rendFlag.transform.parent != null && rendFlag.transform.parent != transform)
+        {
+            flagRoot = rendFlag.transform.parent;
+            flagBaseLocalPos = flagRoot.localPosition;
+        }
         // 记录地面基准高度并微调y错开：贴脸单位高度差0.15m三档，避免模型重叠z-fighting闪面
         baseY = transform.position.y;
         heightOffset = (id % 10) * 0.0015f;
@@ -433,7 +442,15 @@ public class Chess : MonoBehaviour
 
     void Update()
     {
-
+        // 浮空表现：仅表现层抬升（着色器顶点偏移），逻辑位置仍在地面；Buff 生效时抬升并缓慢上下浮动，结束后落回
+        float target = floatEffectActive
+            ? FloatHeight + Mathf.Sin((Time.time - floatActivateTime) * FloatBobSpeed) * FloatBobAmplitude
+            : 0f;
+        if (Mathf.Abs(floatOffsetCurrent - target) > 0.0001f)
+        {
+            floatOffsetCurrent = Mathf.MoveTowards(floatOffsetCurrent, target, FloatEaseSpeed * Time.deltaTime);
+            ApplyFloatOffset(floatOffsetCurrent);
+        }
     }
 
     public void CheckInitAttr(PlayerInfo player, int lv)
@@ -1089,93 +1106,152 @@ public class Chess : MonoBehaviour
             skill.OnBuffRemoved(this, buff);
     }
 
-    public void AddColorEffect(Color start, Color end)
+    /// <summary>浮空视觉高度（世界单位）：BuffConfig.IsFloat 生效时单位渲染抬升到该高度</summary>
+    private const float FloatHeight = 2.5f;
+    /// <summary>浮空上下浮动幅度（世界单位）</summary>
+    private const float FloatBobAmplitude = 0.45f;
+    /// <summary>浮空上下浮动角速度（弧度/秒）</summary>
+    private const float FloatBobSpeed = 2.0f;
+    /// <summary>浮空升降过渡速度（世界单位/秒），避免 Buff 施加/结束时瞬间跳变</summary>
+    private const float FloatEaseSpeed = 6.0f;
+    /// <summary>单位着色器的浮空位移属性名（顶点着色器在世界 y 方向抬升，不改战斗位置）</summary>
+    private const string FloatOffsetProperty = "_FloatOffset";
+
+    private bool floatEffectActive;
+    private float floatOffsetCurrent;
+    private float floatActivateTime;
+    private Transform flagRoot;
+    private Vector3 flagBaseLocalPos;
+
+    /// <summary>当前浮空视觉抬升高度（世界单位），HUD 等跟随表现可读取</summary>
+    public float VisualFloatOffset { get { return floatOffsetCurrent; } }
+
+    /// <summary>
+    /// 按当前 Buff 列表重算浮空表现：身上任意 Buff 配置了 IsFloat 即悬浮，全部移除后落地。
+    /// 多 Buff 叠加/移除时按列表重算，避免引用计数错乱；仅改渲染(着色器顶点偏移)与旗帜高度，不改战斗位置。
+    /// </summary>
+    public void RefreshFloatEffect()
     {
-        // 如果协程已经在运行，则直接返回
-        if (colorEffectCoroutine != null)
+        bool active = false;
+        for (int i = 0; i < buffs.Count; i++)
+        {
+            if (buffs[i] != null && buffs[i].buffCfg != null && buffs[i].buffCfg.IsFloat)
+            {
+                active = true;
+                break;
+            }
+        }
+        if (active == floatEffectActive)
             return;
-        
-        colorEffectCoroutine = StartCoroutine(ColorLerpCoroutine(start, end));
+        floatEffectActive = active;
+        if (active)
+            floatActivateTime = Time.time;
     }
 
-    public void RemoveColorEffect()
+    /// <summary>把当前浮空抬升高度同步到本单位材质实例（含切材质实例）与旗帜节点</summary>
+    private void ApplyFloatOffset(float offset)
     {
-        // 停止颜色效果协程
-        if (colorEffectCoroutine != null)
+        if (material != null && material.HasProperty(FloatOffsetProperty))
+            material.SetFloat(FloatOffsetProperty, offset);
+        if (materialEffect != null && materialEffect.HasProperty(FloatOffsetProperty))
+            materialEffect.SetFloat(FloatOffsetProperty, offset);
+        // 旗帜是单位的子节点，顶点偏移不会带动它：按其父级缩放换算成局部 y 偏移，跟随悬浮
+        if (flagRoot != null)
         {
-            StopCoroutine(colorEffectCoroutine);
-            colorEffectCoroutine = null;
+            var scaleY = transform.localScale.y;
+            var pos = flagBaseLocalPos;
+            pos.y += offset / (scaleY > 0.0001f ? scaleY : 1f);
+            flagRoot.localPosition = pos;
         }
-        
-        // 恢复默认颜色
-            material.SetColor("_Color", Color.white);
-        }
+    }
 
-        /// <summary>
-        /// 切材质效果：Buff 配置了「切材质」时，把本单位渲染器材质换成 Resources/Materials 下的指定材质
-        /// （如冰冻 Buff"缓" → BuffFrozen）。名称为空或资源缺失时记录日志并跳过。
-        /// 新材质会从原英雄材质(material)拷入 _MainTex（英雄头像），并随机设置冰晶偏移(_FrostOffset)做个体差异。
-        /// </summary>
-        public void AddMaterialEffect(string materialName)
-        {
-            if (rend == null || string.IsNullOrEmpty(materialName))
-                return;
-
-            var baseMat = Resources.Load<Material>("Materials/" + materialName);
-            if (baseMat == null)
-            {
-                GameLog.Warn("切材质失败：未找到材质 Resources/Materials/" + materialName);
-                return;
-            }
-
-            // 实例化，避免修改到共享资源；仅拷入英雄头像贴图，其余属性由材质自身控制
-            var mat = new Material(baseMat);
-            if (material != null && material.HasProperty("_MainTex") && mat.HasProperty("_MainTex"))
-                mat.mainTexture = material.mainTexture;
-
-            // 保留原材质的第二纹理(职业技能图标)及显示开关，避免切材质后单位上的技能图标消失
-            if (material != null && mat.HasProperty("_SecondTex") && material.HasProperty("_SecondTex"))
-                mat.SetTexture("_SecondTex", material.GetTexture("_SecondTex"));
-            if (material != null && mat.HasProperty("_SecondTexSize") && material.HasProperty("_SecondTexSize"))
-                mat.SetFloat("_SecondTexSize", material.GetFloat("_SecondTexSize"));
-
-            // 每个棋子随机冰晶偏移，避免所有冰冻单位冰纹完全一致
-            if (mat.HasProperty("_FrostOffset"))
-                mat.SetVector("_FrostOffset", new Vector4(SysRandom.Range(0f, 100f), SysRandom.Range(0f, 100f), 0f, 0f));
-
-            materialEffect = mat;
-            rend.material = materialEffect;
-        }
-
-        /// <summary>
-        /// 恢复默认材质：Buff 移除时销毁切材质实例并还原为本单位原始材质实例（material 字段）。
-        /// </summary>
-        public void RemoveMaterialEffect()
-        {
-            if (materialEffect != null)
-            {
-                Destroy(materialEffect);
-                materialEffect = null;
-            }
-            if (rend != null && material != null)
-                rend.material = material;
-        }
-
-        IEnumerator ColorLerpCoroutine(Color start, Color end)
+    /// <summary>
+    /// 按当前 Buff 列表重算切材质：取列表中最新的带 Material 的 Buff 对应材质（同浮空按列表重算，
+    /// 避免多个切材质 Buff 叠加/移除时互相覆盖），都没有则还原单位原始材质。
+    /// </summary>
+    public void RefreshMaterialEffect()
     {
-        float time = 0f;
-        while (true)
+        string target = null;
+        for (int i = buffs.Count - 1; i >= 0; i--)
         {
-            // 使用正弦函数实现颜色平滑过渡
-            float t = Mathf.Sin(time*20) * 0.5f + 0.5f;
-            var color = Color.Lerp(start, end, t);
-            //GameLog.Debug("ColorLerpCoroutine " + color + " start=" + start + " end=" + end);
-
-            material.SetColor("_Color", color);
-            time += Time.deltaTime;
-            yield return new WaitForSeconds(0.1f);
-
+            if (buffs[i] != null && buffs[i].buffCfg != null && !string.IsNullOrEmpty(buffs[i].buffCfg.Material))
+            {
+                target = buffs[i].buffCfg.Material;
+                break;
+            }
         }
+        if (target == materialEffectName)
+            return;
+        materialEffectName = target;
+        if (string.IsNullOrEmpty(target))
+            RemoveMaterialEffect();
+        else
+            AddMaterialEffect(target);
+    }
+
+    /// <summary>
+    /// 切材质效果：把本单位渲染器材质换成 Resources/Materials 下的指定材质
+    /// （如陷阵"停" → BuffFrozen）。资源缺失时记录日志并跳过。
+    /// 新材质会从原英雄材质(material)拷入 _MainTex（英雄头像），并随机设置冰晶偏移(_FrostOffset)做个体差异。
+    /// </summary>
+    private void AddMaterialEffect(string materialName)
+    {
+        if (rend == null || string.IsNullOrEmpty(materialName))
+            return;
+
+        var baseMat = Resources.Load<Material>("Materials/" + materialName);
+        if (baseMat == null)
+        {
+            GameLog.Warn("切材质失败：未找到材质 Resources/Materials/" + materialName);
+            materialEffectName = null;
+            RemoveMaterialEffect();
+            return;
+        }
+
+        // 切换材质时先销毁上一个切材质实例，避免残留
+        if (materialEffect != null)
+        {
+            Destroy(materialEffect);
+            materialEffect = null;
+        }
+
+        // 实例化，避免修改到共享资源；仅拷入英雄头像贴图，其余属性由材质自身控制
+        var mat = new Material(baseMat);
+        if (material != null && material.HasProperty("_MainTex") && mat.HasProperty("_MainTex"))
+            mat.mainTexture = material.mainTexture;
+
+        // 保留原材质的第二纹理(职业技能图标)及显示开关，避免切材质后单位上的技能图标消失
+        if (material != null && mat.HasProperty("_SecondTex") && material.HasProperty("_SecondTex"))
+            mat.SetTexture("_SecondTex", material.GetTexture("_SecondTex"));
+        if (material != null && mat.HasProperty("_SecondTexSize") && material.HasProperty("_SecondTexSize"))
+            mat.SetFloat("_SecondTexSize", material.GetFloat("_SecondTexSize"));
+
+        // 每个棋子随机冰晶偏移，避免所有冰冻单位冰纹完全一致
+        if (mat.HasProperty("_FrostOffset"))
+            mat.SetVector("_FrostOffset", new Vector4(SysRandom.Range(0f, 100f), SysRandom.Range(0f, 100f), 0f, 0f));
+
+        // 保留当前浮空抬升高度，避免浮空单位切材质时视觉高度跳回地面
+        if (mat.HasProperty(FloatOffsetProperty))
+            mat.SetFloat(FloatOffsetProperty, floatOffsetCurrent);
+
+        materialEffect = mat;
+        rend.material = materialEffect;
+    }
+
+    /// <summary>
+    /// 恢复默认材质：销毁切材质实例并还原为本单位原始材质实例（material 字段）。
+    /// </summary>
+    private void RemoveMaterialEffect()
+    {
+        if (materialEffect != null)
+        {
+            Destroy(materialEffect);
+            materialEffect = null;
+        }
+        if (rend != null && material != null)
+            rend.material = material;
+        // 恢复原材质后同步当前浮空高度（浮空 Buff 与切材质 Buff 可能同时存在）
+        ApplyFloatOffset(floatOffsetCurrent);
     }
 
     public int GetAttr(string attr)

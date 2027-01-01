@@ -3,8 +3,9 @@ using CommonConfig;
 using UnityEngine;
 
 /// <summary>
-/// 关羽·分兵：对目标造成一次魔法伤害，并以目标单位为对称中心，在本体的镜像位置召唤一个影分身
-/// （攻击/生命按 Strength2 比例 inheritRate 继承本体）。镜像点踩墙时回退到目标身后 Area 距离处。
+/// 关羽·分兵 / 关兴·复仇：对目标造成一次魔法伤害，并在施法者身边召唤一个影分身
+/// （攻击/生命按 Strength2 比例 inheritRate 继承本体）。召唤点优先取施法者左右侧贴身位，其次身后；
+/// 候选点均踩墙时落回施法者自身位置。
 /// </summary>
 public class SkillAidDamageSingleSummon : Skill
 {
@@ -28,8 +29,8 @@ public class SkillAidDamageSingleSummon : Skill
         if (target != null && target.hp > 0)
             ApplySkillBuffs(target);
 
-        // 召唤影分身：落在"以目标为对称中心、本体位置的镜像点"，攻击/生命继承本体 × key "inheritRate"
-        var shadowPosition = MirrorPosition(target.transform.position);
+        // 召唤影分身：落在施法者身边，攻击/生命继承本体 × key "inheritRate"
+        var shadowPosition = SummonPosition(target.transform.position);
         var shadow = SummonUnit(shadowPosition, CombatConst.SoldierShadow, HeroConfig.GetConfig(owner.heroId).Icon);
         shadow.atk = (int)(owner.atk * GetStr2("inheritRate"));
         shadow.maxHp = (int)(owner.maxHp * GetStr2("inheritRate"));
@@ -41,21 +42,30 @@ public class SkillAidDamageSingleSummon : Skill
         return true;
     }
 
-    /// <summary>本体位置以目标点为对称中心的镜像点；镜像点踩墙时回退到目标前方 Area 距离处（沿本体→目标方向）</summary>
-    private Vector3 MirrorPosition(Vector3 targetPos)
+    /// <summary>
+    /// 召唤点：施法者身边（偏移取双方贴身间距，影子与本体同为英雄体型，避免与本体重叠）；
+    /// 依次尝试左右侧、身后，候选点踩墙则换下一个，全部被挡时落回施法者自身位置。
+    /// </summary>
+    private Vector3 SummonPosition(Vector3 targetPos)
     {
-        var mirror = targetPos * 2f - owner.transform.position;
-        mirror.y = owner.transform.position.y;
-        if (!WorldManager.Instance.CheckPositionBlocked(owner, mirror))
-            return mirror;
-
-        var dir = targetPos - owner.transform.position;
+        var origin = owner.transform.position;
+        var dir = targetPos - origin;
         dir.y = 0f;
         if (dir.sqrMagnitude < 0.0001f)
             dir = owner.transform.forward;
         dir.y = 0f;
-        var fallback = targetPos + dir.normalized * skillCfg.Area;
-        fallback.y = owner.transform.position.y;
-        return fallback;
+        dir.Normalize();
+
+        var side = Vector3.Cross(Vector3.up, dir).normalized;
+        var offset = owner.UnitRadius * 2f + CombatConst.UnitSpacingPadding;
+        var candidates = new[] { side, -side, -dir };
+        foreach (var candidateDir in candidates)
+        {
+            var pos = origin + candidateDir * offset;
+            pos.y = origin.y;
+            if (!WorldManager.Instance.CheckPositionBlocked(owner, pos))
+                return pos;
+        }
+        return origin;
     }
 }

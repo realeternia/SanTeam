@@ -126,17 +126,16 @@ public class Buff
             effect = EffectManager.PlayBuffEffect(chess, buffCfg.BuffEffect);
         }
 
-        if(!string.IsNullOrEmpty(buffCfg.ColorStart))
-        {
-            Color start = ColorUtility.TryParseHtmlString(buffCfg.ColorStart, out start) ? start : Color.white;
-            Color end = ColorUtility.TryParseHtmlString(buffCfg.ColorEnd, out end) ? end : Color.white;
-            chess.AddColorEffect(start, end);
-        }
-
-        // 切材质：配置了「切材质」时把单位材质换成对应材质（如冰冻 Buff"缓" → BuffFrozen）
+        // 切材质：配置了「切材质」时按 Buff 列表重算目标材质（如陷阵"停" → BuffFrozen），多 Buff 叠加不互相覆盖
         if (!string.IsNullOrEmpty(buffCfg.Material))
         {
-            chess.AddMaterialEffect(buffCfg.Material);
+            chess.RefreshMaterialEffect();
+        }
+
+        // 浮空：配置了「浮空」时 Buff 存续期间单位悬浮离地（按 Buff 列表重算，多 Buff 共存不互相覆盖）
+        if (buffCfg.IsFloat)
+        {
+            chess.RefreshFloatEffect();
         }
 
     }
@@ -149,15 +148,16 @@ public class Buff
             GameObject.Destroy(effect);
             effect = null;
         }
-        if (!string.IsNullOrEmpty(buffCfg.ColorStart))
-        { 
-            chess.RemoveColorEffect();
-        }
-
-        // 恢复材质：Buff 移除时还原单位原始材质
+        // 切材质：移除后按剩余 Buff 重算，仍有切材质 Buff 则保持/回退到对应材质，否则还原原材质
         if (!string.IsNullOrEmpty(buffCfg.Material))
         {
-            chess.RemoveMaterialEffect();
+            chess.RefreshMaterialEffect();
+        }
+
+        // 浮空：移除后按剩余 Buff 重算是否仍需悬浮
+        if (buffCfg.IsFloat)
+        {
+            chess.RefreshFloatEffect();
         }
 
         owner = null;

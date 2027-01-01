@@ -4,7 +4,7 @@ using UnityEngine;
 /// <summary>
 /// 孙权·制衡（佯攻）：复制我方一名武将的幻影。
 /// 选人优先级：距最近敌人最近（即站位最靠前的前排）优先，距离相同取生命上限更高者；
-/// 幻影在施法者朝最近敌人的方向、距离 Area 处生成（佯攻站位，踩墙则回退到施法者位置），
+/// 幻影在被复制武将朝其最近敌人的方向、距离 Area 处生成（佯攻站位，踩墙则回退到被复制武将位置），
 /// 攻击/生命按 Strength2 的 "inheritRate" 继承被复制武将。
 /// </summary>
 public class SkillAidSummonSingleClone : Skill

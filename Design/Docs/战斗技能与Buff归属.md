@@ -186,7 +186,9 @@
   `SkillConfig.BuffId` 引用该 Buff 时，两个字段里声明的键必须都已赋值，`SkillBaseTool` 自检会校验（模板化技能按实际生效的 `SkillBaseConfig` 行检查）；每个使用中的槽键必须且只能落在其中一个字段。组件表不再手写属性键，`BuffEffectRate` 直接读取 `BuffAttrDynamic` 乘算；组件里 Buff 属性数值只填一级（取 Lv3）。
 - **正负面与驱散**：`IsPositive` 定正负；`CanDispel=false` 为招牌/兵种 buff 不可驱散；`DispelNegative` 只清负面可驱散、`DispelPositive` 只清正面可驱散。
 - **存在性驱动**：嘲讽 `BuffTaunt(301010)` 由 `Chess.FindTarget` 判断；连锁 `BuffLock(301102)`、生命链接 `BuffLifeLink(300106)` 也以"身上有没有该 buff"驱动，索敌优先级：混乱 > 嘲讽 > 常规打分。
-- **表现归属**：`BuffEffect`、`ColorStart/ColorEnd`、`Material` 均作用在 owner 上，与 caster 无关。
+- **表现归属**：`BuffEffect`、`Material`、`IsFloat` 均作用在 owner 上，与 caster 无关。
+  - `Material`（切材质）：Buff 存续期间把单位渲染材质换成 `Resources/Materials/<Material>`，移除时还原；多 Buff 叠加时按 Buff 列表取最新带 `Material` 的 Buff 生效（`Chess.RefreshMaterialEffect`）。
+  - `IsFloat`（浮空）：Buff 存续期间单位渲染悬浮离地（着色器 `_FloatOffset` 抬升 + 上下浮动 + 旗帜跟随），仅表现层抬升，战斗位置仍在水平格点地面；按身上全部 Buff 重算，任意浮空 Buff 存在即悬浮。
 - **Id 号段**：`300xxx` 正面通用、`3001xx` 正面特化、`301xxx` 负面通用、`3011xx` 负面特化。
 
 ## 五、Buff 引用统计

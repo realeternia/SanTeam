@@ -10,6 +10,7 @@ Shader "Custom/DiffuseWithOutline"
         _SecondTexSize ("Second Texture Size", Range(0.1, 2.0)) = 0.3
         _SecondTexOffsetX ("Second Texture Offset X", Range(-1.0, 1.0)) = -0.8
         _SecondTexOffsetY ("Second Texture Offset Y", Range(-1.0, 1.0)) = -0.8
+        _FloatOffset ("Float Offset (World Y)", Float) = 0
     }
 
     SubShader
@@ -45,13 +46,15 @@ Shader "Custom/DiffuseWithOutline"
 
             float4 _OutlineColor;
             float _OutlineWidth;
+            float _FloatOffset;
 
             v2f vert (appdata_t v)
             {
-     v2f o;
+                v2f o;
                 float3 worldNormal = UnityObjectToWorldNormal(v.normal);
                 float4 worldPos = mul(unity_ObjectToWorld, v.vertex);
                 worldPos.xyz += normalize(worldNormal) * _OutlineWidth;
+                worldPos.y += _FloatOffset;
                 o.pos = mul(UNITY_MATRIX_VP, worldPos);
                 return o;
             }
@@ -102,14 +105,17 @@ Shader "Custom/DiffuseWithOutline"
             float _SecondTexSize;
             float _SecondTexOffsetX;
             float _SecondTexOffsetY;
+            float _FloatOffset;
 
             v2f vert (appdata_t v)
             {
                 v2f o;
-                o.pos = UnityObjectToClipPos(v.vertex);
+                float4 worldPos = mul(unity_ObjectToWorld, v.vertex);
+                worldPos.y += _FloatOffset;
+                o.pos = mul(UNITY_MATRIX_VP, worldPos);
                 o.texcoord = TRANSFORM_TEX(v.texcoord, _MainTex);
                 o.worldNormal = UnityObjectToWorldNormal(v.normal);
-                o.worldPos = mul(unity_ObjectToWorld, v.vertex).xyz;
+                o.worldPos = worldPos.xyz;
                 return o;
             }
 
