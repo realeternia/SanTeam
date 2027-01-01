@@ -2989,10 +2989,24 @@ MonoBehaviour:
   humanPlayerCount: 1
   secondHumanPlayerId: 0
   teamMode: 0
-  debugHeroesSide1: []
-  debugHeroesSide2: []
-  debugSoldiersSide1: []
-  debugSoldiersSide2: []
+  debugHeroesSide1:
+  - heroId: 101008
+    level: 1
+    buffId: 0
+    buffTime: 10
+  debugHeroesSide2:
+  - heroId: 100001
+    level: 1
+    buffId: 0
+    buffTime: 10
+  - heroId: 104002
+    level: 1
+    buffId: 0
+    buffTime: 10
+  debugSoldiersSide1:
+  - soldierId: 500002
+  debugSoldiersSide2:
+  - soldierId: 500003
   debugFullMp: 1
   debugJobLink: 1
   debugFactionShield: 1

@@ -6,7 +6,7 @@ using UnityEngine;
 /// 特化跳跃技能（邓艾·险渡 / 吕蒙·白衣袭）：跃向 Range 内最远的敌方英雄（SelectFirst=heroFirst;farthest，
 /// 无英雄时退化为最远小兵），落地时对其造成一次单体技能伤害并施加 BuffId 对应的 BuffTime 秒；
 /// 停留 Strength2.stayTime 秒（未配则 BuffTime）后沿抛物线跳回起跳点（仅自身存活时）。
-/// 两段跳跃统一走 Skill.JumpTo（跳跃期间 isJumping，击退/拖拽/换位等外部位移无法打断，动作必播完）。
+/// 两段跳跃统一走 Skill.JumpTo（跳跃期间处于空中状态：不会死亡、不可被打断，落地结束；落地停留期间恢复常态）。
 /// </summary>
 public class SkillAidDamageSingleJump : Skill
 {

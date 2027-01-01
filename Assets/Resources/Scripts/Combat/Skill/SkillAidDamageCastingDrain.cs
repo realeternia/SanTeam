@@ -7,7 +7,8 @@ using UnityEngine;
 /// 落地后开始持续施法(引导) SummonTime 秒。引导期间每个 1 秒结算点都对目标重新施加眩晕 Buff
 /// （短名由 skillCfg.BuffId 配置；目标已有该 Buff 时只刷新时长，故控制能覆盖整个引导过程，不会因 BuffTime 短而中途脱控），
 /// 同时吸取目标生命（造成 GetSkillDamage 伤害）并把等量生命回复自身。
-/// 起手位移用 noMoveCount 锁住寻路，引导期间自身处于引导状态(castingSkillId>0)，无法移动/普攻，被晕眩/死亡打断；目标死亡则提前结束。
+/// 起手飞行到落地期间处于空中状态（BeginAirborne/EndAirborne）：不会死亡（致命伤害保留 1 点生命）、不可被打断；
+/// 落地后开始引导，引导期间自身处于引导状态(castingSkillId>0)，无法移动/普攻，可被晕眩/死亡打断；目标死亡则提前结束。
 /// </summary>
 public class SkillAidDamageCastingDrain : Skill
 {
@@ -51,9 +52,9 @@ public class SkillAidDamageCastingDrain : Skill
         startPos.y = groundY;
         var landPos = startPos;
 
-        // 空中位移状态：外部位移技能无法打断，动作必播完
-        BeginAirMove();
-        // 用 finally 保证空中状态一定复位：isJumping 一旦泄漏，MoveTo 与寻路会永久失效，单位会卡在半空且不再行动
+        // 空中状态：起飞到落地期间不会死亡（致命伤害保留 1 点生命）、不可被打断
+        BeginAirborne();
+        // 用 finally 保证空中状态一定复位：isJumping/isAirborne 一旦泄漏，单位会永久锁位且不再行动
         try
         {
             // 第一阶段：原地往天上飞
@@ -86,7 +87,7 @@ public class SkillAidDamageCastingDrain : Skill
         }
         finally
         {
-            EndAirMove();
+            EndAirborne();
         }
 
         owner.LockTarget(target);

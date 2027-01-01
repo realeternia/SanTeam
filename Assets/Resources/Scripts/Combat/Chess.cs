@@ -141,6 +141,8 @@ public class Chess : MonoBehaviour
     public int noActionCount = 0;
     /// <summary>跳跃中标记：技能跳跃/空中位移期间为 true，外部位移(MoveTo)会被忽略，保证跳跃过程完整播完，由 Skill 维护</summary>
     public bool isJumping;
+    /// <summary>空中状态标记：高空跳跃/飞行/俯冲期间为 true，期间不会死亡（致命伤害保留 1 点生命）且不可被打断，由 Skill 的 BeginAirborne/EndAirborne 成对维护</summary>
+    public bool isAirborne;
     /// <summary>叛逃状态计数：&gt;0 时不受控制，持续朝初始位置后退(不索敌/不攻击)，由 BuffDefect 维护</summary>
     public int fleeCount = 0;
     /// <summary>混乱状态计数：&gt;0 时索敌改为攻击最近的己方单位，由 BuffChaos 维护</summary>
@@ -188,6 +190,9 @@ public class Chess : MonoBehaviour
         }
         // 移动状态初始化：侧向错位方向按id奇偶分边，避免同向部队整齐排队成一条线
         movement.Reset(id);
+        // 位移/空中状态初始化，避免复用实例残留导致永久锁位或残留空中保命标记
+        isJumping = false;
+        isAirborne = false;
         // 记录地面基准高度并微调y错开：贴脸单位高度差0.15m三档，避免模型重叠z-fighting闪面
         baseY = transform.position.y;
         heightOffset = (id % 10) * 0.0015f;
@@ -396,8 +401,8 @@ public class Chess : MonoBehaviour
 
         if (hpRegen != 0)
         {
-            // 生命回复属性：正=回复，负=扣减（可为负=持续扣减）
-            hp = (int)Mathf.Clamp(hp + hpRegen, 0, maxHp);
+            // 生命回复属性：正=回复，负=扣减（可为负=持续扣减）；空中状态不会死亡，最低保留 1 点生命
+            hp = (int)Mathf.Clamp(hp + hpRegen, isAirborne ? 1 : 0, maxHp);
             OnHpChanged();
             if (hp <= 0)
                 Ondying();
@@ -740,6 +745,9 @@ public class Chess : MonoBehaviour
             if (damage > 0)
             {
                 victim.hp -= damage;
+                // 空中状态不会死亡：致命伤害保留 1 点生命
+                if (victim.isAirborne && victim.hp <= 0)
+                    victim.hp = 1;
                 if (victim != this)
                 {
                     victim.lastDamagedPlayerId = playerId;
@@ -816,6 +824,9 @@ public class Chess : MonoBehaviour
             if (damage > 0)
             {
                 hp -= damage;
+                // 空中状态不会死亡：致命伤害保留 1 点生命
+                if (isAirborne && hp <= 0)
+                    hp = 1;
                 if (caster != this)
                     lastDamagedPlayerId = caster.playerId;
                 // 记录最近受伤时间与伤害来源位置（供"最近受伤"判定与"身前"方向计算）

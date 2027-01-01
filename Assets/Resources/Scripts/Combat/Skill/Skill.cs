@@ -339,8 +339,11 @@ public class Skill
         if (HasSkillFlag("distanceAmp"))
         {
             // 跨度取技能射程（含「射程中/大」组件加成），弹道在施法瞬间结算
+            // 距离只取水平(x,z)分量：浮空/跳跃单位 transform.position.y 抬高，用 Vector3.Distance 会虚高增伤
             var span = Mathf.Max(1f, skillCfg.Range > 0f ? skillCfg.Range : 40f);
-            var dist = Vector3.Distance(owner.transform.position, target.transform.position);
+            var delta = target.transform.position - owner.transform.position;
+            delta.y = 0f;
+            var dist = delta.magnitude;
             var rate = Mathf.Clamp01(dist / span);
             var amp = Mathf.Lerp(GetStr2("distanceAmpMin", 1f), GetStr2("distanceAmpMax", 2f), rate);
             dmg = Math.Max(1, (int)(dmg * amp));
@@ -1183,9 +1186,9 @@ public class Skill
     protected const float AirMoveStepTime = 0.05f;
 
     /// <summary>
-    /// 进入空中位移状态：标记 owner.isJumping（跳跃期间外部位移技能 MoveTo 会被忽略）并锁住寻路，
-    /// 保证跳跃/俯冲等空中动作不会被击退、换位、拖拽类技能打断，必然完整播完；仅单位死亡（销毁）会终止。
-    /// 须与 EndAirMove 成对调用。
+    /// 进入空中位移状态：标记 owner.isJumping（位移期间外部位移技能 MoveTo 会被忽略）并锁住寻路，
+    /// 保证位移动作不会被击退、换位、拖拽类技能打断，必然完整播完；仅单位死亡（销毁）会终止。
+    /// 仅锁位移（地面冲锋/后退等不获得空中保命）；高空跳跃/飞行请用 BeginAirborne。须与 EndAirMove 成对调用。
     /// </summary>
     protected void BeginAirMove()
     {
@@ -1205,10 +1208,32 @@ public class Skill
     }
 
     /// <summary>
+    /// 进入空中状态（高空跳跃/飞行/俯冲）：在 BeginAirMove 的位移锁定基础上追加 owner.isAirborne，
+    /// 期间单位不会死亡（致命伤害保留 1 点生命）且无法被打断（位移锁定 + 免疫负面/控制 Buff）。由 JumpTo / 特化飞行技能在起跳时调用，
+    /// 落地（跳跃结束）时用 EndAirborne 结束。须与 EndAirborne 成对调用。
+    /// </summary>
+    protected void BeginAirborne()
+    {
+        if (owner == null)
+            return;
+        BeginAirMove();
+        owner.isAirborne = true;
+    }
+
+    /// <summary>结束空中状态：清除空中标记并结束空中位移锁定</summary>
+    protected void EndAirborne()
+    {
+        if (owner == null)
+            return;
+        owner.isAirborne = false;
+        EndAirMove();
+    }
+
+    /// <summary>
     /// 空中位移通用实现：duration 秒内按 curve(t)（t=0~1）计算每步位置并直接写入 owner 位置，结束时落到 curve(1)。
     /// 注意：须在技能顶层协程里手动逐段推进（var e = AirMove(...); while (e.MoveNext()) yield return e.Current;），
     /// 不能直接 yield return 本枚举器——模拟器桩协程不展开嵌套 IEnumerator。
-    /// 位移状态由调用方用 BeginAirMove/EndAirMove 管理。
+    /// 位移状态由调用方用 BeginAirMove/EndAirMove（或 BeginAirborne/EndAirborne）管理。
     /// </summary>
     protected IEnumerator AirMove(float duration, Func<float, Vector3> curve, Action onComplete = null)
     {
@@ -1230,7 +1255,8 @@ public class Skill
 
     /// <summary>
     /// 抛物线跳跃到 dest：水平方向直线插值，垂直方向叠加 4h·t(1-t) 抛物线（t=0.5 时最高 height）。
-    /// 全程处于空中位移状态（外部位移被忽略、寻路锁定），动作必播完；仅死亡中断。
+    /// 全程处于空中状态（BeginAirborne/EndAirborne：外部位移被忽略、寻路锁定、不会死亡、不可被打断），
+    /// 落地（跳跃结束）时结束。
     /// 调用方须手动逐段推进：var e = JumpTo(...); while (e.MoveNext()) yield return e.Current;
     /// </summary>
     protected IEnumerator JumpTo(Vector3 dest, float height, float duration, Action onComplete = null)
@@ -1243,7 +1269,7 @@ public class Skill
             yield break;
         }
 
-        BeginAirMove();
+        BeginAirborne();
 
         var groundY = owner.baseY + owner.heightOffset;
         var start = owner.transform.position;
@@ -1268,7 +1294,7 @@ public class Skill
             yield return new WaitForSeconds(AirMoveStepTime);
         }
 
-        EndAirMove();
+        EndAirborne();
         if (!alive || owner == null)
             yield break;
         owner.transform.position = dest;

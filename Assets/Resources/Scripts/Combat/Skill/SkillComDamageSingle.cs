@@ -179,8 +179,8 @@ public class SkillComDamageSingle : Skill
     }
 
     /// <summary>
-    /// 通用位移：useJump=true 走抛物线（JumpTo，自带空中状态），否则按 duration 线性 AirMove；
-    /// 两种都锁寻路、不可被外部位移打断，调用方须手动逐段推进。
+    /// 通用位移：useJump=true 走抛物线（JumpTo，自带空中状态：不会死亡、不可被打断）；
+    /// 否则按 duration 直线 AirMove（地面冲锋/后退，只锁寻路与位移、不获得空中保命）；调用方须手动逐段推进。
     /// </summary>
     protected IEnumerator MoveToPoint(Vector3 dest, bool useJump, float duration = -1f)
     {

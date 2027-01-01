@@ -19,6 +19,13 @@ public static class BuffManager
         // buff时长调整由职业技能事件钩子实现（SkillManager.OnAddBuff → 扇/琴的 ModifyBuffTime 技能，见 JobLinkManager）
         var buffCfg = BuffConfig.GetConfig(buffId);
 
+        // 空中状态不可被打断：跳跃/飞行期间免疫负面 Buff（晕眩、嘲讽、减速等控制与减益），避免空中被打断
+        if (target != null && target.isAirborne && buffCfg != null && !buffCfg.IsPositive)
+        {
+            GameLog.Debug("空中状态忽略负面Buff target=" + target.id + " buffId=" + buffId + " skillId=" + skillId);
+            return;
+        }
+
         GameLog.Debug("AddBuff buffId=" + buffId.ToString() + " skillId=" + skillId.ToString() + " time=" + time.ToString());
 
         var ctor = GetBuffConstructor(buffCfg.ScriptName);

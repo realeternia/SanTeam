@@ -4268,6 +4268,12 @@ public class WorldManager : MonoBehaviour
         return WorldToCanvas(worldPosition, canvas, GetCameraForSide(side, worldPosition));
     }
 
+    /// <summary>取该阵营/世界位置对应的战斗相机（分屏时返回所属半屏相机；无分屏/无相机时回退主相机），供棋子立牌等朝向使用</summary>
+    public Camera GetBattleCameraForSide(int side, Vector3 worldPosition)
+    {
+        return GetCameraForSide(side, worldPosition);
+    }
+
     private Vector2 WorldToCanvas(Vector3 worldPosition, RectTransform canvas, Camera cam)
     {
         Vector3 screenPosition = GetScreenPoint(cam, worldPosition);

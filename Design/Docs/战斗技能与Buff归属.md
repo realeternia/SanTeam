@@ -244,3 +244,15 @@
 | 技能基类 / BuffId 解析 | [Skill.cs](../../Assets/Resources/Scripts/Combat/Skill/Skill.cs) |
 | Buff 基类 / 管理器 | [Buff.cs](../../Assets/Resources/Scripts/Combat/Buff/Buff.cs)、[BuffManager.cs](../../Assets/Resources/Scripts/Combat/Buff/BuffManager.cs) |
 | 索敌与嘲讽/混乱 | [Chess.cs](../../Assets/Resources/Scripts/Combat/Chess.cs) `FindTarget` |
+| 目标筛选（SelectOnly/SelectFirst/水平距离） | [TargetSelector.cs](../../Assets/Resources/Scripts/Combat/TargetSelector.cs) |
+
+## 七、浮空 / 高度（y 轴）判定规范（避坑）
+
+跳跃/浮空/俯冲技能（如黄忠「乱射」滞空跳射，`BeginAirborne/EndAirborne`，期间 `isJumping=true`）会把 `transform.position.y` 抬高（+18 左右）。**战斗判定一律只看水平(x,z)格点**，写新技能/新机制时注意：
+
+- **不受影响**：普攻/技能射程（`WorldManager.CheckInRange/GetRange` 走 `WorldToGridPosition`，只取 x/z）、索敌与移动（`UnitTargeting`/`UnitMovement` 全压平 y）、技能范围选人（`TargetSelector`/`WorldManager.GetEnemyInRange` 等）、攻击槽位（`slotPos.y = attacker.y`）、站点间距、弹道到达判定（`Missile` 用 `CheckInRange` 格点）、光环/Buff/羁绊选人。
+- **禁止**：对 `transform.position` 使用 `Vector3.Distance` 或带 y 的几何计算做距离/分段筛选；先把 `delta.y = 0` 或走 `WorldManager.GetRange`。否则浮空单位会被当成远约 18 格：`farthest` 类技能误把浮空目标当后排、`nearest` 类排后、距离增伤虚高、分段选人偏移。
+- **地面区域落点**：法阵/毒泉/火墙/冰山等用 `targetPos = target.transform.position` 作中心的，若目标正浮空，特效/召唤物会生成在 y+18 空中（伤害按水平格点仍命中，只是视觉悬空）；需要贴地时把 `pos.y` 压回 `owner.baseY + owner.heightOffset`。
+- **位移落点**：统一走 `Chess.MoveTo / WorldManager.MoveTo`（内部把落点 y 压回单位自身地面；`isJumping` 目标忽略外部位移，偷袭不会换走浮空单位）。
+- **切后排过滤**：`SelectFirst` 含 `farthest` 的技能（文鸯单骑、甘宁劫营、邓艾/吕蒙、赵云龙胆、偷）在 `TargetSelector` 中跳过 `isJumping` 空中单位，避免把爆发打在不会死的浮空目标上。
+- **已修复（2027-01-01）**：`TargetSelector` 的 `nearest/farthest/nearestToEnemy/nearestToOwnCastle` 改水平距离；`Skill.cs` `distanceAmp` 改水平距离；`SkillBondBacklineStrike.cs` smart 分段改水平距离；`TargetSelector` 对 `farthest` 类跳过 `isJumping`。

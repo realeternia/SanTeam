@@ -29,6 +29,9 @@ using UnityEngine;
 ///
 /// 目标数：limit&lt;=0 表示全选；limit&gt;0 时有 SelectFirst 按优先级降序取前 limit，未配 SelectFirst 则随机取 limit。
 /// 未识别规则只记录一次警告并跳过。
+/// 高度避坑：nearest / farthest / nearestToEnemy / nearestToOwnCastle 一律用水平(x,z)距离，忽略 y——
+/// 跳跃/浮空单位 transform.position.y 会被抬高（如 +18），用 Vector3.Distance 会把浮空目标误判成远 18 格。
+/// 此外 SelectFirst 含 farthest 的切后排类技能会跳过空中单位（isJumping），避免把爆发打在不会死的浮空目标上。
 /// </summary>
 public static class TargetSelector
 {
@@ -146,11 +149,16 @@ public static class TargetSelector
             return result;
 
         var only = ParseTokens(selectOnly, ";,，；");
+        var first = ParseTokens(selectFirst, ";,，；");
+        // farthest 类选人（切后排/跳后排）跳过空中单位：跳跃/浮空期间不会死且免疫控制，打上去浪费爆发
+        var skipAirborne = first.Contains("farthest");
         foreach (var unit in candidates)
         {
             if (unit == null || result.Contains(unit))
                 continue;
             if (unit == exclude)
+                continue;
+            if (skipAirborne && unit.isJumping)
                 continue;
             if (extraFilter != null && !extraFilter(unit))
                 continue;
@@ -158,7 +166,6 @@ public static class TargetSelector
                 result.Add(unit);
         }
 
-        var first = ParseTokens(selectFirst, ";,，；");
         var randomOnly = first.Count == 0 || (first.Count == 1 && first[0] == "random");
 
         if (limit > 0)
@@ -340,7 +347,15 @@ public static class TargetSelector
 
     private static float Distance(Vector3 center, Chess target)
     {
-        return Vector3.Distance(center, target.transform.position);
+        return HorizontalDistance(center, target.transform.position);
+    }
+
+    /// <summary>水平(x,z)距离：忽略 y 高度差，避免跳跃/浮空单位被误判为更远或更近</summary>
+    private static float HorizontalDistance(Vector3 a, Vector3 b)
+    {
+        var dx = a.x - b.x;
+        var dz = a.z - b.z;
+        return Mathf.Sqrt(dx * dx + dz * dz);
     }
 
     /// <summary>远程=0、近战=1（攻击距离 ≥ CombatConst.MeleeRange 视为远程）</summary>
@@ -374,7 +389,7 @@ public static class TargetSelector
         {
             if (enemy == null)
                 continue;
-            var d = Vector3.Distance(unit.transform.position, enemy.transform.position);
+            var d = HorizontalDistance(unit.transform.position, enemy.transform.position);
             if (d < best)
                 best = d;
         }
@@ -384,7 +399,7 @@ public static class TargetSelector
     /// <summary>单位到我方（施法者所属阵营）城堡的距离（无城堡时返回极大值，排序时排最后）</summary>
     private static float DistanceToOwnCastle(bool hasCastle, Vector3 castlePos, Chess unit)
     {
-        return hasCastle ? Vector3.Distance(castlePos, unit.transform.position) : float.MaxValue;
+        return hasCastle ? HorizontalDistance(castlePos, unit.transform.position) : float.MaxValue;
     }
 
     // ---------------- 工具 ----------------

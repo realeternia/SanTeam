@@ -387,6 +387,18 @@ description: 《三国卡牌》(金铲铲式) SkillConfig 表的配置方法与�
 - [ ] Lv2~5 的 Descript 为空，Lv1 模板引用的 key 在本行都有值
 - [ ] 英雄专属技能 `Sname` = 英雄名、未被其他英雄占用
 - [ ] 特殊计数：`hprate<50` 这类条件键能被 `Chess.GetAttr` 解析
+- [ ] 涉及距离/几何判断时已按「十一、高度 / 浮空（y 轴）避坑」去掉 y 分量（禁止 `Vector3.Distance(transform.position, ...)`）
+
+## 十一、高度 / 浮空（y 轴）避坑（强制）
+
+跳跃/浮空/俯冲技能会把 `Chess.transform.position.y` 抬高（如 `SkillAidDamageJumpVolley` 滞空 +18，`BeginAirborne/EndAirborne` 期间 `isJumping=true`、不会死亡、不可打断/免疫负面 Buff）。但**所有战斗判定只认水平(x,z)格点**：
+
+- 不受影响的链路（都是 x/z 格点、或显式 `delta.y = 0`）：`WorldManager.CheckInRange / GetRange / GetEnemyInRange / GetMySideInRange / GetUnitsInRangeAll / GetUnitsInRangeByTag / WorldToGridPosition`、`UnitTargeting.FindTarget`、`UnitMovement`（移动/互斥/挤推）、攻击槽位 `slotPos.y = attacker.y`、所有范围/矩形/激光/扇形选人、`BuffLock/BuffFireCloak/SkillComBuffAura`、`Missile` 到达判定。没有 Physics/Collider 命中判定。
+- **写新技能/新逻辑时禁止对 `transform.position` 直接用 `Vector3.Distance` 或 3D 向量做距离/分段筛选**：先把 `delta.y = 0` 或直接用水平距离/`WorldManager.GetRange`。否则浮空目标会被误判为远 ~18 格：`farthest` 类技能误把浮空单位当后排、`nearest` 类排后、距离增伤虚高、分段选人偏移。
+- 地面区域落点（法阵/毒泉/火墙/冰山等 `targetPos = target.transform.position`）若目标是浮空单位，特效/召唤物会生成在 y+18 空中（伤害仍按水平格点命中，但视觉悬空）——需要贴地时把 `pos.y` 压回施法者地面 `owner.baseY + owner.heightOffset`。
+- 位移落点统一走 `Chess.MoveTo / WorldManager.MoveTo`（内部已把落点 y 压回单位自身地面，且 `isJumping` 目标会忽略外部位移）；不要直接写 `transform.position = target.transform.position` 把浮空高度复制给别的单位。
+- `SelectFirst` 含 `farthest` 的切后排/跳后排技能（文鸯单骑、甘宁劫营、邓艾/吕蒙、赵云龙胆、偷）在 `TargetSelector` 里自动跳过 `isJumping` 空中单位，避免把爆发打在不会死的浮空目标上。
+- 已修复记录（2027-01-01）：`TargetSelector` 的 nearest/farthest/nearestToEnemy/nearestToOwnCastle 改水平距离；`Skill.cs` `distanceAmp` 改水平距离；`SkillBondBacklineStrike` smart 分段改水平距离；`TargetSelector` farthest 类跳过空中单位。
 
 **自动自检**：
 

@@ -80,7 +80,10 @@ public class SkillBondBacklineStrike : Skill
             if (heroOnly && !unit.isHero)
                 continue;
 
-            var distance = Vector3.Distance(owner.transform.position, unit.transform.position);
+            // 距离只取水平(x,z)分量：浮空/跳跃单位 y 被抬高，用 Vector3.Distance 会被误分到更远段位
+            var delta = unit.transform.position - owner.transform.position;
+            delta.y = 0f;
+            var distance = delta.magnitude;
             if (distance < minDist || distance >= maxDist)
                 continue;
 
