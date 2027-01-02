@@ -594,29 +594,19 @@ public class Chess : MonoBehaviour
 
         // 眩晕(noActionCount>0)或引导中(castingSkillId>0)都无法移动/普攻
         if (noActionCount > 0 || castingSkillId > 0)
-        {
-            movement.DiagOnce(this, "眩晕/引导");
             return;
-        }
 
         // 空中位移（跳跃/俯冲）期间位置由技能协程接管，屏蔽寻路、普攻与叛逃回退
         if (isJumping)
-        {
-            movement.DiagOnce(this, "空中位移");
             return;
-        }
 
         // 木桩：调试用固定靶，不索敌、不移动也不攻击
         if (isDummy)
-        {
-            movement.DiagOnce(this, "木桩");
             return;
-        }
 
         // 叛逃：不受控制，持续朝初始位置后退（不索敌/不攻击）
         if (fleeCount > 0)
         {
-            movement.DiagOnce(this, "叛逃后退");
             movement.MoveBackToSpawn(this);
             return;
         }
@@ -634,18 +624,12 @@ public class Chess : MonoBehaviour
             FindTarget();
 
             if (targetChess == null)
-            {
-                movement.DiagOnce(this, "无目标(索敌为空)");
                 return;
-            }
         }
 
         // 检查是否有辅助技能
         if (SkillManager.CheckAidSkill(this))
-        {
-            movement.DiagOnce(this, "辅助技能接管");
             return;
-        }
 
         // 检查目标是否在攻击范围内（射程 + 双方占位半径，见 CheckInAttackRange）
         if (CheckInAttackRange(targetChess, attackRange))
@@ -662,7 +646,8 @@ public class Chess : MonoBehaviour
                 Anim.Play("sway");
                 attackPoint = 0;
                 SkillManager.AimTarget(this, targetChess);
-                if (attackRange >= 20)
+                // 远程发射导弹、近战直接命中：与 TargetSelector.RangeRank 同口径(≥ MeleeRange 视为远程)
+                if (attackRange >= CombatConst.MeleeRange)
                 {
                     WorldManager.Instance.CreateAttackMissile(this, targetChess, hitEffect);
                 }
@@ -673,7 +658,6 @@ public class Chess : MonoBehaviour
                 }
             }
             lastAttackTime = Time.time;
-            movement.DiagOnce(this, "已在射程内普攻");
             return;
         }
 

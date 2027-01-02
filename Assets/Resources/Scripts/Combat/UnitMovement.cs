@@ -21,6 +21,12 @@ public class UnitMovement
     private const float PushTargetAlign = 0.2f;
     /// <summary>已移动单位只校正重叠深度超过该值的叠点(米)：普通贴边由移动步长限制接管，避免重复施加</summary>
     private const float MovedOverlap = 1f;
+    /// <summary>卡死超时(秒)：连续走不出有效位移超过该时长后启用兜底(先放宽包抄角度，最后允许短距离后退)</summary>
+    private const float StuckTimeout = 0.5f;
+    /// <summary>卡死兜底依次放宽的包抄角度(度，相对前进方向左右各试一次；常规包抄为 ±45°)</summary>
+    private static readonly float[] StuckWideAngles = { 65f, 90f };
+    /// <summary>卡死兜底最后允许的短距离后退步长比例(相对正常步长)</summary>
+    private const float StuckBackstepRate = 0.6f;
 
     private Vector3? moveDest;
     // 上次短程寻路重规划时间(移动目标远距离变化大，定期重算途经点)
@@ -33,14 +39,11 @@ public class UnitMovement
     private bool movedThisTick;
     // 当前途经点是否为攻击槽位：是则移动时与自身目标也保持间距，贴着目标侧身绕到槽位
     private bool slotGoal;
+    // 卡死计时起点：连续走不出有效位移的起始时间(-1=未卡住，成功移动后清零)
+    private float stuckSince = -1f;
 
     private readonly List<Chess> nearUnitsBuffer = new List<Chess>();
     private readonly List<Chess> enemyBuffer = new List<Chess>();
-
-    // 临时诊断：每个单位只打一条"本单位为什么不动"的日志（定位完删除）
-    private bool diagDone;
-    // 临时诊断：最近一次步长计算失败原因（定位完删除）
-    private string lastStepFail = "";
 
     /// <summary>单位初始化/重置：按 id 设定侧向错位方向，并清空移动状态</summary>
     public void Reset(int id)
@@ -48,7 +51,7 @@ public class UnitMovement
         laneBias = id % 2 == 0 ? 1f : -1f;
         moveDest = null;
         pendingPush = Vector3.zero;
-        diagDone = false;
+        stuckSince = -1f;
     }
 
     /// <summary>每 tick 开始：清除"本 tick 已移动"标记</summary>
@@ -57,14 +60,12 @@ public class UnitMovement
         movedThisTick = false;
     }
 
-    /// <summary>按当前目标移动：重规划途经点后直行，被挡时依次尝试左右包抄，都走不通则请前方同阵营单位让位</summary>
+    /// <summary>按当前目标移动：重规划途经点后直行，被挡时依次尝试左右包抄，都走不通则请前方同阵营单位让位；
+    /// 停住超时后放宽包抄角度，仍走不通则允许短距离后退</summary>
     public void MoveTowardsTarget(Chess unit)
     {
         if (unit.noMoveCount > 0 || unit.moveSpeed == 0)
-        {
-            DiagOnce(unit, "强制位移/移速为0");
             return;
-        }
 
         // 短程寻路重规划：无目的地/到达途经点/定期重算，绕墙取下一格
         float now = Time.time;
@@ -83,10 +84,7 @@ public class UnitMovement
         moveDir.y = 0;
         float dist = moveDir.magnitude;
         if (dist < 0.01f)
-        {
-            DiagOnce(unit, "已到途经点");
             return;
-        }
         moveDir /= dist;
 
         // 互斥力：与周围过近的单位互相推开(目标除外)，防止贴脸黏住、顺势绕人
@@ -117,20 +115,50 @@ public class UnitMovement
         // 直行→左右包抄→挤人：直行被单位/墙挡住时先试固定侧向偏好一侧、失败再试另一侧。
         // 试过"按两侧实时空隙择优(选能走更远的一侧)"，但空隙依赖其他单位当前占位，
         // 后更新的单位总被挤到剩下那侧，镜像阵容实测出现 2:8 的阵营偏差，故保留固定偏好
-        if (TryGetStepDelta(unit, moveDir * step, minStep, slotGoal, out delta, out blocker)
+        bool moved = TryGetStepDelta(unit, moveDir * step, minStep, slotGoal, out delta, out blocker)
             || TryGetStepDelta(unit, (moveDir + sideDir).normalized * step, minStep, slotGoal, out delta, out _)
-            || TryGetStepDelta(unit, (moveDir - sideDir).normalized * step, minStep, slotGoal, out delta, out _))
+            || TryGetStepDelta(unit, (moveDir - sideDir).normalized * step, minStep, slotGoal, out delta, out _);
+
+        if (!moved)
         {
-            DiagOnce(unit, $"移动成功 delta={delta} moveDir={moveDir} step={step}");
+            if (stuckSince < 0f)
+                stuckSince = Time.time;
+            // 卡死兜底：停住超时后依次放宽包抄角度，仍走不通则允许短距离后退(避免被围死原地不动)
+            if (Time.time - stuckSince >= StuckTimeout)
+            {
+                for (int i = 0; i < StuckWideAngles.Length && !moved; i++)
+                {
+                    float angle = StuckWideAngles[i] * Mathf.Deg2Rad;
+                    moved = TryGetStepDelta(unit, RotateY(moveDir, angle) * step, minStep, slotGoal, out delta, out _)
+                        || TryGetStepDelta(unit, RotateY(moveDir, -angle) * step, minStep, slotGoal, out delta, out _);
+                }
+                if (!moved)
+                {
+                    float backStep = step * StuckBackstepRate;
+                    moved = TryGetStepDelta(unit, -moveDir * backStep, minStep * StuckBackstepRate, true, out delta, out _);
+                }
+            }
+        }
+
+        if (moved)
+        {
+            stuckSince = -1f;
             unit.transform.position += delta;
             movedThisTick = true;
             return;
         }
 
         // 前后左右都被堵死：向正前方同阵营单位传递挤推(由它自行判断前方是否有空隙，有空隙才慢慢前移)
-        DiagOnce(unit, $"三方向全堵 blocker={(blocker != null ? blocker.name : "null")} moveDir={moveDir} step={step} fail={lastStepFail}");
         if (blocker != null && blocker.side == unit.side)
             blocker.RequestPush(moveDir);
+    }
+
+    // 绕 y 轴旋转水平方向(弧度，逆时针为正)
+    private static Vector3 RotateY(Vector3 dir, float rad)
+    {
+        float cos = Mathf.Cos(rad);
+        float sin = Mathf.Sin(rad);
+        return new Vector3(dir.x * cos + dir.z * sin, 0f, -dir.x * sin + dir.z * cos);
     }
 
     /// <summary>
@@ -389,15 +417,9 @@ public class UnitMovement
         }
 
         if (delta.magnitude < minStep)
-        {
-            lastStepFail = $"步长不足 delta={delta.magnitude:0.###}<minStep={minStep:0.###}";
             return false;
-        }
         if (WorldManager.Instance.CheckPositionBlocked(unit, pos + delta))
-        {
-            lastStepFail = $"踩墙 next={pos + delta}";
             return false;
-        }
         return true;
     }
 
@@ -426,20 +448,5 @@ public class UnitMovement
             push += offset / dist * strength;
         }
         return push;
-    }
-
-    // 临时诊断：每个单位只记录第一条决策日志，用于定位"原地不动"卡在哪个分支（定位完删除）。
-    // Chess.MoveAndFight 的早退分支也通过这里打日志
-    public void DiagOnce(Chess unit, string reason)
-    {
-        if (diagDone)
-            return;
-        diagDone = true;
-        var target = unit.targetChess;
-        var targetName = target != null ? target.name : "null";
-        var destText = moveDest.HasValue ? moveDest.Value.ToString() : "null";
-        GameLog.Debug($"[MoveDiag] {unit.name} side={unit.side} hp={unit.hp} pos={unit.transform.position} target={targetName} " +
-            $"moveDest={destText} moveSpeed={unit.moveSpeed} attackSpeed={unit.attackSpeed} attackRange={unit.attackRange} " +
-            $"moveDirCountdown={unit.noMoveCount} noAction={unit.noActionCount} casting={unit.castingSkillId} reason={reason}");
     }
 }

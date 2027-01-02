@@ -22,8 +22,8 @@
 | 2 | 近战攻击槽位 | 已完成 | 被攻击者周围划分槽位，近战各占一个位置围过去 |
 | 3 | 邻居查询重复 | 已完成 | 移动路径合并为 1 次查询（互斥力与三个候选共用），间距松弛独立 1 次；最坏 5 次降到 3 次 |
 | 4 | 包抄方向按两侧空隙选择 | 已否决 | 择优依赖实时占位会放大先手，镜像 10 场实测 2:8，保留 id 奇偶固定侧向 |
-| 5 | 卡死兜底 | 未做 | 停住超时后依次放宽包抄角度，最后允许短距离后退 |
-| 6 | 寻路结果共享 | 未做 | 同目标或同区域的单位共用一次寻路计算 |
+| 5 | 卡死兜底 | 已完成 | 停住超时后依次放宽包抄角度，最后允许短距离后退 |
+| 6 | 寻路结果共享 | 已完成 | 同目标格的单位共用一次反向 BFS 流场（同区域可达格直接查表） |
 
 ### 1. 目标粘性
 
@@ -88,6 +88,24 @@
 
 验证：5 近战围 1 英雄时，5 名攻击者相对目标的方位角约 29° / 94° / 176° / 255° / 323°，分布均匀；随机 20 场 甲 8 / 乙 12、技能速测 10 场 5 / 5、镜像 10 场 5 / 5，均无平局。
 
+### 第 5 条 卡死兜底
+
+- 现状：被前排/墙角顶住又绕不开时，直行与 ±45° 包抄都被判走不通，单位只能原地等挤推，可能长时间停住。
+- 做法（`UnitMovement.MoveTowardsTarget`）：
+  - 连续走不出有效位移（直行与 ±45° 包抄都失败）时开始计时 `stuckSince`；任一次成功移动即清零。
+  - 停住超过 `StuckTimeout`（0.5 秒）后，按 `StuckWideAngles` 依次放宽包抄角度（先 65° 左右各试一次，再 90°），仍按同样的步长收紧与踩墙校验判定。
+  - 全部角度都走不通时，允许沿前进反方向短距离后退：步长 = 正常步长 × `StuckBackstepRate`（0.6），后退方向同样做间距收紧（含目标）与踩墙校验。
+  - 后退成功后重置计时；若下一轮仍被堵，需要再停满一个超时才再次兜底，避免高频前后抖动。
+
+### 第 6 条 寻路结果共享
+
+- 现状：`WorldManager.FindMoveWaypoint` 每次调用都从起点做一次 BFS，多个单位朝同一目标/槽位（同目标格）移动时重复计算同样的绕墙结果。
+- 做法（`WorldManager`）：
+  - 以目标格为键缓存反向 BFS 流场 `movePathFields`：首次遇到某目标格时，从目标格出发反向扩展可通行格（4 邻域，障碍同 `pathBlockedGrids`），记录每个可达格「朝目标格的下一步」。
+  - 之后同目标格的单位直接按自己的起点格查表取下一步（同区域可达格共用这一次计算）；目标格即使落在墙膨胀区内也作为流场起点，单位可站在墙旁。
+  - 流场未覆盖的起点（被墙隔断或超出 `MovePathShareMaxCells` 预算）回退到原来的逐单位 BFS，行为不变。
+  - 墙只在 `SpawnUnitsInRegions` 重建，因此流场整场有效，在该处随墙一起清空；缓存目标格数达到 `MovePathShareMaxGoals` 时整体清空重算，控制内存。
+
 ## 数值一览
 
 全部以类内私有常量定义，修改时到对应文件里改。
@@ -107,10 +125,15 @@
 | `PushMinStepRate` | `UnitMovement` | 挤推方向走不通的最低步长比例 | 0.5 |
 | `PushTargetAlign` | `UnitMovement` | 挤推方向与自身目标方向的最小夹角余弦 | 0.2 |
 | `MovedOverlap` | `UnitMovement` | 已移动单位只校正超过该深度的叠点（米） | 1 |
+| `StuckTimeout` | `UnitMovement` | 卡死兜底触发前的停住超时（秒） | 0.5 |
+| `StuckWideAngles` | `UnitMovement` | 卡死兜底依次放宽的包抄角度（度，左右各试一次） | 65、90 |
+| `StuckBackstepRate` | `UnitMovement` | 卡死兜底短距离后退步长比例 | 0.6 |
+| `MovePathShareMaxCells` | `WorldManager` | 单个目标格共享流场的最大扩展格数 | 600 |
+| `MovePathShareMaxGoals` | `WorldManager` | 共享寻路缓存的目标格数量上限（超出整体清空） | 64 |
 
 跨类共享的数值（寻路重规划间隔、互斥力、单位间距等）仍在 `CombatConst`。
 
 ## 遗留问题
 
-- [ ] `Chess.MoveAndFight` 里判断是否发射导弹用的是 `attackRange >= 20`，`TargetSelector` 用的是 `CombatConst.MeleeRange`（25）。当前职业射程没有落在 20 到 24 之间，暂不影响。
-- [ ] `UnitMovement` 里保留了临时诊断日志（`DiagOnce`，每个单位只打一条“为什么不动”），定位完后整体删除。
+- [x] `Chess.MoveAndFight` 导弹判定原为 `attackRange >= 20`，与 `TargetSelector` 的 `CombatConst.MeleeRange`（25）口径不一致；已统一为 `attackRange >= CombatConst.MeleeRange`。
+- [x] `UnitMovement` 的临时诊断日志 `DiagOnce` / `lastStepFail` 及 `Chess.MoveAndFight` 内的调用点已删除。

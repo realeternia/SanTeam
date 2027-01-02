@@ -90,7 +90,7 @@ public static class GameConst
     /// <summary>玩家排行展示的最近 PvP 战绩场数（1=胜 0=负 -1=无记录）</summary>
     public const int PvpRecentCount = 10;
 
-    // ---- 买经验（预留：金铲铲4金币买4经验，1金币=1经验；UI后续接入） ----
+    // ---- 买经验（金铲铲式：4金币买4经验，1金币=1经验；入口见背包 buyExpBtn / PlayerInfo.BuyExp） ----
     /// <summary>购买经验所需金币</summary>
     public const int ExpBuyGoldCost = 4;
     /// <summary>购买一次获得的经验</summary>

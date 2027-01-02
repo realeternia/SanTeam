@@ -21,6 +21,14 @@ public class WorldManager : MonoBehaviour
     // 短程寻路复用容器：移动单位每 tick 调用，避免重复分配 Queue/Dictionary
     private readonly Queue<(Vector2Int node, int depth)> pathQueue = new Queue<(Vector2Int, int)>();
     private readonly Dictionary<Vector2Int, Vector2Int> pathParent = new Dictionary<Vector2Int, Vector2Int>();
+    // 短程寻路共享缓存：目标格 → 反向 BFS 流场(格子 → 朝目标格的下一步格子)，同目标格的单位共用一次寻路
+    // 墙为静态障碍(只在 SpawnUnitsInRegions 重建)，故流场整场有效，在该处随墙一起清空
+    private readonly Dictionary<Vector2Int, Dictionary<Vector2Int, Vector2Int>> movePathFields = new Dictionary<Vector2Int, Dictionary<Vector2Int, Vector2Int>>();
+    private readonly Queue<Vector2Int> pathFieldQueue = new Queue<Vector2Int>();
+    /// <summary>共享寻路流场的最大扩展格数：超出预算不再扩展，未覆盖的起点回退到逐单位寻路</summary>
+    private const int MovePathShareMaxCells = 600;
+    /// <summary>共享寻路缓存的目标格上限：超出后整体清空重算(控制字典内存)</summary>
+    private const int MovePathShareMaxGoals = 64;
 
     private List<Chess> chessList = new List<Chess>(); // 所有棋子
     private readonly List<Chess> updateSnapshot = new List<Chess>(); // 战斗 tick 复用的单位快照，避免每帧 ToArray 分配
@@ -1526,6 +1534,7 @@ public class WorldManager : MonoBehaviour
         }
         wallGrids.Clear();
         pathBlockedGrids.Clear();
+        movePathFields.Clear(); // 墙已重建，旧的寻路流场失效
 
         // 生成墙
         for (int i = 0; i < mapInfo.WallNode.transform.childCount; i++)
@@ -3031,7 +3040,8 @@ public class WorldManager : MonoBehaviour
     }
 
     /// <summary>短程寻路：从 from 到 to 绕过墙取下一个途经点(格子中心)；直线通畅返回null(直接朝目标走)</summary>
-    /// <remarks>目标太远时在搜索预算内取"最接近目标的一步"返回，保证持续朝目标推进；被墙围死返回null</remarks>
+    /// <remarks>同目标格的单位共用一次反向 BFS 流场；流场未覆盖的起点(被墙隔断/超出预算)回退逐单位 BFS，
+    /// 目标太远时在搜索预算内取"最接近目标的一步"返回；被墙围死返回null</remarks>
     public Vector3? FindMoveWaypoint(Vector3 from, Vector3 to)
     {
         int cell = gridCellSize;
@@ -3043,7 +3053,11 @@ public class WorldManager : MonoBehaviour
         if (IsLineClear(start, goal))
             return null;
 
-        // BFS(4邻域)：预算内优先到达目标；到不了则记录最接近目标的可达格子作为推进方向
+        // 共享流场：同目标格(同目标/同区域)的单位复用同一次寻路计算
+        if (TryGetSharedWaypoint(start, goal, out var shared))
+            return shared;
+
+        // 兜底逐单位 BFS(4邻域)：预算内优先到达目标；到不了则记录最接近目标的可达格子作为推进方向
         // 复用容器避免每 tick 分配（findMoveWaypoint 由移动单位每帧调用）
         pathQueue.Clear();
         pathParent.Clear();
@@ -3081,6 +3095,57 @@ public class WorldManager : MonoBehaviour
                 return null;
         }
         return new Vector3(cur.x, 0f, cur.y);
+    }
+
+    // 共享寻路：按目标格取反向 BFS 流场，返回起点格朝目标格的下一步格子中心；流场未覆盖起点时返回 false
+    private bool TryGetSharedWaypoint(Vector2Int start, Vector2Int goal, out Vector3 waypoint)
+    {
+        waypoint = Vector3.zero;
+        if (!movePathFields.TryGetValue(goal, out var field))
+        {
+            if (movePathFields.Count >= MovePathShareMaxGoals)
+                movePathFields.Clear();
+            field = BuildMovePathField(goal);
+            movePathFields[goal] = field;
+        }
+        if (!field.TryGetValue(start, out var next))
+            return false;
+        waypoint = new Vector3(next.x, 0f, next.y);
+        return true;
+    }
+
+    // 反向 BFS：从目标格出发扩展可通行格，记录每个可达格朝目标格的下一步
+    // 目标格即使落在墙膨胀区内也作为起点(单位可站在墙旁)：从它向可通行邻格扩展，
+    // 落在流场外的起点(被墙隔断/超出 MovePathShareMaxCells 预算)由逐单位寻路兜底
+    private Dictionary<Vector2Int, Vector2Int> BuildMovePathField(Vector2Int goal)
+    {
+        var field = new Dictionary<Vector2Int, Vector2Int>();
+        pathFieldQueue.Clear();
+        field[goal] = goal;
+        pathFieldQueue.Enqueue(goal);
+        int cell = gridCellSize;
+        while (pathFieldQueue.Count > 0 && field.Count < MovePathShareMaxCells)
+        {
+            var node = pathFieldQueue.Dequeue();
+            TryAddFieldNeighbor(field, node, node.x + cell, node.y);
+            TryAddFieldNeighbor(field, node, node.x - cell, node.y);
+            TryAddFieldNeighbor(field, node, node.x, node.y + cell);
+            TryAddFieldNeighbor(field, node, node.x, node.y - cell);
+        }
+        field.Remove(goal); // 目标格自身不需要下一步(start==goal 在调用方已直接返回)
+        return field;
+    }
+
+    // 流场扩展一个邻格：未访问且不在寻路障碍内才加入，下一步指向来源格(node 更靠近目标)
+    private void TryAddFieldNeighbor(Dictionary<Vector2Int, Vector2Int> field, Vector2Int node, int nx, int nz)
+    {
+        if (field.Count >= MovePathShareMaxCells)
+            return;
+        var nb = new Vector2Int(nx, nz);
+        if (field.ContainsKey(nb) || IsPathBlockedGrid(nb))
+            return;
+        field[nb] = node;
+        pathFieldQueue.Enqueue(nb);
     }
 
     // BFS 尝试扩展一个邻格
